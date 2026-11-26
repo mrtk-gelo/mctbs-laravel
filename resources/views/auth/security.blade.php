@@ -1,3 +1,4 @@
+
 <x-shell title="Session &amp; Account | MCTBS">
     <x-slot:nav>
         @switch($user->role->name)
@@ -15,59 +16,183 @@
         @endswitch
     </x-slot:nav>
 
-    <div class="container workspace-page profile-page">
+    <main class="container workspace-page profile-page">
+
+        {{-- Go Back --}}
+        <a href="{{ route('profile.edit') }}" class="text-muted fs-sm profile-back-link">
+            <i class="fa fa-arrow-left" aria-hidden="true"></i>
+            Back to profile
+        </a>
+
+        {{-- Page Header --}}
         <div class="page-header">
             <h1>Session &amp; account</h1>
-            <p>Change your password independently from your profile details.</p>
+            <p>Manage your password and account security.</p>
         </div>
 
+        {{-- Account Settings Navigation --}}
+        @include('partials.account-settings-tabs', ['activeTab' => 'security'])
 
-
+        {{-- Password Management --}}
         <section class="card profile-settings-card">
-            <form method="POST" action="{{ route('profile.password.update') }}" class="profile-settings-form">
+
+            <form method="POST"
+                  action="{{ route('profile.password.update') }}"
+                  class="profile-settings-form">
+
                 @csrf
                 @method('PUT')
-                <div class="card-header"><span><i class="fa fa-shield-halved"></i> Password</span></div>
-                <div class="card-body">
-                    <p class="profile-section-intro">Use a strong password you have not used elsewhere.</p>
-                    <div class="form-group">
-                        <label for="current_password">Current password <span class="field-requirement">Required</span></label>
-                        <input id="current_password" type="password" name="current_password" autocomplete="current-password" required>
-                    </div>
-                    <div class="form-row">
-                        <div class="form-group" style="flex:1">
-                            <label for="password">New password <span class="field-requirement">Required</span></label>
-                            <input id="password" type="password" name="password" autocomplete="new-password" required>
-                            <small class="field-hint">At least 8 characters, with uppercase and lowercase letters, a number, and a symbol.</small>
-                        </div>
-                        <div class="form-group" style="flex:1">
-                            <label for="password_confirmation">Confirm new password <span class="field-requirement">Required</span></label>
-                            <input id="password_confirmation" type="password" name="password_confirmation" autocomplete="new-password" required>
-                        </div>
+
+                {{-- Section Header --}}
+                <div class="profile-identity-header">
+                    <span class="profile-section-icon" aria-hidden="true">
+                        <i class="fa fa-shield-halved"></i>
+                    </span>
+
+                    <div>
+                        <strong>Password</strong>
+                        <small>Use a strong password you have not used elsewhere.</small>
                     </div>
                 </div>
-                <div class="profile-save-bar">
-                    <a class="btn btn-outline" href="{{ route('profile.edit') }}">Back to profile</a>
-                    <button type="submit" class="btn btn-primary"><i class="fa fa-key"></i> Update password</button>
+
+                <div class="card-body profile-form-body">
+
+                    {{-- Current Password --}}
+                    <fieldset class="profile-fieldset">
+                        <legend>Verify it is you</legend>
+
+                        <div class="form-group profile-field-narrow">
+                            <label for="current_password">
+                                Current password
+                                <span class="field-requirement">Required</span>
+                            </label>
+
+                            <input
+                                id="current_password"
+                                type="password"
+                                name="current_password"
+                                autocomplete="current-password"
+                                required
+                            >
+
+                            @error('current_password')
+                                <p class="form-error">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    </fieldset>
+
+                    {{-- New Password --}}
+                    <fieldset class="profile-fieldset">
+                        <legend>New password</legend>
+
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="password">
+                                    New password
+                                    <span class="field-requirement">Required</span>
+                                </label>
+
+                                <input
+                                    id="password"
+                                    type="password"
+                                    name="password"
+                                    autocomplete="new-password"
+                                    aria-describedby="password-rules"
+                                    required
+                                >
+
+                                @error('password')
+                                    <p class="form-error">{{ $message }}</p>
+                                @enderror
+                            </div>
+
+                            <div class="form-group">
+                                <label for="password_confirmation">
+                                    Confirm new password
+                                    <span class="field-requirement">Required</span>
+                                </label>
+
+                                <input
+                                    id="password_confirmation"
+                                    type="password"
+                                    name="password_confirmation"
+                                    autocomplete="new-password"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+                        <small id="password-rules" class="form-hint">
+                            At least 8 characters, with uppercase and lowercase letters,
+                            a number, and a symbol.
+                        </small>
+                    </fieldset>
+
                 </div>
+
+                {{-- Password Action --}}
+                <div class="profile-save-bar profile-save-bar--end">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fa fa-key"></i>
+                        Update password
+                    </button>
+                </div>
+
             </form>
         </section>
 
+        {{-- Owner-only Account Deactivation --}}
         @if ($user->role->name === 'Owner')
-            <section class="card profile-settings-card mt-3" style="border-color:#fecaca">
-                <div class="card-header"><span><i class="fa fa-user-slash"></i> Deactivate account</span></div>
-                <div class="card-body">
-                    <p class="profile-section-intro">Deactivation immediately prevents account access. Your properties, units, and historical booking records remain intact.</p>
-                    <form method="POST" action="{{ route('profile.deactivate') }}" onsubmit="return confirm('Deactivate your account? You will be logged out and cannot access MCTBS until an Account Admin restores it.')">
-                        @csrf
-                        <div class="form-group">
-                            <label for="deactivate-current-password" class="required">Current password</label>
-                            <input id="deactivate-current-password" type="password" name="current_password" autocomplete="current-password" required>
-                        </div>
-                        <button type="submit" class="btn btn-danger">Deactivate Account</button>
-                    </form>
+            <section class="card profile-settings-card profile-danger-zone">
+
+                <div class="profile-identity-header">
+                    <span class="profile-section-icon profile-section-icon--danger"
+                          aria-hidden="true">
+                        <i class="fa fa-user-slash"></i>
+                    </span>
+
+                    <div>
+                        <strong>Deactivate account</strong>
+                        <small>
+                            Deactivation immediately prevents account access.
+                            Your properties, units, and historical booking records remain intact.
+                        </small>
+                    </div>
                 </div>
+
+                <form method="POST"
+                      action="{{ route('profile.deactivate') }}"
+                      onsubmit="return confirm('Deactivate your account? You will be logged out and cannot access MCTBS until an Account Admin restores it.')">
+
+                    @csrf
+
+                    <div class="card-body profile-form-body">
+                        <div class="form-group profile-field-narrow">
+                            <label for="deactivate-current-password">
+                                Current password
+                                <span class="field-requirement">Required</span>
+                            </label>
+
+                            <input
+                                id="deactivate-current-password"
+                                type="password"
+                                name="current_password"
+                                autocomplete="current-password"
+                                required
+                            >
+                        </div>
+                    </div>
+
+                    <div class="profile-save-bar profile-save-bar--end">
+                        <button type="submit" class="btn btn-danger">
+                            <i class="fa fa-user-slash"></i>
+                            Deactivate Account
+                        </button>
+                    </div>
+
+                </form>
             </section>
         @endif
-    </div>
+
+    </main>
 </x-shell>
