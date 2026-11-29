@@ -19,7 +19,7 @@
                 </h2>
                 <p id="arrival-review-description-{{ $booking->booking_id }}">
                     {{ $allowCheckIn
-                        ? 'Compare these details with the booking ticket and the guests present before completing check-in.'
+                        ? 'Compare the booking reference and headcount with the guests present before completing check-in.'
                         : 'Compare each submitted ID with the physical document and record the verification result.' }}
                 </p>
             </div>
@@ -37,10 +37,6 @@
                 <strong>{{ $booking->booking_reference ?? 'Booking #'.$booking->booking_id }}</strong>
             </div>
             <div class="arrival-review-detail">
-                <span>Primary guest</span>
-                <strong>{{ $booking->displayGuestName() }}</strong>
-            </div>
-            <div class="arrival-review-detail">
                 <span>Property &amp; unit</span>
                 <strong>{{ $booking->unit->house->name }} · {{ $booking->unit->unit_type }}</strong>
             </div>
@@ -53,22 +49,6 @@
                 <strong>{{ $booking->adult_count }} {{ \Illuminate\Support\Str::plural('adult', $booking->adult_count) }}, {{ $booking->child_count }} {{ \Illuminate\Support\Str::plural('child', $booking->child_count) }} · {{ $booking->adult_count + $booking->child_count }} total</strong>
             </div>
         </div>
-        <section class="arrival-review-guests" aria-labelledby="arrival-review-guests-{{ $booking->booking_id }}">
-            <h3 id="arrival-review-guests-{{ $booking->booking_id }}">Guest names on the booking</h3>
-            @if ($booking->guests->isNotEmpty())
-                <ul>
-                    @foreach ($booking->guests as $bookingGuest)
-                        <li>
-                            <span>{{ $bookingGuest->full_name }}</span>
-                            <span class="arrival-review-guest-meta">{{ ucfirst($bookingGuest->guest_type) }} · {{ $bookingGuest->roster_status }}</span>
-                        </li>
-                    @endforeach
-                </ul>
-            @else
-                <p>{{ $booking->displayGuestName() }}</p>
-            @endif
-        </section>
-
         @if ($booking->discounts->isNotEmpty())
             <section class="arrival-review-discounts" aria-labelledby="arrival-review-discounts-{{ $booking->booking_id }}">
                 <h3 id="arrival-review-discounts-{{ $booking->booking_id }}">Senior/PWD Verification</h3>
@@ -121,7 +101,10 @@
                                             @if ($discountHasModalError && $errors->has('verification_note'))
                                                 <p class="form-hint text-danger" role="alert">{{ $errors->first('verification_note') }}</p>
                                             @endif
-                                            <button type="submit" name="status" value="Invalid" class="btn btn-danger btn-sm">Confirm rejection</button>
+                                            <div class="arrival-review-reject-actions">
+                                                <button type="button" class="btn btn-outline btn-sm" data-close-arrival-reject>Cancel</button>
+                                                <button type="submit" name="status" value="Invalid" class="btn btn-danger btn-sm">Confirm rejection</button>
+                                            </div>
                                         </form>
                                     </details>
                                 </div>
@@ -149,7 +132,7 @@
                 @csrf
                 <label class="arrival-review-confirm">
                     <input type="checkbox" name="guest_details_confirmed" value="1" required>
-                    <span>I confirmed the ticket reference and guest names, and the headcount matches the guests present.</span>
+                    <span>I confirmed the booking reference and that the headcount matches the guests present.</span>
                 </label>
                 <div class="arrival-review-actions">
                     <button type="button" class="btn btn-outline" data-close-arrival-review>Cancel</button>

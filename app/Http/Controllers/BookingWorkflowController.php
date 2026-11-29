@@ -502,7 +502,7 @@ class BookingWorkflowController extends Controller
                 'guest',
                 'guests',
                 'payments',
-                'refunds',
+                'refunds.processedBy',
                 'review.guest',
                 'legacyFeedback.user',
             ])
@@ -561,12 +561,7 @@ class BookingWorkflowController extends Controller
             'dashboardPrefix' => strtolower($request->user()->role->name) === 'staff' ? 'staff' : 'owner',
             'canUpdateCheckInHeadcount' => $booking->status === BookingStatus::CONFIRMED
                 && $booking->check_in->toDateString() === today()->toDateString(),
-            'refundAmountLimit' => max(
-                0,
-                round($booking->refundableOverpayment() - (float) $booking->refunds()
-                    ->where('refund_status', 'Pending')
-                    ->sum('amount'), 2)
-            ),
+            'refundAmountLimit' => $workflow->refundableAmountForCheckedInGuest($booking),
         ]);
     }
 

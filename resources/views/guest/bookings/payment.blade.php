@@ -45,12 +45,76 @@
             outline: 2px solid var(--accent);
             outline-offset: 2px;
         }
-        .downpayment-method-instructions { display: none; }
+        .downpayment-method-instructions {
+            display: none;
+            grid-column: 1 / -1;
+            margin: 0;
+            padding: 16px;
+            border-color: var(--border);
+            background: var(--surface, var(--card));
+            color: var(--text);
+        }
         .downpayment-method-instructions-default { display: block; }
         #downpayment-gcash:checked ~ .downpayment-method-instructions-gcash,
         #downpayment-bank:checked ~ .downpayment-method-instructions-bank { display: block; }
         #downpayment-gcash:checked ~ .downpayment-method-instructions-default,
         #downpayment-bank:checked ~ .downpayment-method-instructions-default { display: none; }
+        .downpayment-instruction-layout {
+            display: grid;
+            grid-template-columns: 132px minmax(0, 1fr);
+            align-items: center;
+            gap: 18px;
+        }
+        .downpayment-qr-placeholder {
+            display: grid;
+            min-height: 132px;
+            align-content: center;
+            justify-items: center;
+            gap: 8px;
+            padding: 12px;
+            border: 1px dashed var(--border);
+            border-radius: 10px;
+            background: var(--card);
+            color: var(--text-muted);
+            font-size: 11px;
+            text-align: center;
+        }
+        .downpayment-qr-placeholder i { color: var(--accent); font-size: 36px; }
+        .downpayment-instruction-content { min-width: 0; }
+        .downpayment-sample-label {
+            margin: 0 0 6px;
+            color: var(--text-muted);
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: .06em;
+            text-transform: uppercase;
+        }
+        .downpayment-payment-detail {
+            display: block;
+            color: var(--heading-color);
+            font-size: 18px;
+            letter-spacing: .02em;
+        }
+        .downpayment-instruction-content ol {
+            display: grid;
+            gap: 5px;
+            margin: 10px 0 0;
+            padding-left: 18px;
+            color: var(--text-muted);
+            font-size: 12px;
+            line-height: 1.45;
+        }
+        .downpayment-bank-detail {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 4px 12px;
+            padding: 6px 0;
+            border-bottom: 1px solid var(--border);
+            font-size: 12px;
+        }
+        .downpayment-bank-detail span { color: var(--text-muted); }
+        .downpayment-bank-detail strong { color: var(--heading-color); }
         .downpayment-breakdown-total {
             border-top: 1px solid var(--border);
             padding-top: 12px;
@@ -88,6 +152,8 @@
         @media (max-width: 640px) {
             .downpayment-layout { grid-template-columns: minmax(0, 1fr); }
             .downpayment-breakdown-column { grid-column: auto; }
+            .downpayment-instruction-layout { grid-template-columns: minmax(0, 1fr); }
+            .downpayment-qr-placeholder { min-height: 104px; }
         }
     </style>
 

@@ -116,6 +116,17 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
+        if (clickedElement.closest('[data-close-arrival-reject]')) {
+            const rejectPanel = clickedElement.closest('details');
+            rejectPanel?.removeAttribute('open');
+            const rejectionNote = rejectPanel?.querySelector('textarea');
+            if (rejectionNote) {
+                rejectionNote.value = '';
+            }
+
+            return;
+        }
+
         const clickedDialog = clickedElement.closest('dialog');
         if (clickedElement === clickedDialog && clickedDialog?.open) {
             clickedDialog.close();

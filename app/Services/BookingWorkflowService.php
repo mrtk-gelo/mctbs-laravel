@@ -1293,7 +1293,12 @@ class BookingWorkflowService
             $pendingRefundTotal = (float) $lockedBooking->refunds()
                 ->where('refund_status', 'Pending')
                 ->sum('amount');
-            $refundableCredit = $lockedBooking->status === BookingStatus::CANCELLED
+            $isEarlyDepartureRefund = $lockedBooking->status === BookingStatus::CHECKED_IN
+                && $category === 'Early Departure'
+                && $lockedBooking->outstandingBalance() <= 0;
+            $refundableCredit = $isEarlyDepartureRefund
+                ? $this->refundableAmountForCheckedInGuest($lockedBooking)
+                : ($lockedBooking->status === BookingStatus::CANCELLED
                 ? max(0, round(
                     (float) $lockedBooking->payments()
                         ->where('payment_status', PaymentStatus::VERIFIED)
@@ -1303,7 +1308,7 @@ class BookingWorkflowService
                             ->sum('amount'),
                     2
                 ))
-                : max(0, round($lockedBooking->refundableOverpayment() - $pendingRefundTotal, 2));
+                : max(0, round($lockedBooking->refundableOverpayment() - $pendingRefundTotal, 2)));
             if ($verifiedPayments->isEmpty() || $refundableCredit <= 0) {
                 throw ValidationException::withMessages([
                     'amount' => 'There is no refundable overpayment from verified payments.',
@@ -1313,7 +1318,9 @@ class BookingWorkflowService
             $amountCents = (int) round($amount * 100);
             if ($amountCents <= 0 || $amountCents > (int) round($refundableCredit * 100)) {
                 throw ValidationException::withMessages([
-                    'amount' => 'The refund cannot exceed the remaining refundable overpayment.',
+                    'amount' => $isEarlyDepartureRefund
+                        ? 'The refund cannot exceed the remaining verified payments.'
+                        : 'The refund cannot exceed the remaining refundable overpayment.',
                 ]);
             }
             $refundsByPayment = $lockedBooking->refunds()
@@ -1330,23 +1337,64 @@ class BookingWorkflowService
                 return $paymentAvailableCents >= $amountCents;
             });
             if (! $payment) {
-                throw ValidationException::withMessages([
-                    'amount' => 'The refund amount exceeds the refundable amount on each verified payment.',
+                if (! $isEarlyDepartureRefund) {
+                    throw ValidationException::withMessages([
+                        'amount' => 'The refund amount exceeds the refundable amount on each verified payment.',
+                    ]);
+                }
+
+                $remainingRefundCents = $amountCents;
+                $refunds = collect();
+                foreach ($verifiedPayments as $verifiedPayment) {
+                    $availableCents = (int) round(
+                        ((float) $verifiedPayment->amount - (float) $refundsByPayment->get($verifiedPayment->payment_id, 0)) * 100
+                    );
+                    $paymentRefundCents = min($remainingRefundCents, $availableCents);
+
+                    if ($paymentRefundCents <= 0) {
+                        continue;
+                    }
+
+                    $refunds->push(Refund::create([
+                        'booking_id' => $lockedBooking->booking_id,
+                        'payment_id' => $verifiedPayment->payment_id,
+                        'processed_by' => $actor->user_id,
+                        'amount' => $paymentRefundCents / 100,
+                        'refund_category' => $category,
+                        'reason' => $reason,
+                        'refund_status' => 'Refunded',
+                        'refund_reference' => $reference,
+                        'processed_at' => now(),
+                        'created_at' => now(),
+                    ]));
+                    $remainingRefundCents -= $paymentRefundCents;
+
+                    if ($remainingRefundCents === 0) {
+                        break;
+                    }
+                }
+
+                if ($remainingRefundCents > 0) {
+                    throw ValidationException::withMessages([
+                        'amount' => 'The refund exceeds the remaining verified payments.',
+                    ]);
+                }
+
+                $refund = $refunds->first();
+            } else {
+                $refund = Refund::create([
+                    'booking_id' => $lockedBooking->booking_id,
+                    'payment_id' => $payment->payment_id,
+                    'processed_by' => $actor->user_id,
+                    'amount' => $amountCents / 100,
+                    'refund_category' => $category,
+                    'reason' => $reason,
+                    'refund_status' => 'Refunded',
+                    'refund_reference' => $reference,
+                    'processed_at' => now(),
+                    'created_at' => now(),
                 ]);
             }
-
-            $refund = Refund::create([
-                'booking_id' => $lockedBooking->booking_id,
-                'payment_id' => $payment->payment_id,
-                'processed_by' => $actor->user_id,
-                'amount' => $amountCents / 100,
-                'refund_category' => $category,
-                'reason' => $reason,
-                'refund_status' => 'Refunded',
-                'refund_reference' => $reference,
-                'processed_at' => now(),
-                'created_at' => now(),
-            ]);
 
             $this->notifyUser(
                 $lockedBooking->guest,
@@ -1358,6 +1406,26 @@ class BookingWorkflowService
 
             return $refund;
         });
+    }
+
+    public function refundableAmountForCheckedInGuest(Booking $booking): float
+    {
+        if ($booking->status === BookingStatus::CHECKED_IN && $booking->outstandingBalance() <= 0) {
+            $verifiedPayments = (float) $booking->payments()
+                ->where('payment_status', PaymentStatus::VERIFIED)
+                ->sum('amount');
+            $recordedRefunds = (float) $booking->refunds()
+                ->whereIn('refund_status', ['Pending', 'Refunded'])
+                ->sum('amount');
+
+            return max(0, round($verifiedPayments - $recordedRefunds, 2));
+        }
+
+        $pendingRefunds = (float) $booking->refunds()
+            ->where('refund_status', 'Pending')
+            ->sum('amount');
+
+        return max(0, round($booking->refundableOverpayment() - $pendingRefunds, 2));
     }
 
     public function addCheckoutCharge(User $actor, int $bookingId, string $description, int $quantity, float $unitPrice): AdditionalCharge

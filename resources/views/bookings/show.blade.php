@@ -145,7 +145,9 @@
                                     <div class="text-muted fs-sm">Reference: {{ $payment->reference_number }}</div>
                                 @endif
                                 @if ($payment->payment_receipt)
-                                    <button type="button" class="btn btn-outline btn-sm mt-2" data-proof-viewer data-proof-url="{{ route('payments.proof', $payment->payment_id) }}" data-proof-download-url="{{ route('payments.proof', [$payment->payment_id, 'download' => 1]) }}" data-proof-type="{{ strtolower(pathinfo($payment->payment_receipt, PATHINFO_EXTENSION)) }}" data-proof-reference="{{ $payment->reference_number ?: '—' }}" data-proof-amount="₱{{ number_format((float) $payment->amount, 2) }}">View Receipt</button>
+                                    <div class="payment-receipt-action">
+                                        <button type="button" class="btn btn-outline btn-sm mt-2" data-proof-viewer data-proof-url="{{ route('payments.proof', $payment->payment_id) }}" data-proof-download-url="{{ route('payments.proof', [$payment->payment_id, 'download' => 1]) }}" data-proof-type="{{ strtolower(pathinfo($payment->payment_receipt, PATHINFO_EXTENSION)) }}" data-proof-reference="{{ $payment->reference_number ?: '—' }}" data-proof-amount="₱{{ number_format((float) $payment->amount, 2) }}">View Receipt</button>
+                                    </div>
                                 @endif
                                 @if ($payment->notes)
                                     <p class="text-muted fs-sm mt-2 mb-0">{{ $payment->notes }}</p>
@@ -164,7 +166,7 @@
                                             @error('notes')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                                             <div class="btn-group mt-2">
                                                 <button type="submit" name="status" value="{{ \App\Support\PaymentStatus::INCORRECT }}" class="btn btn-danger">Reject payment</button>
-                                                <button type="button" class="btn btn-outline" data-hide-payment-reason>Go back</button>
+                                                <button type="button" class="btn btn-outline" data-hide-payment-reason>Cancel</button>
                                             </div>
                                         </div>
                                     </form>
@@ -194,7 +196,7 @@
                 @unless ($booking->status === \App\Support\BookingStatus::CHECKED_IN)
                     <section class="card booking-details-actions">
                         <div class="card-header">Actions</div>
-                        <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
+                        <div class="card-body booking-actions">
                         @if ($booking->status === \App\Support\BookingStatus::PENDING)
                             @if ($booking->has_active_hold)
                                 <p class="form-hint">Another booking has reserved overlapping dates.</p>
@@ -207,7 +209,6 @@
                                 </form>
                             @endif
                             <button type="button" class="btn btn-danger btn-block" data-modal-open="reject-booking-modal">Reject Booking Request</button>
-                            <button type="button" class="btn btn-outline btn-block" data-modal-open="cancel-booking-modal">Cancel Booking</button>
                         @elseif (in_array($booking->status, [\App\Support\BookingStatus::ACCEPTED, \App\Support\BookingStatus::CONFIRMED], true))
                             <button type="button" class="btn btn-danger btn-block" data-modal-open="cancel-booking-modal">Cancel Booking</button>
                         @elseif ($booking->status === \App\Support\BookingStatus::CANCELLED)
@@ -224,6 +225,26 @@
                 @endunless
             </div>
         </div>
+
+        @if ($booking->refunds->isNotEmpty())
+            <section class="card mt-3">
+                <div class="card-header">Refund History</div>
+                <div class="card-body">
+                    <p class="form-hint">Total recorded refunds: ₱{{ number_format((float) $booking->refunds->where('refund_status', 'Refunded')->sum('amount'), 2) }}</p>
+                    @foreach ($booking->refunds->sortByDesc('created_at') as $refund)
+                        <article class="booking-refund-entry">
+                            <div class="flex-between" style="gap:12px">
+                                <strong class="booking-price-amount--orange">₱{{ number_format((float) $refund->amount, 2) }}</strong>
+                                <span class="badge {{ $refund->refund_status === 'Refunded' ? 'badge-verified' : 'badge-pending' }}">{{ $refund->refund_status }}</span>
+                            </div>
+                            <p class="text-muted fs-sm mt-1 mb-0">{{ $refund->refund_category ? $refund->refund_category.' · ' : '' }}{{ $refund->reason }}</p>
+                            <p class="text-muted fs-sm mt-1 mb-0">{{ $refund->processed_at?->format('M j, Y g:i A') ?? $refund->created_at?->format('M j, Y g:i A') }}@if ($refund->processedBy) · {{ $refund->processedBy->first_name }} {{ $refund->processedBy->last_name }}@endif</p>
+                        </article>
+                        @if (! $loop->last)<hr class="divider">@endif
+                    @endforeach
+                </div>
+            </section>
+        @endif
 
         @if ($booking->review || $booking->legacyFeedback->isNotEmpty())
             <section class="card mt-3">
@@ -268,7 +289,7 @@
                             <textarea id="rejection-reason" name="reason" rows="3" maxlength="500" required>{{ old('reason') }}</textarea>
                             @error('reason')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                         </div>
-                        <div class="btn-group">
+                        <div class="booking-modal-actions">
                             <button type="submit" class="btn btn-danger">Reject Booking Request</button>
                             <button type="button" class="btn btn-outline" data-modal-close>Cancel</button>
                         </div>
@@ -278,7 +299,7 @@
         </div>
     @endif
 
-    @if (in_array($booking->status, [\App\Support\BookingStatus::PENDING, \App\Support\BookingStatus::ACCEPTED, \App\Support\BookingStatus::CONFIRMED], true))
+    @if (in_array($booking->status, [\App\Support\BookingStatus::ACCEPTED, \App\Support\BookingStatus::CONFIRMED], true))
         <div id="cancel-booking-modal" class="modal-overlay" aria-hidden="true">
             <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="cancel-modal-title">
                 <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)">

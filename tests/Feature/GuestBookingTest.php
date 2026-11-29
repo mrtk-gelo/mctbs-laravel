@@ -109,7 +109,7 @@ test('guest booking status and actions update while the page remains open', func
         ->assertSee('Accepted')
         ->assertDontSee('Pay Now');
     $this->get(route('guest.bookings.show', $booking->booking_id))
-        ->assertSee('guest-payment-action', false)
+        ->assertSee('booking-actions', false)
         ->assertSee('Pay Now')
         ->assertSee(route('guest.bookings.payment', $booking->booking_id));
 
@@ -130,7 +130,7 @@ test('guest booking status and actions update while the page remains open', func
     $this->get(route('guest.bookings.show', $booking->booking_id))
         ->assertSeeInOrder([
             'class="col-fixed-300"',
-            'class="booking-details-actions',
+            'booking-details-actions',
             'data-booking-ticket-action',
             'href="'.route('guest.bookings.ticket', $booking->booking_id).'"',
             'Download Ticket',
@@ -1122,7 +1122,7 @@ test('owner booking details keep status actions and omit edit and checkout butto
         ->assertSee('data-status-tooltip="Cancellation reason: Unit maintenance"', false);
 });
 
-test('owner can cancel a pending booking from its details with a reason', function () {
+test('pending booking details only show accept and reject actions while cancellation remains available to the route', function () {
     ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $booking = Booking::create([
         'user_id' => $guest->user_id,
@@ -1141,8 +1141,10 @@ test('owner can cancel a pending booking from its details with a reason', functi
         ->assertSee('History')
         ->assertDontSee(route('owner.bookings.cancel', $booking->booking_id));
     $this->get(route('owner.bookings.show', $booking->booking_id))
-        ->assertSee('Cancel Booking')
-        ->assertSee(route('owner.bookings.cancel', $booking->booking_id));
+        ->assertSee('Accept Booking Request')
+        ->assertSee('Reject Booking Request')
+        ->assertDontSee('Cancel Booking')
+        ->assertDontSee('cancel-booking-modal', false);
 
     $this->post(route('owner.bookings.cancel', $booking->booking_id), [
         'reason' => 'Dates no longer available',
@@ -1687,7 +1689,7 @@ test('a ticket is emailed only after payment verification confirms the reserved 
         ->assertDontSee('Download Ticket')
         ->assertSeeInOrder([
             'class="col-fixed-300"',
-            'class="booking-details-actions',
+            'booking-details-actions',
             'data-booking-ticket-action',
         ], false)
         ->assertDontSee('Please download your ticket')
@@ -3058,7 +3060,7 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
     $this->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
         ->assertSee('Pay Now')
-        ->assertSee('guest-payment-action', false);
+        ->assertSee('booking-actions', false);
 
     $this->actingAs($guest)
         ->post(route('guest.bookings.payments.store', $booking->booking_id), [
@@ -3081,12 +3083,15 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
 
     $this->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
-        ->assertSee('Payment under review.')
+        ->assertSee('Your payment is submitted for review.')
+        ->assertDontSee('Booking accepted. Pay')
+        ->assertDontSee('Payment under review.')
         ->assertDontSee('Pay Now');
 
     $this->actingAs($owner)
         ->get(route('owner.bookings.show', $booking->booking_id))
         ->assertSee('View Receipt')
+        ->assertSee('payment-receipt-action', false)
         ->assertSee('payment-proof-dialog', false)
         ->assertSee('data-proof-reference="GCASH-DOWNPAYMENT-001"', false)
         ->assertSee('data-proof-amount="₱1,800.00"', false)
@@ -4237,10 +4242,12 @@ test('owner can check in a guest with a verified downpayment on the booking star
         ->assertSee('Booking Guest')
         ->assertSee('Family Room')
         ->assertSee('MCTBS-000123')
-        ->assertSee('Review & Check-in')
+        ->assertSee('>Review</button>', false)
+        ->assertDontSee('Review &amp; Check-in')
         ->assertSee('Review arrival details')
-        ->assertSee('Second Guest')
-        ->assertSee('Child Guest')
+        ->assertDontSee('Second Guest')
+        ->assertDontSee('Child Guest')
+        ->assertDontSee('Guest names on the booking')
         ->assertSee('Senior/PWD Verification')
         ->assertSee('Headcount')
         ->assertSee(route('owner.bookings.check-in', $booking->booking_id), false)
@@ -4413,7 +4420,7 @@ test('owner dashboard lists paid confirmed arrivals on all future dates', functi
     expect($nearTermBooking->fresh()->status)->toBe(BookingStatus::CHECKED_IN);
 });
 
-test('owner cannot check in a paid confirmed guest before a future arrival date', function () {
+test('owner can check in a paid confirmed guest before a future arrival date', function () {
     ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $arrivalDate = today()->addDays(14);
     $booking = Booking::create([
@@ -4438,10 +4445,10 @@ test('owner cannot check in a paid confirmed guest before a future arrival date'
         ->post(route('owner.bookings.check-in', $booking->booking_id), [
             'guest_details_confirmed' => '1',
         ])
-        ->assertSessionHasErrors('check_in');
+        ->assertRedirect(route('owner.dashboard'));
 
-    expect($booking->fresh()->status)->toBe(BookingStatus::CONFIRMED)
-        ->and($booking->fresh()->checked_in_at)->toBeNull();
+    expect($booking->fresh()->status)->toBe(BookingStatus::CHECKED_IN)
+        ->and($booking->fresh()->checked_in_at)->not->toBeNull();
 });
 
 test('staff sees only assigned houses on guest dashboard sections', function () {
@@ -4836,6 +4843,46 @@ test('refunds for checked-in guests cannot exceed payments after previous refund
         ->assertSee('Refunds')
         ->assertSee('₱1,000.00')
         ->assertSee('Refund History');
+});
+
+test('owners can record a fully paid early-departure refund and see its reason in booking details', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today(),
+        'check_out' => today()->addDays(3),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 3600,
+        'status' => BookingStatus::CHECKED_IN,
+    ]);
+    Payment::create([
+        'booking_id' => $booking->booking_id,
+        'payment_method' => 'GCash',
+        'amount' => 3600,
+        'payment_status' => PaymentStatus::VERIFIED,
+        'payment_date' => now(),
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.guests.check-in', $booking->booking_id))
+        ->assertSee('max="3600.00"', false);
+
+    $this->post(route('owner.guests.refunds.store', $booking->booking_id), [
+        'amount' => '1200.00',
+        'category' => 'Early Departure',
+        'reason' => 'Guest and owner agreed on the unused nights.',
+    ])->assertRedirect(route('owner.guests.check-in', $booking->booking_id))
+        ->assertSessionHas('success');
+
+    expect($booking->fresh()->refunds()->sum('amount'))->toBe(1200)
+        ->and($booking->fresh()->outstandingBalance())->toBe(0.0);
+
+    $this->get(route('owner.bookings.show', $booking->booking_id))
+        ->assertSee('Refund History')
+        ->assertSee('₱1,200.00')
+        ->assertSee('Early Departure · Guest and owner agreed on the unused nights.');
 });
 
 test('checked-in guests can add unit amenities as price snapshots included in checkout', function () {
@@ -5851,7 +5898,7 @@ test('owner can verify discounts, record checkout charges and payment, complete 
     ]);
     $this->actingAs($guest)
         ->get(route('guest.bookings.show', $booking->booking_id))
-        ->assertSee('booking-breakdown-action', false)
+        ->assertSee('booking-actions', false)
         ->assertSee('class="btn btn-primary">View Booking Breakdown', false);
 
     $receiptResponse = $this->actingAs($guest)
