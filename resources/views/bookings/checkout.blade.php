@@ -205,8 +205,20 @@
                 </div>
                 <hr class="divider">
                 <div class="booking-price-line booking-price-line--total">
-                    <span>Outstanding balance <small>(Balance to pay)</small></span>
-                    <strong class="booking-price-amount booking-price-amount--{{ $balanceDue === 0.0 ? 'green' : 'red' }}">₱{{ number_format((float) $balanceDue, 2) }}</strong>
+                    <span>
+                        @if ($netBalance < 0)
+                            Refunded
+                        @else
+                            Outstanding balance <small>(Balance to pay)</small>
+                        @endif
+                    </span>
+                    <strong class="booking-price-amount booking-price-amount--{{ $netBalance < 0 ? 'orange' : ($netBalance === 0.0 ? 'green' : 'red') }}">
+                        @if ($netBalance < 0)
+                            −₱{{ number_format(abs($netBalance), 2) }}
+                        @else
+                            ₱{{ number_format($netBalance, 2) }}
+                        @endif
+                    </strong>
                 </div>
                 @if ($financialSummary['refundableOverpayment'] > 0)
                     <div class="booking-price-line booking-price-line--total">

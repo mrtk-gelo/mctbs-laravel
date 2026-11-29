@@ -85,6 +85,9 @@
             @php
                 $checkoutTotal = $booking->amountDueAtCheckout();
                 $checkoutBalance = $booking->outstandingBalance();
+                $completedRefundTotal = (float) $booking->refunds
+                    ->where('refund_status', 'Refunded')
+                    ->sum('amount');
                 $approvedDiscountTotal = \App\Support\BookingFinancialContract::approvedDiscounts($booking);
                 $activeGuests = $booking->activeGuests;
                 $payingGuestCount = $activeGuests->isNotEmpty()
@@ -193,9 +196,21 @@
                                     <strong class="booking-price-amount booking-price-amount--green">−₱{{ number_format((float) $verifiedPaymentTotal, 2) }}</strong>
                                 </div>
                             @endif
+                            @if ($completedRefundTotal > 0)
+                                <div class="booking-price-line">
+                                    <span>Refunds</span>
+                                    <strong class="booking-price-amount booking-price-amount--orange">−₱{{ number_format($completedRefundTotal, 2) }}</strong>
+                                </div>
+                            @endif
                             <div class="booking-price-line booking-price-line--total">
-                                <span>{{ $checkoutBalance > 0 ? 'Balance due at checkout' : 'Paid in full' }}</span>
-                                <strong class="booking-price-amount booking-price-amount--{{ $checkoutBalance > 0 ? 'red' : 'green' }}">₱{{ number_format((float) $checkoutBalance, 2) }}</strong>
+                                <span>{{ $checkoutBalance < 0 ? 'Refunded' : ($checkoutBalance === 0.0 ? 'Paid in full' : 'Balance due at checkout') }}</span>
+                                <strong class="booking-price-amount booking-price-amount--{{ $checkoutBalance < 0 ? 'orange' : ($checkoutBalance > 0 ? 'red' : 'green') }}">
+                                    @if ($checkoutBalance < 0)
+                                        −₱{{ number_format(abs($checkoutBalance), 2) }}
+                                    @else
+                                        ₱{{ number_format($checkoutBalance, 2) }}
+                                    @endif
+                                </strong>
                             </div>
                             <p class="form-hint mt-2 mb-0">Verified payments count toward your balance. Show your Senior/PWD ID at checkout for the 20% discount.</p>
                             @if ($booking->discounts->isNotEmpty())

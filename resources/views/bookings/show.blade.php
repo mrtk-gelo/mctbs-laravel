@@ -35,14 +35,21 @@
                     $bookingBalance = $booking->outstandingBalance();
                     $verifiedBadge = $booking->status === \App\Support\BookingStatus::ACCEPTED
                         ? ($hasPaymentUnderReview ? 'badge-pending' : 'badge-unpaid')
-                        : ($bookingBalance === 0.0
+                        : ($bookingBalance < 0
+                            ? 'badge-verified'
+                            : ($bookingBalance === 0.0
                             ? 'badge-paid'
-                            : ($verifiedPaymentTotal > 0 ? 'badge-downpaid' : 'badge-unpaid'));
+                            : ($verifiedPaymentTotal > 0 ? 'badge-downpaid' : 'badge-unpaid')));
                     $paymentLabel = $booking->status === \App\Support\BookingStatus::ACCEPTED
                         ? ($hasPaymentUnderReview ? 'Downpayment under review' : 'Downpayment due')
-                        : ($bookingBalance === 0.0
+                        : ($bookingBalance < 0
+                            ? 'Refunded'
+                            : ($bookingBalance === 0.0
                             ? 'Paid'
-                            : ($verifiedPaymentTotal > 0 ? 'Partially paid' : 'Due at checkout'));
+                            : ($verifiedPaymentTotal > 0 ? 'Partially paid' : 'Due at checkout')));
+                    $completedRefundTotal = (float) $booking->refunds
+                        ->where('refund_status', 'Refunded')
+                        ->sum('amount');
                 @endphp
                 @include('bookings.partials.status-indicator', [
                     'booking' => $booking,
@@ -122,9 +129,21 @@
                         <span>Payments made <small class="booking-price-detail">Verified total / amount due at checkout</small></span>
                         <strong class="booking-price-amount booking-price-amount--green">₱{{ number_format((float) $verifiedPaymentTotal, 2) }} / ₱{{ number_format((float) $bookingTotalDue, 2) }}</strong>
                     </div>
+                    @if ($completedRefundTotal > 0)
+                        <div class="booking-price-line">
+                            <span>Refunds</span>
+                            <strong class="booking-price-amount booking-price-amount--orange">−₱{{ number_format($completedRefundTotal, 2) }}</strong>
+                        </div>
+                    @endif
                     <div class="booking-price-line booking-price-line--total">
-                        <span>Balance to pay</span>
-                        <strong class="booking-price-amount booking-price-amount--{{ $bookingBalance > 0 ? 'red' : 'green' }}">₱{{ number_format((float) $bookingBalance, 2) }}</strong>
+                        <span>{{ $bookingBalance < 0 ? 'Refunded' : 'Balance to pay' }}</span>
+                        <strong class="booking-price-amount booking-price-amount--{{ $bookingBalance < 0 ? 'orange' : ($bookingBalance > 0 ? 'red' : 'green') }}">
+                            @if ($bookingBalance < 0)
+                                −₱{{ number_format(abs($bookingBalance), 2) }}
+                            @else
+                                ₱{{ number_format($bookingBalance, 2) }}
+                            @endif
+                        </strong>
                     </div>
                     @forelse ($booking->payments->sortByDesc('payment_date') as $payment)
                         @php

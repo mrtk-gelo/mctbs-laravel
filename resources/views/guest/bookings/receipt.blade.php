@@ -107,12 +107,18 @@
                         @if ($financialSummary['completedRefunds'] > 0)
                             <div class="booking-price-line">
                                 <span>Completed refunds</span>
-                                <strong class="booking-price-amount booking-price-amount--orange">₱{{ number_format($financialSummary['completedRefunds'], 2) }}</strong>
+                                <strong class="booking-price-amount booking-price-amount--orange">−₱{{ number_format($financialSummary['completedRefunds'], 2) }}</strong>
                             </div>
                         @endif
                         <div class="booking-price-line booking-price-line--total">
-                            <span>{{ $financialSummary['outstandingBalance'] > 0 ? 'Outstanding balance' : 'Paid in full' }}</span>
-                            <strong class="booking-price-amount booking-price-amount--{{ $financialSummary['outstandingBalance'] > 0 ? 'red' : 'green' }}">₱{{ number_format($financialSummary['outstandingBalance'], 2) }}</strong>
+                            <span>{{ $financialSummary['outstandingBalance'] < 0 ? 'Refunded' : ($financialSummary['outstandingBalance'] === 0.0 ? 'Paid in full' : 'Outstanding balance') }}</span>
+                            <strong class="booking-price-amount booking-price-amount--{{ $financialSummary['outstandingBalance'] < 0 ? 'orange' : ($financialSummary['outstandingBalance'] > 0 ? 'red' : 'green') }}">
+                                @if ($financialSummary['outstandingBalance'] < 0)
+                                    −₱{{ number_format(abs($financialSummary['outstandingBalance']), 2) }}
+                                @else
+                                    ₱{{ number_format($financialSummary['outstandingBalance'], 2) }}
+                                @endif
+                            </strong>
                         </div>
                         @if ($financialSummary['refundableOverpayment'] > 0)
                             <div class="booking-price-line booking-price-line--total">

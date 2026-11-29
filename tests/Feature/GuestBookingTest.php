@@ -4888,7 +4888,7 @@ test('owners can record a fully paid early-departure refund and see its reason i
         ->assertSessionHas('success');
 
     expect($booking->fresh()->refunds()->sum('amount'))->toBe(1200)
-        ->and($booking->fresh()->outstandingBalance())->toBe(0.0);
+        ->and($booking->fresh()->outstandingBalance())->toBe(-1200.0);
 
     $this->get(route('owner.bookings.checkout', $booking->booking_id))
         ->assertSeeInOrder([
@@ -4898,13 +4898,19 @@ test('owners can record a fully paid early-departure refund and see its reason i
             '−₱1,200.00',
             'Payments made',
             '−₱3,600.00',
-            'Outstanding balance',
-            '₱0.00',
+            'Refunded',
+            '−₱1,200.00',
         ]);
     $this->get(route('owner.bookings.show', $booking->booking_id))
         ->assertSee('Refund History')
         ->assertSee('₱1,200.00')
+        ->assertSee('Refunded')
+        ->assertSee('−₱1,200.00')
         ->assertSee('Early Departure · Guest and owner agreed on the unused nights.');
+    $this->actingAs($guest)
+        ->get(route('guest.bookings.show', $booking->booking_id))
+        ->assertSee('Refunded')
+        ->assertSee('−₱1,200.00');
 });
 
 test('checked-in early-departure refunds remain available during a dry run with an outstanding balance', function () {
@@ -6291,9 +6297,8 @@ test('verified checkout discount refunds the excess from a full downpayment paym
         ->assertSee('Refund History')
         ->assertSee('Refunds')
         ->assertSee('booking-price-amount--orange', false)
-        ->assertSee('Balance to pay')
-        ->assertSee('₱0.00')
-        ->assertDontSee('-₱720.00');
+        ->assertSee('Refunded')
+        ->assertSee('−₱720.00');
     $this->assertDatabaseHas('notifications', [
         'user_id' => $guest->user_id,
         'booking_id' => $booking->booking_id,
