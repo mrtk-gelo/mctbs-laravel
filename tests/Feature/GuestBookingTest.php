@@ -1375,9 +1375,10 @@ test('guest can cancel an accepted unpaid stay with a reason and releases its da
     $this->actingAs($guest)
         ->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
-        ->assertSee('Cancel this booking')
+        ->assertSee('Cancel Booking Request')
         ->assertSee('Why are you cancelling?')
-        ->assertSee('class="policy-box guest-booking-cancel"', false)
+        ->assertSee('class="guest-booking-cancel"', false)
+        ->assertDontSee('policy-box guest-booking-cancel', false)
         ->assertDontSee('guest-booking-cancel" open', false)
         ->assertDontSee('non-refundable')
         ->assertDontSee('For refund requests')
@@ -1474,7 +1475,7 @@ test('guest can cancel a pending booking from the pending tab with a reason', fu
         ->assertSee('History')
         ->assertDontSee(route('guest.bookings.cancel', $booking->booking_id));
     $this->get(route('guest.bookings.show', $booking->booking_id))
-        ->assertSee('Cancel this booking')
+        ->assertSee('Cancel Booking Request')
         ->assertSee(route('guest.bookings.cancel', $booking->booking_id));
 
     $this->post(route('guest.bookings.cancel', $booking->booking_id), [
@@ -3055,7 +3056,14 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
         ->assertSee('Submit payment details')
         ->assertSee('₱1,800.00')
         ->assertSee('min="1800.00"', false)
-        ->assertSee('max="3600.00"', false);
+        ->assertSee('max="3600.00"', false)
+        ->assertSee('QR code placeholder')
+        ->assertSee('0976 123 4567')
+        ->assertSee('STEP 1:')
+        ->assertSee('MCTBS Sample Account')
+        ->assertSee('0000 1234 5678')
+        ->assertDontSee('Sample GCash details · dry run')
+        ->assertDontSee('Sample bank details · dry run');
 
     $this->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
@@ -3083,7 +3091,10 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
 
     $this->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
-        ->assertSee('Your payment is submitted for review.')
+        ->assertSee('Downpayment under review')
+        ->assertSee('system-message-toast', false)
+        ->assertSee('Your payment was submitted and is waiting for review.')
+        ->assertDontSee('Your payment is submitted for review.')
         ->assertDontSee('Booking accepted. Pay')
         ->assertDontSee('Payment under review.')
         ->assertDontSee('Pay Now');
@@ -4883,6 +4894,43 @@ test('owners can record a fully paid early-departure refund and see its reason i
         ->assertSee('Refund History')
         ->assertSee('₱1,200.00')
         ->assertSee('Early Departure · Guest and owner agreed on the unused nights.');
+});
+
+test('checked-in early-departure refunds remain available during a dry run with an outstanding balance', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today(),
+        'check_out' => today()->addDays(3),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 3600,
+        'status' => BookingStatus::CHECKED_IN,
+    ]);
+    Payment::create([
+        'booking_id' => $booking->booking_id,
+        'payment_method' => 'GCash',
+        'amount' => 1800,
+        'payment_status' => PaymentStatus::VERIFIED,
+        'payment_date' => now(),
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.guests.check-in', $booking->booking_id))
+        ->assertSee('data-open-checkin-dialog="refund-dialog"', false)
+        ->assertSee('max="1800.00"', false)
+        ->assertDontSee(' disabled>Refund', false);
+
+    $this->post(route('owner.guests.refunds.store', $booking->booking_id), [
+        'amount' => '900.00',
+        'category' => 'Early Departure',
+        'reason' => 'Dry-run agreed early departure refund.',
+    ])->assertRedirect(route('owner.guests.check-in', $booking->booking_id))
+        ->assertSessionHas('success');
+
+    expect($booking->fresh()->refunds()->sum('amount'))->toBe(900)
+        ->and($booking->fresh()->outstandingBalance())->toBe(1800.0);
 });
 
 test('checked-in guests can add unit amenities as price snapshots included in checkout', function () {

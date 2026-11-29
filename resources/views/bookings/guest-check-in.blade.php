@@ -58,6 +58,7 @@
         .amenity-card-selection { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
         .amenity-card .form-group { display: grid; gap: 6px; }
         .amenity-card input[type="number"]:disabled { opacity: .55; }
+        .payment-receipt-action { display: flex; justify-content: flex-start; }
     </style>
 
     <div class="container" style="margin-top:24px;max-width:1240px">
@@ -292,7 +293,7 @@
         <form method="POST" action="{{ route($dashboardPrefix.'.guests.refunds.store', $booking->booking_id) }}">
             @csrf
             <div class="guest-checkin-dialog-body">
-                <p class="text-muted fs-sm">For a fully paid stay, the guest and property may agree on an early-departure refund up to the remaining verified payments. Other refunds remain limited to overpayment. Available: ₱{{ number_format($refundAmountLimit, 2) }}.</p>
+                <p class="text-muted fs-sm">For dry-run early-departure refunds, enter the amount agreed with the guest, up to the remaining verified payments. Available: ₱{{ number_format($refundAmountLimit, 2) }}.</p>
                 <div class="form-group">
                     <label class="required" for="refund-amount">Refund amount (₱)</label>
                     <input id="refund-amount" name="amount" type="number" min="0.01" max="{{ number_format($refundAmountLimit, 2, '.', '') }}" step="0.01" value="{{ old('amount') }}" required>

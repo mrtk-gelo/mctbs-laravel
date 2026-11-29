@@ -43,17 +43,12 @@
     </div>
 
     @if ($booking->status === \App\Support\BookingStatus::ACCEPTED)
-        @if ($hasUnderReviewPayment)
-            <div class="alert alert-info mb-3" role="status">
-                <i class="fa fa-clock"></i>
-                <span>Your payment is submitted for review. We’ll notify you when it’s checked.</span>
-            </div>
-        @else
+        @unless ($hasUnderReviewPayment)
             <div class="alert alert-info mb-3" role="status">
                 <i class="fa fa-clock"></i>
                 <span>Booking accepted. Pay ₱{{ number_format($downpaymentAmount, 2) }} to confirm.</span>
             </div>
-        @endif
+        @endunless
     @elseif (in_array($booking->status, [\App\Support\BookingStatus::CONFIRMED, \App\Support\BookingStatus::CHECKED_IN], true))
         <div class="alert alert-success mb-3" role="status">
             <i class="fa fa-check-circle"></i>
