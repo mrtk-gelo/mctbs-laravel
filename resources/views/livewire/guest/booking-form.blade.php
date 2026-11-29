@@ -80,7 +80,7 @@
                                         @error("seniorIds.$index")<p class="form-hint text-danger">{{ $message }}</p>@enderror
                                     </div>
                                 @endforeach
-                                <button type="button" class="btn btn-outline btn-sm" wire:click="addSenior" @disabled($seniorCount + $pwdCount >= $paxCount)>{{ $seniorCount > 0 ? 'Add another senior' : 'Add a senior' }}</button>
+                                <button type="button" class="btn btn-outline btn-sm booking-discount-add" wire:click="addSenior" @disabled($seniorCount + $pwdCount >= $paxCount)>{{ $seniorCount > 0 ? 'Add another senior' : 'Add a senior' }}</button>
                                 @error('seniorCount')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                             </section>
                             <section class="booking-discount-group">
@@ -95,7 +95,7 @@
                                         @error("pwdIds.$index")<p class="form-hint text-danger">{{ $message }}</p>@enderror
                                     </div>
                                 @endforeach
-                                <button type="button" class="btn btn-outline btn-sm" wire:click="addPwd" @disabled($seniorCount + $pwdCount >= $paxCount)>{{ $pwdCount > 0 ? 'Add another PWD' : 'Add a PWD' }}</button>
+                                <button type="button" class="btn btn-outline btn-sm booking-discount-add" wire:click="addPwd" @disabled($seniorCount + $pwdCount >= $paxCount)>{{ $pwdCount > 0 ? 'Add another PWD' : 'Add a PWD' }}</button>
                                 @error('pwdCount')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                             </section>
                         </div>

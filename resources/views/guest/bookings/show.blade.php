@@ -96,7 +96,7 @@
         @if (session('info'))
             <div class="alert alert-info mb-3">{{ session('info') }}</div>
         @endif
-        @if (session('success'))
+        @if (session('success') && ! ($booking->status === \App\Support\BookingStatus::ACCEPTED && $hasUnderReviewPayment))
             <div class="alert alert-success mb-3">{{ session('success') }}</div>
         @endif
         @if (session('error'))
@@ -267,7 +267,9 @@
                                     <p class="text-muted fs-sm mt-1 mb-0">{{ $payment->notes }}</p>
                                 @endif
                                 @if ($payment->payment_receipt)
-                                    <button type="button" class="btn btn-outline btn-sm mt-1" data-proof-viewer data-proof-url="{{ route('payments.proof', $payment->payment_id) }}" data-proof-download-url="{{ route('payments.proof', [$payment->payment_id, 'download' => 1]) }}" data-proof-type="{{ strtolower(pathinfo($payment->payment_receipt, PATHINFO_EXTENSION)) }}" data-proof-reference="{{ $payment->reference_number ?: '—' }}" data-proof-amount="₱{{ number_format((float) $payment->amount, 2) }}">View submitted proof</button>
+                                    <div class="payment-receipt-action">
+                                        <button type="button" class="btn btn-outline btn-sm mt-1" data-proof-viewer data-proof-url="{{ route('payments.proof', $payment->payment_id) }}" data-proof-download-url="{{ route('payments.proof', [$payment->payment_id, 'download' => 1]) }}" data-proof-type="{{ strtolower(pathinfo($payment->payment_receipt, PATHINFO_EXTENSION)) }}" data-proof-reference="{{ $payment->reference_number ?: '—' }}" data-proof-amount="₱{{ number_format((float) $payment->amount, 2) }}">View submitted proof</button>
+                                    </div>
                                 @endif
                             </div>
                             @if (! $loop->last)
@@ -281,12 +283,12 @@
             </div>
 
             <div class="col-fixed-300">
-                @if (\App\Support\BookingStatus::isTerminal($booking->status) && $booking->receipt)
-                    <div class="booking-breakdown-action mb-3">
+                <section class="card booking-details-actions mb-3">
+                    <div class="card-header">Actions</div>
+                    <div class="card-body booking-actions">
+                    @if (\App\Support\BookingStatus::isTerminal($booking->status) && $booking->receipt)
                         <a href="{{ route('guest.bookings.receipt', $booking->booking_id) }}" class="btn btn-primary">View Booking Breakdown</a>
-                    </div>
-                @endif
-                <div class="booking-details-actions mb-3" style="display:flex;flex-direction:column;gap:10px">
+                    @endif
                     @if (in_array($booking->status, [\App\Support\BookingStatus::CONFIRMED, \App\Support\BookingStatus::CHECKED_IN], true))
                         <div data-booking-ticket-action>
                             @if ($booking->ticket_email_status === 'sent')
@@ -312,9 +314,7 @@
                         </div>
                     @endif
                     @if ($booking->status === \App\Support\BookingStatus::ACCEPTED && ! $hasUnderReviewPayment && $verifiedPaymentTotal < $checkoutTotal)
-                        <div class="guest-payment-action">
-                            <a href="{{ route('guest.bookings.payment', $booking->booking_id) }}" class="btn btn-primary btn-block">Pay Now</a>
-                        </div>
+                        <a href="{{ route('guest.bookings.payment', $booking->booking_id) }}" class="btn btn-primary btn-block">Pay Now</a>
                     @endif
                     @if ($booking->status === \App\Support\BookingStatus::PENDING || (in_array($booking->status, [\App\Support\BookingStatus::ACCEPTED, \App\Support\BookingStatus::CONFIRMED], true) && $booking->check_in->toDateString() > today()->toDateString()))
                         <details class="policy-box guest-booking-cancel" @if ($errors->has('reason')) open @endif>
@@ -331,7 +331,8 @@
                             </form>
                         </details>
                     @endif
-                </div>
+                    </div>
+                </section>
 
                 @if ($booking->refunds->isNotEmpty())
                     <div class="card mb-3">

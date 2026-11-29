@@ -8,12 +8,15 @@
     </x-slot:nav>
 
     <style>
-        .guest-checkin-dialog { position: fixed; inset: 0; margin: auto; width: min(680px, calc(100vw - 28px)); max-height: calc(100vh - 40px); overflow: auto; padding: 0; border: 1px solid var(--border); border-radius: 12px; color: var(--text); }
+        .guest-checkin-dialog { position: fixed; inset: 0; margin: auto; width: min(680px, calc(100vw - 28px)); max-height: calc(100vh - 40px); max-height: calc(100dvh - 32px); overflow: hidden; padding: 0; border: 1px solid var(--border); border-radius: 12px; color: var(--text); }
+        .guest-checkin-dialog[open] { display: flex; flex-direction: column; }
+        .guest-checkin-dialog > form { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; }
         .guest-checkin-dialog::backdrop { background: rgba(15, 23, 42, .65); }
         .guest-checkin-dialog-header, .guest-checkin-dialog-body, .guest-checkin-dialog-actions { padding: 16px 20px; }
+        .guest-checkin-dialog-body { min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
         .guest-checkin-dialog-header, .guest-checkin-dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
         .guest-checkin-dialog-header { border-bottom: 1px solid var(--border); }
-        .guest-checkin-dialog-actions { justify-content: flex-end; border-top: 1px solid var(--border); }
+        .guest-checkin-dialog-actions { flex: 0 0 auto; justify-content: flex-end; border-top: 1px solid var(--border); }
         .guest-checkin-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "stay actions" "verification addons" "refunds ."; gap: 20px; align-items: start; }
         .guest-checkin-layout > .card { margin-bottom: 0; min-width: 0; }
         .guest-checkin-stay { grid-area: stay; }
@@ -289,7 +292,7 @@
         <form method="POST" action="{{ route($dashboardPrefix.'.guests.refunds.store', $booking->booking_id) }}">
             @csrf
             <div class="guest-checkin-dialog-body">
-                <p class="text-muted fs-sm">Available refundable overpayment after approved charges and completed refunds: ₱{{ number_format($refundAmountLimit, 2) }}.</p>
+                <p class="text-muted fs-sm">For a fully paid stay, the guest and property may agree on an early-departure refund up to the remaining verified payments. Other refunds remain limited to overpayment. Available: ₱{{ number_format($refundAmountLimit, 2) }}.</p>
                 <div class="form-group">
                     <label class="required" for="refund-amount">Refund amount (₱)</label>
                     <input id="refund-amount" name="amount" type="number" min="0.01" max="{{ number_format($refundAmountLimit, 2, '.', '') }}" step="0.01" value="{{ old('amount') }}" required>

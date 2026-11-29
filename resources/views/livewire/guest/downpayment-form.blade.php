@@ -14,13 +14,44 @@
                         <i class="fa fa-university" aria-hidden="true"></i> Bank Transfer
                     </label>
                     <div class="policy-box downpayment-method-instructions downpayment-method-instructions-gcash">
-                        Use the GCash details from the property. Enter the reference and attach proof.
+                        <div class="downpayment-instruction-layout">
+                            <div class="downpayment-qr-placeholder" aria-label="QR code image placeholder">
+                                <i class="fa fa-qrcode" aria-hidden="true"></i>
+                                <span>QR code placeholder</span>
+                            </div>
+                            <div class="downpayment-instruction-content">
+                                <p class="downpayment-sample-label">Sample GCash details · dry run</p>
+                                <strong class="downpayment-payment-detail">0976 123 4567</strong>
+                                <ol>
+                                    <li>Open the GCash app.</li>
+                                    <li>Scan the QR placeholder or send to the sample number above.</li>
+                                    <li>Pay the downpayment due, or the full remaining balance.</li>
+                                    <li>Attach your payment receipt below.</li>
+                                </ol>
+                            </div>
+                        </div>
                     </div>
                     <div class="policy-box downpayment-method-instructions downpayment-method-instructions-bank">
-                        Use the bank details from the property. Enter the reference and attach proof.
+                        <div class="downpayment-instruction-content">
+                            <p class="downpayment-sample-label">Sample bank details · dry run</p>
+                            <div class="downpayment-bank-detail">
+                                <span>Account name</span>
+                                <strong>MCTBS Sample Account</strong>
+                            </div>
+                            <div class="downpayment-bank-detail">
+                                <span>Account number</span>
+                                <strong>0000 1234 5678</strong>
+                            </div>
+                            <ol>
+                                <li>Open your bank app or visit your bank.</li>
+                                <li>Transfer to the sample account shown above.</li>
+                                <li>Pay the downpayment due, or the full remaining balance.</li>
+                                <li>Attach your transfer receipt below.</li>
+                            </ol>
+                        </div>
                     </div>
                     <div class="policy-box downpayment-method-instructions downpayment-method-instructions-default">
-                        Choose GCash or Bank Transfer for instructions.
+                        Choose a payment method to see its instructions.
                     </div>
                 </div>
                 @error('paymentMethod')<p class="form-hint text-danger">{{ $message }}</p>@enderror

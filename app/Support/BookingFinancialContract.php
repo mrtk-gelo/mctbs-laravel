@@ -20,9 +20,9 @@ class BookingFinancialContract
     {
         $finalAmountDue = self::finalAmountDue($booking);
         $verifiedPayments = self::verifiedPayments($booking);
-        $completedRefunds = self::completedRefunds($booking);
+        $balanceAffectingRefunds = self::balanceAffectingRefunds($booking);
 
-        return round(max(0.0, $finalAmountDue - $verifiedPayments + $completedRefunds), 2);
+        return round(max(0.0, $finalAmountDue - $verifiedPayments + $balanceAffectingRefunds), 2);
     }
 
     public static function refundableOverpayment(Booking $booking): float
@@ -116,6 +116,18 @@ class BookingFinancialContract
     {
         return round((float) $booking->refunds()
             ->where('refund_status', 'Refunded')
+            ->whereHas('payment', fn ($query) => $query->where('payment_status', PaymentStatus::VERIFIED))
+            ->sum('amount'), 2);
+    }
+
+    private static function balanceAffectingRefunds(Booking $booking): float
+    {
+        return round((float) $booking->refunds()
+            ->where('refund_status', 'Refunded')
+            ->where(function ($query): void {
+                $query->whereNull('refund_category')
+                    ->orWhere('refund_category', '!=', 'Early Departure');
+            })
             ->whereHas('payment', fn ($query) => $query->where('payment_status', PaymentStatus::VERIFIED))
             ->sum('amount'), 2);
     }
