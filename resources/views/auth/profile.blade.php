@@ -83,6 +83,7 @@
 
                                 <input
                                     id="first_name"
+                                    type="text"
                                     name="first_name"
                                     value="{{ old('first_name', $user->first_name) }}"
                                     maxlength="100"
@@ -103,6 +104,7 @@
 
                                 <input
                                     id="last_name"
+                                    type="text"
                                     name="last_name"
                                     value="{{ old('last_name', $user->last_name) }}"
                                     maxlength="100"
@@ -149,6 +151,7 @@
 
                                 <input
                                     id="phone"
+                                    type="tel"
                                     name="phone"
                                     value="{{ old('phone', $user->phone) }}"
                                     maxlength="30"

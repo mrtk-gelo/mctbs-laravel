@@ -2498,6 +2498,7 @@ test('owner report filters revenue by quarter and selected house and subtracts p
         ]))
         ->assertOk()
         ->assertSee('Quarterly Revenue')
+        ->assertSee('class="table-wrap analytics-period-breakdown-scroll"', false)
         ->assertSee('class="analytics-breakdown-panel active" data-breakdown-panel="quarter"', false)
         ->assertDontSee('Main Revenue')
         ->assertSee('Q1')

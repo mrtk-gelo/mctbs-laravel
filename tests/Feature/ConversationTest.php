@@ -563,6 +563,7 @@ test('guest contextual assistance uses only the guest booking and does not mutat
     $ownerChatResponse = $this->actingAs($owner)
         ->get(route('owner.conversations.show', $conversation->conversation_id))
         ->assertSee('Your latest booking payment status is '.PaymentStatus::VERIFIED.'.')
+        ->assertSee('data-sender-type="assistant"', false)
         ->assertSee('rows="1"', false)
         ->assertDontSee('Your reply is visible only to you and the property team.');
     expect(preg_match(

@@ -1104,6 +1104,8 @@ a.calendar-day:hover { transform: translateY(-1px); border-color: var(--primary-
 .analytics-breakdown-card > .analytics-breakdown-panel.active { display: block; }
 .analytics-breakdown-panel > .analytics-card-header { padding: 16px 18px 10px; }
 .analytics-breakdown-panel .table-wrap { border-radius: 0 0 var(--radius) var(--radius); }
+.analytics-period-breakdown-scroll { max-height: 480px; max-height: min(60vh, 480px); overflow: auto; }
+.analytics-period-breakdown-scroll thead th { position: sticky; top: 0; z-index: 1; }
 
 @media (max-width: 900px) {
   .analytics-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

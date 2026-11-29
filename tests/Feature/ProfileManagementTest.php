@@ -49,7 +49,7 @@ test('owner staff and account admin dashboards show icon navigation and profile 
 test('an authenticated user can update profile details without changing account credentials', function () {
     $user = createProfileManagementUser('Owner', 'profile-owner@example.com');
 
-    $this->actingAs($user)
+    $profileResponse = $this->actingAs($user)
         ->get(route('profile.edit'))
         ->assertSee('<h1>Profile</h1>', false)
         ->assertSee('First Name')
@@ -60,6 +60,10 @@ test('an authenticated user can update profile details without changing account 
         ->assertDontSee('type="file"', false)
         ->assertDontSee('current_password')
         ->assertSee('Session & account');
+
+    expect(preg_match('/<input(?=[^>]*\bid="first_name")(?=[^>]*\btype="text")[^>]*>/', $profileResponse->getContent()))->toBe(1)
+        ->and(preg_match('/<input(?=[^>]*\bid="last_name")(?=[^>]*\btype="text")[^>]*>/', $profileResponse->getContent()))->toBe(1)
+        ->and(preg_match('/<input(?=[^>]*\bid="phone")(?=[^>]*\btype="tel")[^>]*>/', $profileResponse->getContent()))->toBe(1);
 
     $this->actingAs($user)
         ->get(route('profile.security'))

@@ -57,7 +57,7 @@
             {{ \Illuminate\Support\Str::limit($previewText, 76) }}
         </span>
         @if (($conversation->unread_message_count ?? 0) > 0)
-            <span class="chat-unread-count" aria-label="{{ $conversation->unread_message_count }} unread messages">{{ $conversation->unread_message_count }}</span>
+            <span class="chat-unread-count" aria-label="{{ $conversation->unread_message_count }} unread messages">{{ $conversation->unread_message_count > 9 ? '9+' : $conversation->unread_message_count }}</span>
         @endif
     </span>
 </a>

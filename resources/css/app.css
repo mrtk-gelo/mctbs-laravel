@@ -1359,16 +1359,22 @@
 .chat-unread-count,
 .guest-chat-count {
     display: inline-grid;
-    min-width: 21px;
-    height: 21px;
-    flex: 0 0 auto;
+    width: 22px;
+    min-width: 22px;
+    height: 22px;
+    flex: 0 0 22px;
     place-items: center;
-    padding: 0 6px;
-    border-radius: 999px;
+    padding: 0;
+    border-radius: 50%;
     background: var(--primary);
     color: #fff;
     font-size: 10px;
     font-weight: 800;
+}
+
+.chat-message-row[data-sender-type="assistant"] {
+    align-self: flex-start;
+    align-items: flex-start;
 }
 
 .chat-list-empty {
