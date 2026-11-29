@@ -516,7 +516,7 @@ textarea { resize: vertical; min-height: 90px; }
 
 /* ── PUBLIC HERO ── */
 .hero {
-  background: url('/img/hero-bg.png') center/cover no-repeat;
+  background: var(--hero-background-image, url('/img/hero-bg.png')) center/cover no-repeat;
   color: #fff; padding: 170px 50px; text-align: center;
   border-radius: 100px;
   margin-left: 20px; margin-right: 20px;

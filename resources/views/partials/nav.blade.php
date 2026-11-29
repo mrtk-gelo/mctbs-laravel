@@ -4,9 +4,8 @@
 @endphp
 <nav class="topnav">
     <div class="topnav-brand">
-        <a href="{{ $navUser ? $navUser->dashboardPath() : route('home') }}" aria-label="MCTBS dashboard">
-            <span class="brand-icon"></span>
-        </a>
+        <span class="brand-icon" aria-hidden="true"></span>
+        <span class="topnav-brand-name">MCTBS</span>
     </div>
 
     <div class="topnav-center">
@@ -41,12 +40,14 @@
                 @case('Guest')
                     <a href="{{ request()->routeIs('home') ? '#home' : route('home').'#home' }}" data-scroll-nav="home" class="{{ ($activePage ?? '') === 'home' ? 'active' : '' }}"><i class="fa fa-home"></i> Home</a>
                     <a href="{{ route('home').'#transients' }}" data-scroll-nav="transients" class="{{ ($activePage ?? '') === 'transients' ? 'active' : '' }}"><i class="fa fa-search"></i> Transients</a>
+                    <a href="{{ route('home').'#about' }}"><i class="fa fa-circle-info"></i> About</a>
                     <a href="{{ route('guest.dashboard') }}" class="{{ ($activePage ?? '') === 'dashboard' ? 'active' : '' }}"><i class="fa fa-calendar-check"></i> Bookings</a>
                     @break
             @endswitch
         @else
             <a href="{{ request()->routeIs('home') ? '#home' : route('home').'#home' }}" data-scroll-nav="home" class="{{ ($activePage ?? '') === 'home' ? 'active' : '' }}"><i class="fa fa-home"></i> Home</a>
             <a href="{{ route('home').'#transients' }}" data-scroll-nav="transients" class="{{ ($activePage ?? '') === 'transients' ? 'active' : '' }}"><i class="fa fa-search"></i> Transients</a>
+            <a href="{{ route('home').'#about' }}"><i class="fa fa-circle-info"></i> About</a>
         @endif
     </div>
 

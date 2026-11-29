@@ -130,6 +130,8 @@ test('guest unit questions keep unit context and automatic FAQs out of staff att
         ->get(route('owner.conversations.index'))
         ->assertOk()
         ->assertSee('Breakfast question')
+        ->assertSee('Unit Chat House')
+        ->assertSee('Property team: Breakfast is included.')
         ->assertDontSee('title="1 unread conversations"', false);
 
     $this->actingAs($owner)
@@ -144,6 +146,8 @@ test('guest unit questions keep unit context and automatic FAQs out of staff att
         ->assertDontSee('guest-chat-launcher')
         ->assertSee('Back to MCTBS')
         ->assertSee('Breakfast question')
+        ->assertSee('Unit Chat House')
+        ->assertSee('Property team: Breakfast is included.')
         ->assertDontSee('Messages</a>');
 });
 

@@ -80,6 +80,30 @@ test('owners and staff see the same calendar block controls without temporary ho
     }
 });
 
+test('the calendar initially shows five units and allows expanding the unit list', function () {
+    ['owner' => $owner, 'house' => $house, 'unit' => $selectedUnit] = makeCalendarBlockScenario();
+
+    foreach (range(2, 6) as $number) {
+        Unit::create([
+            'house_id' => $house->house_id,
+            'unit_type' => "Room {$number}",
+            'capacity' => 4,
+            'price' => 1800,
+            'status' => 'Available',
+        ]);
+    }
+
+    $response = $this->actingAs($owner)
+        ->get(route('owner.bookings.index', ['section' => 'calendar', 'unit_id' => $selectedUnit->unit_id]))
+        ->assertOk()
+        ->assertSee('View all 6 units')
+        ->assertSee('data-calendar-unit-list-toggle', false);
+    $document = new DOMDocument;
+    $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+
+    expect((new DOMXPath($document))->query('//*[@data-calendar-unit-list]//a[@hidden]')->length)->toBe(1);
+});
+
 test('an owner can block multiple selected dates with a shared reason', function () {
     ['owner' => $owner, 'unit' => $unit] = makeCalendarBlockScenario();
     $dates = [now()->addDays(3)->toDateString(), now()->addDays(5)->toDateString()];

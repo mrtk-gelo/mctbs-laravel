@@ -11,8 +11,11 @@ test('the public home contains home and transient sections and returns ajax list
     $this->get(route('home'))
         ->assertOk()
         ->assertSee('data-scroll-section="home"', false)
+        ->assertSee('--hero-background-image', false)
         ->assertSee('data-scroll-section="transients"', false)
         ->assertSee('data-scroll-nav="transients"', false)
+        ->assertSee('href="'.route('home').'#about"', false)
+        ->assertSee('id="about"', false)
         ->assertSee('class="transients-hero"', false)
         ->assertSee('class="transients-search-card"', false);
 
@@ -41,6 +44,8 @@ test('guest navigation places transient browsing before bookings and keeps booki
 
     expect(strpos($navigation, 'data-scroll-nav="transients"'))
         ->toBeLessThan(strpos($navigation, 'href="'.route('guest.dashboard').'"'))
+        ->and($navigation)
+        ->toContain('About')
         ->and(substr_count($html, 'data-scroll-section='))
         ->toBe(2)
         ->and($html)

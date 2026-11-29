@@ -13,14 +13,14 @@
             )
         );
         $senderName = match ($message->sender_type) {
-            'assistant' => 'MCTBS Connect · automated answer',
+            'assistant' => 'Property team · automated reply',
             'system' => 'MCTBS Connect',
             'visitor' => $visitorName ?? 'Public visitor',
             default => trim(($message->sender?->first_name ?? '').' '.($message->sender?->last_name ?? '')) ?: 'Property team',
         };
         $replySenderName = $message->replyToMessage
             ? match ($message->replyToMessage->sender_type) {
-                'assistant' => 'MCTBS Connect · automated answer',
+                'assistant' => 'Property team · automated reply',
                 'system' => 'MCTBS Connect',
                 'visitor' => $visitorName ?? 'Public visitor',
                 default => trim(($message->replyToMessage->sender?->first_name ?? '').' '.($message->replyToMessage->sender?->last_name ?? '')) ?: 'Property team',
@@ -36,7 +36,7 @@
     @endphp
 
     <article
-        class="chat-message-row{{ $isSystemMessage ? ' chat-message-row--system' : ($isOutgoing ? ' chat-message-row--outgoing' : ' chat-message-row--incoming') }}"
+        class="chat-message-row{{ $isSystemMessage ? ' chat-message-row--system' : ($isOutgoing ? ' chat-message-row--outgoing' : ' chat-message-row--incoming') }}{{ $message->sender_type === 'assistant' ? ' chat-message-row--assistant' : '' }}"
         data-message-id="{{ $messageId }}"
         data-is-pinned="{{ $isPinned ? 'true' : 'false' }}"
     >

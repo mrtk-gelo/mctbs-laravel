@@ -93,7 +93,7 @@
                             <div class="unit-gallery-main">
                                 <img
                                     data-gallery-main
-                                    src="{{ asset('storage/' . $unit->photos->first()->photo_path) }}"
+                                    src="{{ asset('storage/' . $unit->photos->first()->photo_path).'?v='.$unit->photos->first()->updated_at?->timestamp }}"
                                     alt="{{ $unit->unit_type }} photo 1"
                                 >
                                 @if ($unit->photos->count() > 1)
@@ -106,20 +106,20 @@
                                         <button
                                             class="unit-gallery-thumbnail"
                                             type="button"
-                                            data-gallery-photo="{{ asset('storage/' . $photo->photo_path) }}"
+                                            data-gallery-photo="{{ asset('storage/' . $photo->photo_path).'?v='.$photo->updated_at?->timestamp }}"
                                             data-gallery-alt="{{ $unit->unit_type }} photo {{ $loop->iteration }}"
                                             data-gallery-index="{{ $loop->iteration }}"
                                             aria-label="View photo {{ $loop->iteration }}"
                                             aria-current="{{ $loop->first ? 'true' : 'false' }}"
                                         >
-                                            <img src="{{ asset('storage/' . $photo->photo_path) }}" alt="">
+                                            <img src="{{ asset('storage/' . $photo->photo_path).'?v='.$photo->updated_at?->timestamp }}" alt="">
                                         </button>
                                     @endforeach
                                 </div>
                             @endif
                         </div>
                     @elseif ($unit->house->cover_photo)
-                        <img src="{{ asset('storage/' . $unit->house->cover_photo) }}" alt="{{ $unit->house->name }}" style="width:100%;height:360px;border-radius:14px;object-fit:cover">
+                        <img src="{{ asset('storage/' . $unit->house->cover_photo).'?v='.$unit->house->updated_at?->timestamp }}" alt="{{ $unit->house->name }}" style="width:100%;height:360px;border-radius:14px;object-fit:cover">
                     @else
                         <div class="unit-photo-placeholder"><i class="fa fa-door-open"></i></div>
                     @endif

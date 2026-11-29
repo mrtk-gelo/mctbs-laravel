@@ -38,7 +38,7 @@
 
     <div class="house-hero">
         @if ($house->cover_photo)
-            <img src="{{ asset('storage/' . $house->cover_photo) }}" alt="{{ $house->name }}">
+            <img src="{{ asset('storage/' . $house->cover_photo).'?v='.$house->updated_at?->timestamp }}" alt="{{ $house->name }}">
         @else
             <div class="house-hero-placeholder"><i class="fa fa-building"></i></div>
         @endif
@@ -96,9 +96,9 @@
                             @foreach ($units as $u)
                                 <a href="{{ route('public.unit', $u) }}" class="unit-row-card">
                                     @if ($u->photos->isNotEmpty())
-                                        <img src="{{ asset('storage/' . $u->photos->first()->photo_path) }}" class="unit-row-card-img" alt="{{ $u->unit_type }} photo">
+                                        <img src="{{ asset('storage/' . $u->photos->first()->photo_path).'?v='.$u->photos->first()->updated_at?->timestamp }}" class="unit-row-card-img" alt="{{ $u->unit_type }} photo">
                                     @elseif ($house->cover_photo)
-                                        <img src="{{ asset('storage/' . $house->cover_photo) }}" class="unit-row-card-img" alt="{{ $house->name }} cover photo">
+                                        <img src="{{ asset('storage/' . $house->cover_photo).'?v='.$house->updated_at?->timestamp }}" class="unit-row-card-img" alt="{{ $house->name }} cover photo">
                                     @else
                                         <div class="unit-row-card-img-placeholder"><i class="fa fa-door-open"></i></div>
                                     @endif

@@ -39,7 +39,7 @@
 @if ($footer)
 <footer class="site-footer" id="contact">
     <div class="container site-footer-grid">
-        <div class="site-footer-col site-footer-about">
+        <div class="site-footer-col site-footer-about" id="about">
             <a href="{{ route('home') }}" class="site-footer-brand" aria-label="MCTBS home">
                 <span class="brand-icon"></span>
                 <span>MCTBS</span>

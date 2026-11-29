@@ -1,4 +1,4 @@
-<div class="notif-wrapper" wire:poll.15s.visible>
+<div class="notif-wrapper" wire:poll.10s.visible>
     <button
         class="notif-btn"
         type="button"
@@ -32,5 +32,12 @@
                 <div class="notif-loading">You have no notifications.</div>
             @endforelse
         </div>
+        @if ($hasMoreNotifications)
+            <div class="notif-more">
+                <button type="button" wire:click="loadMoreNotifications" wire:loading.attr="disabled">
+                    View more notifications
+                </button>
+            </div>
+        @endif
     </div>
 </div>
