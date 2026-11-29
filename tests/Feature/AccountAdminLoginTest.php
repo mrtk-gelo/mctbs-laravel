@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Hash;
 
 uses(RefreshDatabase::class);
 
-function createSystemAdminLoginTestUser(string $role, string $email, bool $isActive = true): User
+function createAccountAdminLoginTestUser(string $role, string $email, bool $isActive = true): User
 {
     return User::create([
         'role_id' => Role::query()->where('name', $role)->firstOrFail()->role_id,
@@ -20,20 +20,20 @@ function createSystemAdminLoginTestUser(string $role, string $email, bool $isAct
     ]);
 }
 
-it('allows account admins to sign in through the dedicated system admin page', function (): void {
-    $accountAdmin = createSystemAdminLoginTestUser('Account Admin', 'sysadmin-login@example.com');
+it('allows account admins to sign in through the dedicated account admin page', function (): void {
+    $accountAdmin = createAccountAdminLoginTestUser('Account Admin', 'account-admin-login@example.com');
 
     $this->get(route('login'))
         ->assertOk()
-        ->assertDontSee(route('sysadmin.login'), false);
+        ->assertDontSee(route('accadmin.login'), false);
 
-    $this->get(route('sysadmin.login'))
+    $this->get(route('accadmin.login'))
         ->assertOk()
         ->assertSee('Welcome back, Admin')
-        ->assertSee('System Admin sign in')
-        ->assertSee(route('sysadmin.login.store'), false);
+        ->assertSee('Account Admin sign in')
+        ->assertSee(route('accadmin.login.store'), false);
 
-    $this->post(route('sysadmin.login.store'), [
+    $this->post(route('accadmin.login.store'), [
         'email' => $accountAdmin->email,
         'password' => 'ValidPassword123!',
     ])
@@ -57,24 +57,24 @@ it('allows account admins to sign in through the dedicated system admin page', f
         ->assertSee('Create backup');
 });
 
-it('rejects non-admin accounts from the dedicated system admin login', function (): void {
-    $owner = createSystemAdminLoginTestUser('Owner', 'sysadmin-login-denied@example.com');
+it('rejects non-admin accounts from the dedicated account admin login', function (): void {
+    $owner = createAccountAdminLoginTestUser('Owner', 'account-admin-login-denied@example.com');
 
-    $this->from(route('sysadmin.login'))
-        ->post(route('sysadmin.login.store'), [
+    $this->from(route('accadmin.login'))
+        ->post(route('accadmin.login.store'), [
             'email' => $owner->email,
             'password' => 'ValidPassword123!',
         ])
-        ->assertRedirect(route('sysadmin.login'))
+        ->assertRedirect(route('accadmin.login'))
         ->assertSessionHasErrors([
-            'email' => 'This sign-in is for System Admin accounts only.',
+            'email' => 'This sign-in is for Account Admin accounts only.',
         ]);
 
     $this->assertGuest();
 });
 
-it('requires account admins to use the dedicated system admin login', function (): void {
-    $accountAdmin = createSystemAdminLoginTestUser('Account Admin', 'account-admin-login@example.com');
+it('requires account admins to use the dedicated account admin login', function (): void {
+    $accountAdmin = createAccountAdminLoginTestUser('Account Admin', 'account-admin-login@example.com');
 
     $this->from(route('login'))
         ->post(route('login'), [
@@ -83,7 +83,7 @@ it('requires account admins to use the dedicated system admin login', function (
         ])
         ->assertRedirect(route('login'))
         ->assertSessionHasErrors([
-            'email' => 'Account Admins must sign in through the dedicated System Admin login page.',
+            'email' => 'Account Admins must sign in through the dedicated Account Admin login page.',
         ]);
 
     $this->assertGuest();

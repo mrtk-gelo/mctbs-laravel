@@ -1206,6 +1206,16 @@ class BookingWorkflowController extends Controller
                 ->with('openArrivalReview', $discount->booking_id);
         }
 
+        if ($request->boolean('return_to_checkout')
+            && Booking::query()
+                ->whereKey($discount->booking_id)
+                ->where('status', BookingStatus::CHECKED_IN)
+                ->exists()) {
+            return redirect()
+                ->route($dashboardPrefix.'.bookings.checkout', $discount->booking_id)
+                ->with('success', 'The Senior/PWD ID review was saved.');
+        }
+
         return redirect()
             ->route($dashboardPrefix.'.guests.check-in', $discount->booking_id)
             ->with('success', 'The Senior/PWD ID review was saved.');

@@ -49,7 +49,7 @@
                 <form method="POST" action="{{ route('guest.feedback.store', ['booking' => $booking->booking_id, 'token' => $token]) }}" class="feedback-form" data-feedback-form>
                     @csrf
                     <fieldset class="feedback-rating-fieldset">
-                        <legend>Rate your stay <span aria-hidden="true">*</span></legend>
+                        <legend class="required">Rate your stay</legend>
                         <p>Select the rating that best reflects your experience.</p>
                         <div class="feedback-rating-options">
                             @for ($rating = 1; $rating <= 5; $rating++)

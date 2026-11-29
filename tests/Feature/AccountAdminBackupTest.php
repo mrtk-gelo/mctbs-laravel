@@ -10,12 +10,12 @@ use Illuminate\Support\Facades\Storage;
 uses(RefreshDatabase::class);
 
 beforeEach(function (): void {
-    $this->sysadmin = User::create([
+    $this->accountAdmin = User::create([
         'role_id' => Role::query()->where('name', 'Account Admin')->value('role_id'),
-        'first_name' => 'System',
+        'first_name' => 'Account',
         'last_name' => 'Admin',
-        'email' => 'sysadmin@example.com',
-        'password' => 'SysAdmin123!',
+        'email' => 'account-admin@example.com',
+        'password' => 'AccountAdmin123!',
         'is_active' => true,
     ]);
 });
@@ -47,7 +47,7 @@ it('shows registered owners on the dashboard and recent backups on the backups p
         Carbon::parse('2026-10-25 11:00:00', config('app.timezone'))->timestamp
     );
 
-    $this->actingAs($this->sysadmin)
+    $this->actingAs($this->accountAdmin)
         ->get(route('accadmin.dashboard'))
         ->assertSee('Registered Owners')
         ->assertSee('Harbor Owner')
@@ -82,7 +82,7 @@ it('creates a backup from the dedicated backups page', function (): void {
     ]);
     $this->app->instance(DatabaseBackupService::class, $backupService);
 
-    $this->actingAs($this->sysadmin)
+    $this->actingAs($this->accountAdmin)
         ->post(route('accadmin.backups.store'))
         ->assertRedirect(route('accadmin.backups.index'))
         ->assertSessionHas('success', 'Database backup created.');
@@ -100,7 +100,7 @@ it('shows a useful error when backup creation fails', function (): void {
         ->andThrow(new RuntimeException('The database backup failed. Check the application log.'));
     $this->app->instance(DatabaseBackupService::class, $backupService);
 
-    $this->actingAs($this->sysadmin)
+    $this->actingAs($this->accountAdmin)
         ->post(route('accadmin.backups.store'))
         ->assertRedirect(route('accadmin.backups.index'))
         ->assertSessionHas('error', 'The database backup failed. Check the application log.');
@@ -126,7 +126,7 @@ it('downloads a private backup only for account admins', function (): void {
     $filename = 'database_20261025_110000_1234abcd.sql';
     Storage::disk('backups')->put($filename, 'sql-data');
 
-    $this->actingAs($this->sysadmin)
+    $this->actingAs($this->accountAdmin)
         ->get(route('accadmin.backups.download', $filename))
         ->assertDownload($filename);
 
@@ -145,7 +145,7 @@ it('downloads a private backup only for account admins', function (): void {
 });
 
 it('rejects unsafe backup filenames', function (): void {
-    $this->actingAs($this->sysadmin)
+    $this->actingAs($this->accountAdmin)
         ->get(route('accadmin.backups.download', 'outside.sql'))
         ->assertNotFound();
 });

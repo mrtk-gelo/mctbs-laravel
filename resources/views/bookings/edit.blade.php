@@ -36,7 +36,7 @@
                     @method('PUT')
                     <div class="form-row">
                         <div class="form-group">
-                            <label for="check-in">Check-in</label>
+                            <label class="required" for="check-in">Check-in</label>
                             @if ($booking->status === \App\Support\BookingStatus::CHECKED_IN)
                                 <input id="check-in" type="date" value="{{ $booking->check_in->toDateString() }}" disabled aria-describedby="check-in-locked-hint">
                                 <small id="check-in-locked-hint" class="form-hint">The recorded check-in date is fixed for an active stay.</small>
@@ -45,7 +45,7 @@
                             @endif
                         </div>
                         <div class="form-group">
-                            <label for="check-out">Check-out</label>
+                            <label class="required" for="check-out">Check-out</label>
                             <input id="check-out" type="date" name="check_out" value="{{ old('check_out', $booking->check_out->toDateString()) }}" min="{{ $booking->status === \App\Support\BookingStatus::CHECKED_IN ? today()->addDay()->toDateString() : old('check_in', $booking->check_in->toDateString()) }}" required>
                         </div>
                     </div>
@@ -101,7 +101,7 @@
                     </div>
 
                     <div class="form-group mt-3">
-                        <label for="edit-reason">Reason / change details</label>
+                        <label class="required" for="edit-reason">Reason / change details</label>
                         <textarea id="edit-reason" name="reason" rows="3" maxlength="2000" required>{{ old('reason') }}</textarea>
                     </div>
                     <div class="flex-center gap-1">

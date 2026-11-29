@@ -8,7 +8,7 @@
             <div class="alert alert-danger" role="alert">{{ session('error') }}</div>
         @endif
 
-        <section class="sysadmin-welcome">
+        <section class="accadmin-welcome">
             <div>
                 <h1>Account Admin Dashboard</h1>
                 <p>Manage owner accounts and invitations. Property listings, bookings, and daily operations are handled by owners and their staff.</p>
@@ -19,8 +19,8 @@
         </section>
 
         @if ($pendingOwnerInvitations > 0)
-            <section class="sysadmin-action-card" aria-label="Owner invitations needing attention">
-                <span class="sysadmin-action-icon"><i class="fa fa-envelope-open-text"></i></span>
+            <section class="accadmin-action-card" aria-label="Owner invitations needing attention">
+                <span class="accadmin-action-icon"><i class="fa fa-envelope-open-text"></i></span>
                 <div>
                     <strong>{{ $pendingOwnerInvitations }} owner {{ \Illuminate\Support\Str::plural('invitation', $pendingOwnerInvitations) }} awaiting registration</strong>
                     <p>Review outstanding owner invitations.</p>
@@ -31,7 +31,7 @@
             </section>
         @endif
 
-        <section class="card personnel-table-card sysadmin-dashboard-section">
+        <section class="card personnel-table-card accadmin-dashboard-section">
             <div class="card-header"><span>Registered Owners</span></div>
             <div class="table-wrap">
                 <table>

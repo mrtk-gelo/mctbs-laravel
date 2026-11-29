@@ -43,7 +43,7 @@
                     <form method="GET" action="{{ route($createRoute) }}" class="chat-start-form">
                         <input type="hidden" name="filter" value="{{ $filter }}">
                         <div class="chat-form-field">
-                            <label class="form-label" for="new-chat-house">Property</label>
+                            <label class="form-label required" for="new-chat-house">Property</label>
                             <select class="form-control" id="new-chat-house" name="house_id" required>
                                 <option value="">Choose a property</option>
                                 @foreach ($houses as $house)
@@ -67,7 +67,7 @@
                                 @csrf
                                 <input type="hidden" name="house_id" value="{{ $selectedHouse->house_id }}">
                                 <div class="chat-form-field">
-                                    <label class="form-label" for="new-chat-guest">Registered guest</label>
+                                    <label class="form-label required" for="new-chat-guest">Registered guest</label>
                                     <select class="form-control" id="new-chat-guest" name="guest_user_id" required>
                                         <option value="">Choose a guest</option>
                                         @foreach ($guests as $guest)
@@ -83,7 +83,7 @@
                                     <input class="form-control" id="new-chat-subject" name="subject" value="{{ old('subject') }}" maxlength="255" placeholder="For example, check-in details">
                                 </div>
                                 <div class="chat-form-field">
-                                    <label class="form-label" for="new-chat-message">First message</label>
+                                    <label class="form-label required" for="new-chat-message">First message</label>
                                     <textarea class="form-control" id="new-chat-message" name="message" rows="4" maxlength="5000" required placeholder="Write a message to the guest...">{{ old('message') }}</textarea>
                                     @error('message')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
                                 </div>

@@ -171,19 +171,57 @@
                     <div class="policy-box mt-2">
                         <strong>Discount status</strong>
                         @foreach ($booking->discounts as $discount)
-                            <div class="flex-between fs-sm mt-1">
-                                <span>
-                                    {{ $discount->guest->full_name }} · {{ $discount->discount_type }} discount · {{ $discount->verification_status }}
-                                    @if ($discount->guest->roster_status !== \App\Models\BookingGuest::ROSTER_ACTIVE)
-                                        (removed guest; excluded)
-                                    @elseif ($discount->verification_status !== 'Verified')
-                                        (not applied)
-                                    @else
-                                        (applied once)
+                            @php
+                                $discountHasCheckoutError = (int) old('dashboard_discount_id', 0) === $discount->discount_id;
+                                $canReviewDiscount = ! $isReadOnly
+                                    && $discount->verification_status === \App\Support\BookingStatus::PENDING
+                                    && $discount->guest->roster_status === \App\Models\BookingGuest::ROSTER_ACTIVE;
+                            @endphp
+                            <div class="mt-2">
+                                <div class="flex-between fs-sm">
+                                    <span>
+                                        {{ $discount->guest->full_name }} · {{ $discount->discount_type }} discount · {{ $discount->verification_status }}
+                                        @if ($discount->guest->roster_status !== \App\Models\BookingGuest::ROSTER_ACTIVE)
+                                            (removed guest; excluded)
+                                        @elseif ($discount->verification_status !== 'Verified')
+                                            (not applied)
+                                        @else
+                                            (applied once)
+                                        @endif
+                                    </span>
+                                    @if ($discount->verification_status === 'Verified' && $discount->guest->roster_status === \App\Models\BookingGuest::ROSTER_ACTIVE)
+                                        <strong>−₱{{ number_format($discount->discount_amount, 2) }}</strong>
                                     @endif
-                                </span>
-                                @if ($discount->verification_status === 'Verified' && $discount->guest->roster_status === \App\Models\BookingGuest::ROSTER_ACTIVE)
-                                    <strong>−₱{{ number_format($discount->discount_amount, 2) }}</strong>
+                                </div>
+                                @if ($canReviewDiscount)
+                                    @if ($discountHasCheckoutError && $errors->has('discount'))
+                                        <p class="form-hint text-danger" role="alert">{{ $errors->first('discount') }}</p>
+                                    @endif
+                                    <div class="arrival-review-discount-actions mt-2">
+                                        <form method="POST" action="{{ route($dashboardPrefix.'.discounts.review', $discount->discount_id) }}">
+                                            @csrf
+                                            <input type="hidden" name="return_to_checkout" value="1">
+                                            <input type="hidden" name="dashboard_discount_id" value="{{ $discount->discount_id }}">
+                                            <button type="submit" name="status" value="Verified" class="btn btn-success btn-sm">Verify ID</button>
+                                        </form>
+                                        <details class="arrival-review-reject" @if ($discountHasCheckoutError && $errors->has('verification_note')) open @endif>
+                                            <summary class="btn btn-outline btn-sm">Reject ID</summary>
+                                            <form method="POST" action="{{ route($dashboardPrefix.'.discounts.review', $discount->discount_id) }}" class="arrival-review-reject-form">
+                                                @csrf
+                                                <input type="hidden" name="return_to_checkout" value="1">
+                                                <input type="hidden" name="dashboard_discount_id" value="{{ $discount->discount_id }}">
+                                                <label class="required" for="checkout-discount-note-{{ $discount->discount_id }}">Why can’t this ID be accepted?</label>
+                                                <textarea id="checkout-discount-note-{{ $discount->discount_id }}" name="verification_note" rows="2" maxlength="500" required>{{ $discountHasCheckoutError ? old('verification_note') : '' }}</textarea>
+                                                @if ($discountHasCheckoutError && $errors->has('verification_note'))
+                                                    <p class="form-hint text-danger" role="alert">{{ $errors->first('verification_note') }}</p>
+                                                @endif
+                                                <div class="arrival-review-reject-actions">
+                                                    <button type="button" class="btn btn-outline btn-sm" data-close-arrival-reject>Cancel</button>
+                                                    <button type="submit" name="status" value="Invalid" class="btn btn-danger btn-sm">Confirm rejection</button>
+                                                </div>
+                                            </form>
+                                        </details>
+                                    </div>
                                 @endif
                             </div>
                         @endforeach
@@ -235,10 +273,14 @@
                             @error('early_checkout_reason')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                         </div>
                     @endif
+                    @if ($isEarlyCheckout)
+                        <p class="form-hint mt-2 mb-0">Complete every field marked Required. Checkout cannot continue while a required field is missing.</p>
+                    @endif
                     <div class="flex-center gap-1 mt-3" style="flex-wrap:wrap;justify-content:flex-start">
                         <button type="button" class="btn btn-outline" data-open-checkout-dialog>Damage/Missing Items</button>
-                        <form id="checkout-complete-form" method="POST" action="{{ route($dashboardPrefix.'.bookings.checkout.complete', $booking->booking_id) }}" onsubmit="return confirm('Complete checkout for this booking?')">
+                        <form id="checkout-complete-form" method="POST" action="{{ route($dashboardPrefix.'.bookings.checkout.complete', $booking->booking_id) }}" data-checkout-validation-form onsubmit="return confirm('Complete checkout for this booking?')">
                             @csrf
+                            <div class="alert alert-danger checkout-validation-message mb-2" role="alert" data-checkout-validation-message hidden></div>
                             <button type="submit" class="btn btn-primary" @disabled($balanceDue > 0 || $hasUnderReviewPayment)>
                                 Complete Checkout
                             </button>
@@ -313,21 +355,24 @@
                 @if ($isReadOnly)
                     <p class="text-muted mb-0">Checkout is complete. Payment records are read-only.</p>
                 @elseif ($balanceDue > 0)
-                    <p class="form-hint">Record a payment collected by the {{ $dashboardPrefix }}. It will be marked as verified.</p>
-                    <form method="POST" action="{{ route($dashboardPrefix.'.bookings.checkout.payments', $booking->booking_id) }}" enctype="multipart/form-data">
+                    <p class="form-hint">Record a payment collected by the {{ $dashboardPrefix }}. It will be marked as verified. Complete all fields marked Required before recording payment.</p>
+                    <form method="POST" action="{{ route($dashboardPrefix.'.bookings.checkout.payments', $booking->booking_id) }}" enctype="multipart/form-data" data-checkout-validation-form>
                         @csrf
+                        <div class="alert alert-danger checkout-validation-message mb-2" role="alert" data-checkout-validation-message hidden></div>
                         <div class="form-group">
-                            <label for="checkout-method">Payment method</label>
+                            <label class="required" for="checkout-method">Payment method</label>
                             <select id="checkout-method" name="payment_method" required>
                                 <option value="">Select a method</option>
                                 <option>Cash</option>
                                 <option>GCash</option>
                                 <option>Bank Transfer</option>
                             </select>
+                            @error('payment_method')<p class="form-hint text-danger" role="alert">{{ $message }}</p>@enderror
                         </div>
                         <div class="form-group">
-                            <label for="checkout-amount">Amount (₱)</label>
+                            <label class="required" for="checkout-amount">Amount (₱)</label>
                             <input id="checkout-amount" name="amount" type="number" min="0.01" max="{{ number_format($balanceDue, 2, '.', '') }}" step="0.01" value="{{ number_format($balanceDue, 2, '.', '') }}" required>
+                            @error('amount')<p class="form-hint text-danger" role="alert">{{ $message }}</p>@enderror
                         </div>
                         <div class="form-group">
                             <label for="checkout-reference">Reference number</label>
@@ -390,7 +435,9 @@
                 </div>
                 <div class="checkout-dialog-actions">
                     <button type="button" class="btn btn-outline" data-close-checkout-dialog>Cancel</button>
-                    <button type="submit" class="btn btn-primary" @disabled($booking->unit->damageItems->isEmpty())>Submit</button>
+                    @if ($booking->unit->damageItems->isNotEmpty())
+                        <button type="submit" class="btn btn-primary">Submit</button>
+                    @endif
                 </div>
             </form>
         </dialog>
@@ -413,6 +460,47 @@
                     const quantity = checkbox.closest('.damage-card').querySelector('[data-damage-quantity]');
                     quantity.disabled = !checkbox.checked;
                 });
+            });
+
+            const updateCheckoutValidationMessage = (form) => {
+                const message = form.querySelector('[data-checkout-validation-message]');
+                if (!message) {
+                    return;
+                }
+
+                const invalidRequiredFields = Array.from(form.elements).filter((field) => field.required && !field.validity.valid);
+                if (invalidRequiredFields.length === 0) {
+                    message.hidden = true;
+                    message.textContent = '';
+                    return;
+                }
+
+                const labels = [...new Set(invalidRequiredFields.map((field) => {
+                    const label = Array.from(field.labels || [])
+                        .map((item) => item.textContent.trim())
+                        .find((text) => text !== '');
+
+                    return label || field.name || 'required field';
+                }))];
+
+                message.textContent = `Checkout cannot continue until you complete: ${labels.join(', ')}.`;
+                message.hidden = false;
+            };
+
+            document.addEventListener('invalid', (event) => {
+                const form = event.target.form;
+                if (form?.matches('[data-checkout-validation-form]')) {
+                    updateCheckoutValidationMessage(form);
+                }
+            }, true);
+
+            ['input', 'change'].forEach((eventName) => {
+                document.addEventListener(eventName, (event) => {
+                    const form = event.target.form;
+                    if (form?.matches('[data-checkout-validation-form]')) {
+                        updateCheckoutValidationMessage(form);
+                    }
+                }, true);
             });
 
             @if ($errors->has('items') || $errors->hasAny(['description', 'quantity', 'unit_price']) || collect($errors->keys())->contains(fn ($key) => str_starts_with($key, 'items.')))

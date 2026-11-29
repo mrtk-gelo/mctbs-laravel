@@ -31,6 +31,13 @@ class Notification extends Model
         'read_at' => 'datetime',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (Notification $notification): void {
+            $notification->created_at ??= now();
+        });
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class, 'user_id');

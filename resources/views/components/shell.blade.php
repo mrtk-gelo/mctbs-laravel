@@ -25,11 +25,18 @@
 @include('partials.system-interface')
 
 @php
-    $isGuestUser = auth()->user()?->role?->name === 'Guest';
+    $chatRole = auth()->user()?->role?->name;
+    $isGuestUser = $chatRole === 'Guest';
+    $canUseChat = in_array($chatRole, ['Guest', 'Owner', 'Staff'], true);
     $isPublicBrowsingPage = request()->routeIs('home', 'public.transients', 'public.house', 'public.unit');
-    $isConversationPage = request()->routeIs('guest.conversations.*', 'public.visitor-conversations.*');
+    $isConversationPage = request()->routeIs(
+        'guest.conversations.*',
+        'owner.conversations.*',
+        'staff.conversations.*',
+        'public.visitor-conversations.*'
+    );
 @endphp
-@if (! $isConversationPage && ($isGuestUser || (! auth()->check() && $isPublicBrowsingPage)))
+@if (! $isConversationPage && ($canUseChat || (! auth()->check() && $isPublicBrowsingPage)))
     @include('partials.guest-chat-launcher', [
         'unit' => $chatUnit,
         'house' => $chatHouse ?? $chatUnit?->house,

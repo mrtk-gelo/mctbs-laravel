@@ -34,25 +34,17 @@ class AppServiceProvider extends ServiceProvider
 
         Mail::extend('brevo', fn () => new BrevoApiTransport((string) config('services.brevo.key')));
 
-        View::composer('partials.nav', function (ViewInstance $view): void {
-            $user = auth()->user();
-            $unreadConversationCount = $user && in_array($user->role?->name, ['Owner', 'Staff'], true)
-                ? app(ConversationService::class)->unreadConversationCountFor($user)
-                : 0;
-
-            $view->with('unreadConversationCount', $unreadConversationCount);
-        });
-
         View::composer('partials.guest-chat-launcher', function (ViewInstance $view): void {
             $user = auth()->user();
             $conversationService = app(ConversationService::class);
             $assistance = app(AssistanceService::class);
-            $isGuest = $user instanceof User && $user->role?->name === 'Guest';
+            $canUseChat = $user instanceof User
+                && in_array($user->role?->name, ['Guest', 'Owner', 'Staff'], true);
             $unit = $view->getData()['unit'] ?? null;
             $house = $view->getData()['house'] ?? $unit?->house;
-            $recentConversations = $isGuest
+            $recentConversations = $canUseChat
                 ? $conversationService->conversationQueryFor($user)
-                    ->with(['house', 'latestMessage'])
+                    ->with(['guest', 'house', 'latestMessage'])
                     ->latest('last_message_at')
                     ->latest('created_at')
                     ->limit(3)
@@ -61,15 +53,15 @@ class AppServiceProvider extends ServiceProvider
             $visitorConversations = $user === null
                 ? $conversationService->visitorConversationsFor(request())->take(3)
                 : collect();
-            $chatHouses = $house
-                ? collect()
-                : TransientHouse::query()
+            $chatHouses = $user === null && ! $house
+                ? TransientHouse::query()
                     ->where('is_active', true)
                     ->whereNull('archived_at')
                     ->whereHas('owner', fn ($query) => $query->where('is_active', true))
                     ->orderBy('name')
-                    ->get(['house_id', 'name']);
-            $chatFaqs = $house
+                    ->get(['house_id', 'name'])
+                : collect();
+            $chatFaqs = $user === null && $house
                 ? $assistance->activeFaqsForGuest($house->house_id, $unit?->unit_id)
                 : collect();
 
@@ -78,12 +70,13 @@ class AppServiceProvider extends ServiceProvider
                 'visitorConversations' => $visitorConversations,
                 'chatHouses' => $chatHouses,
                 'chatFaqs' => $chatFaqs,
-                'chatQuickQuestions' => $unit
-                    ? $assistance->quickQuestionsForUnit()
-                    : $assistance->quickQuestionsForHouse(),
+                'chatQuickQuestions' => $user === null
+                    ? ($unit
+                        ? $assistance->quickQuestionsForUnit()
+                        : $assistance->quickQuestionsForHouse())
+                    : collect(),
                 'chatHouseId' => $house?->house_id,
                 'chatUnitId' => $unit?->unit_id,
-                'unreadChatCount' => $isGuest ? $conversationService->unreadConversationCountFor($user) : 0,
             ]);
         });
     }

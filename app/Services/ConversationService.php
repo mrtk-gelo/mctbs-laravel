@@ -616,6 +616,11 @@ class ConversationService
         if ($latestMessageId !== null && $participant->last_read_message_id !== (int) $latestMessageId) {
             $participant->update(['last_read_message_id' => $latestMessageId]);
         }
+
+        $reader->notifications()
+            ->where('conversation_id', $conversation->conversation_id)
+            ->where('is_read', false)
+            ->update(['is_read' => true, 'read_at' => now()]);
     }
 
     public function unreadConversationCountFor(User $user): int
@@ -646,6 +651,30 @@ class ConversationService
                         [$user->user_id]
                     );
             })
+            ->count();
+    }
+
+    public function unreadMessageCountFor(User $user): int
+    {
+        $conversationQuery = $user->role?->name === 'Guest'
+            ? Conversation::query()->where('guest_user_id', $user->user_id)
+            : Conversation::query()
+                ->whereIn('house_id', $this->accessibleHouseIds($user))
+                ->whereIn('status', ['pending_staff', 'assigned']);
+
+        $this->applyConversationFolder($conversationQuery, $user, 'inbox');
+
+        return Message::query()
+            ->whereIn('conversation_id', $conversationQuery->select('conversation_id'))
+            ->whereNotIn('sender_type', ['assistant', 'system'])
+            ->where(function (Builder $query) use ($user): void {
+                $query->whereNull('sender_id')
+                    ->orWhere('sender_id', '!=', $user->user_id);
+            })
+            ->whereRaw(
+                'messages.message_id > COALESCE((SELECT last_read_message_id FROM conversation_participants WHERE conversation_participants.conversation_id = messages.conversation_id AND conversation_participants.user_id = ?), 0)',
+                [$user->user_id]
+            )
             ->count();
     }
 
@@ -847,10 +876,7 @@ class ConversationService
                     'title' => 'New conversation message',
                     'message' => 'You have a new message in MCTBS Connect.',
                 ]);
-                Mail::to($recipient->email)->send(new ConversationMessageMail(
-                    $conversation->loadMissing('house'),
-                    $message
-                ));
+                $this->sendConversationMessageMailAfterCommit($recipient, $conversation, $message);
             });
 
         if ($sender->role?->name !== 'Guest' && $conversation->guest_user_id === null) {
@@ -879,11 +905,21 @@ class ConversationService
                     'title' => 'New conversation message',
                     'message' => 'You have a new message in MCTBS Connect.',
                 ]);
-                Mail::to($recipient->email)->send(new ConversationMessageMail(
-                    $conversation->loadMissing('house'),
-                    $message
-                ));
+                $this->sendConversationMessageMailAfterCommit($recipient, $conversation, $message);
             });
+    }
+
+    private function sendConversationMessageMailAfterCommit(
+        User $recipient,
+        Conversation $conversation,
+        Message $message
+    ): void {
+        DB::afterCommit(function () use ($recipient, $conversation, $message): void {
+            Mail::to($recipient->email)->send(new ConversationMessageMail(
+                $conversation->loadMissing('house'),
+                $message
+            ));
+        });
     }
 
     private function sendVisitorNotice(Conversation $conversation): void

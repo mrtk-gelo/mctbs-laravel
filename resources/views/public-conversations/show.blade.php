@@ -126,7 +126,7 @@
                     <form method="POST" action="{{ route('public.visitor-conversations.reply', $conversation->conversation_id) }}" class="chat-composer-form">
                         @csrf
                         <input type="hidden" name="reply_to_message_id" value="{{ old('reply_to_message_id') }}" data-chat-reply-id>
-                        <label class="sr-only" for="visitor-message">Write a reply</label>
+                        <label class="sr-only required" for="visitor-message">Write a reply</label>
                         <textarea class="form-control" id="visitor-message" name="message" rows="1" maxlength="5000" required placeholder="Write a message..." data-message-composer>{{ old('message') }}</textarea>
                         @error('message')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
                         <button class="btn btn-primary" type="submit" aria-label="Send reply">

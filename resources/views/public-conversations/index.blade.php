@@ -25,7 +25,7 @@
                     <span class="chat-start-icon"><i class="fa fa-message" aria-hidden="true"></i></span>
                     <span class="chat-eyebrow">MCTBS Connect</span>
                     <h2>Your chats, all together</h2>
-                    <p>Open Chat with us on any property page to get an instant answer or send a question to the property team.</p>
+                    <p>Open Chat on any property page to get an instant answer or send a question to the property team.</p>
                     <a class="btn btn-primary" href="{{ route('home') }}">Browse properties</a>
                 </div>
             </main>

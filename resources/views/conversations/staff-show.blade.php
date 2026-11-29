@@ -130,7 +130,7 @@
                     <form method="POST" action="{{ route($replyRoute, $conversation->conversation_id) }}" class="chat-composer-form">
                         @csrf
                         <input type="hidden" name="reply_to_message_id" value="{{ old('reply_to_message_id') }}" data-chat-reply-id>
-                        <label class="sr-only" for="message">Write a reply to the guest</label>
+                        <label class="sr-only required" for="message">Write a reply to the guest</label>
                         <textarea class="form-control" id="message" name="message" rows="1" maxlength="5000" required placeholder="Write a reply..." data-message-composer></textarea>
                         @error('message')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
                         <button class="btn btn-primary" type="submit" aria-label="Send reply">
@@ -259,7 +259,7 @@
                         @endforelse
                         <form method="POST" action="{{ route($notesRoute, $conversation->conversation_id) }}" class="chat-note-form">
                             @csrf
-                            <label class="form-label" for="note">Add a private note</label>
+                            <label class="form-label required" for="note">Add a private note</label>
                             <textarea class="form-control" id="note" name="note" rows="3" maxlength="5000" required placeholder="Visible only to your team"></textarea>
                             @error('note')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
                             <button class="btn btn-outline-primary btn-sm" type="submit">Save note</button>

@@ -1335,11 +1335,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 console.error('Unable to sync conversation messages.', error);
             } finally {
                 isPolling = false;
-                timer = window.setTimeout(poll, 12000);
+                timer = window.setTimeout(poll, 5000);
             }
         };
 
-        timer = window.setTimeout(poll, 12000);
+        timer = window.setTimeout(poll, 5000);
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
                 window.clearTimeout(timer);

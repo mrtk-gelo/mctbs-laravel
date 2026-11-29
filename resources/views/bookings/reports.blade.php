@@ -84,11 +84,11 @@
                     </select>
                 </div>
                 <div class="analytics-filter-field">
-                    <label for="report-from-date">From date</label>
+                    <label class="required" for="report-from-date">From date</label>
                     <input id="report-from-date" type="date" name="from_date" value="{{ old('from_date', $fromDate) }}" required>
                 </div>
                 <div class="analytics-filter-field">
-                    <label for="report-to-date">To date</label>
+                    <label class="required" for="report-to-date">To date</label>
                     <input id="report-to-date" type="date" name="to_date" value="{{ old('to_date', $toDate) }}" required>
                 </div>
             </div>
