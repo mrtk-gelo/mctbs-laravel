@@ -4888,18 +4888,18 @@ test('owners can record a fully paid early-departure refund and see its reason i
         ->assertSessionHas('success');
 
     expect($booking->fresh()->refunds()->sum('amount'))->toBe(1200)
-        ->and($booking->fresh()->outstandingBalance())->toBe(1200.0);
+        ->and($booking->fresh()->outstandingBalance())->toBe(0.0);
 
     $this->get(route('owner.bookings.checkout', $booking->booking_id))
         ->assertSeeInOrder([
             'Final amount due',
             '₱3,600.00',
             'Refunds',
-            '+₱1,200.00',
+            '−₱1,200.00',
             'Payments made',
             '−₱3,600.00',
             'Outstanding balance',
-            '₱1,200.00',
+            '₱0.00',
         ]);
     $this->get(route('owner.bookings.show', $booking->booking_id))
         ->assertSee('Refund History')
@@ -4941,18 +4941,18 @@ test('checked-in early-departure refunds remain available during a dry run with 
         ->assertSessionHas('success');
 
     expect($booking->fresh()->refunds()->sum('amount'))->toBe(900)
-        ->and($booking->fresh()->outstandingBalance())->toBe(2700.0);
+        ->and($booking->fresh()->outstandingBalance())->toBe(900.0);
 
     $this->get(route('owner.bookings.checkout', $booking->booking_id))
         ->assertSeeInOrder([
             'Final amount due',
             '₱3,600.00',
             'Refunds',
-            '+₱900.00',
+            '−₱900.00',
             'Payments made',
             '−₱1,800.00',
             'Outstanding balance',
-            '₱2,700.00',
+            '₱900.00',
         ]);
 });
 

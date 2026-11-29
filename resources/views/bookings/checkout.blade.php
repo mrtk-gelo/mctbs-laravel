@@ -196,7 +196,7 @@
                 @if ($refundedTotal > 0)
                     <div class="booking-price-line">
                         <span>Refunds</span>
-                        <strong class="booking-price-amount booking-price-amount--orange">+₱{{ number_format((float) $refundedTotal, 2) }}</strong>
+                        <strong class="booking-price-amount booking-price-amount--orange">−₱{{ number_format((float) $refundedTotal, 2) }}</strong>
                     </div>
                 @endif
                 <div class="booking-price-line">
