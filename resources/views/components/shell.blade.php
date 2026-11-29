@@ -36,19 +36,16 @@
     ])
 @endif
 
-@if ($footer)
+@if ($footer && (! auth()->check() || $isGuestUser))
 <footer class="site-footer" id="contact">
     <div class="container site-footer-grid">
-        <div class="site-footer-col site-footer-about" id="about">
+        <div class="site-footer-col site-footer-about">
             <a href="{{ route('home') }}" class="site-footer-brand" aria-label="MCTBS home">
                 <span class="brand-icon"></span>
                 <span>MCTBS</span>
             </a>
             <p>Motal and Conteros Transient Booking System. Comfortable, well-kept transient homes in Baguio City, with simple online booking and clear confirmations.</p>
-            {{-- TODO: replace with the real MCTBS social pages --}}
-            <ul class="site-footer-social" aria-label="Social media">
-                <li><a href="https://facebook.com/yourpage" target="_blank" rel="noopener noreferrer" aria-label="MCTBS on Facebook"><i class="fa-brands fa-facebook-f"></i></a></li>
-            </ul>
+            <small class="site-footer-copy">&copy; {{ date('Y') }} Motal and Conteros Transient Booking System. All rights reserved.</small>
         </div>
 
         <div class="site-footer-col">
@@ -71,13 +68,6 @@
                 <h3>Need help?</h3>
                 <p>For questions about a booking or your account, reach us using the contact details on this page.</p>
             @endguest
-        </div>
-    </div>
-
-    <div class="site-footer-bottom">
-        <div class="container site-footer-bottom-inner">
-            <span>&copy; {{ date('Y') }} Motal and Conteros Transient Booking System. All rights reserved.</span>
-            <a href="#home" class="site-footer-top">Back to top <i class="fa fa-arrow-up" aria-hidden="true"></i></a>
         </div>
     </div>
 </footer>
