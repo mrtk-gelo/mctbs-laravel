@@ -133,7 +133,6 @@
                 {{-- Password Action --}}
                 <div class="profile-save-bar profile-save-bar--end">
                     <button type="submit" class="btn btn-primary">
-                        <i class="fa fa-key"></i>
                         Update password
                     </button>
                 </div>
@@ -185,7 +184,6 @@
 
                     <div class="profile-save-bar profile-save-bar--end">
                         <button type="submit" class="btn btn-danger">
-                            <i class="fa fa-user-slash"></i>
                             Deactivate Account
                         </button>
                     </div>

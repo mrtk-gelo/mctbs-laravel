@@ -1,6 +1,21 @@
 import './bootstrap';
 
 document.addEventListener('DOMContentLoaded', () => {
+    const navigationEntry = performance.getEntriesByType('navigation')[0];
+    const scrollPositionKey = `mctbs-scroll:${window.location.pathname}${window.location.search}`;
+
+    if (navigationEntry?.type === 'reload' && !window.location.hash) {
+        const savedPosition = sessionStorage.getItem(scrollPositionKey);
+        if (savedPosition) {
+            const [x, y] = savedPosition.split(',').map(Number);
+            window.requestAnimationFrame(() => window.scrollTo(x, y));
+        }
+    }
+
+    window.addEventListener('pagehide', () => {
+        sessionStorage.setItem(scrollPositionKey, `${window.scrollX},${window.scrollY}`);
+    });
+
     const noticeSelector = '.system-message-toast, .system-message-modal, .alert';
 
     const dismissNotice = (notice) => {
@@ -81,7 +96,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }).observe(document.body, { childList: true, subtree: true });
 
     document.addEventListener('click', (event) => {
-        const openButton = event.target.closest('[data-open-arrival-review]');
+        const clickedElement = event.target instanceof Element ? event.target : null;
+        if (!clickedElement) {
+            return;
+        }
+
+        const openButton = clickedElement.closest('[data-open-arrival-review]');
         if (openButton) {
             const dialog = document.getElementById(`arrival-review-${openButton.dataset.openArrivalReview}`);
             if (dialog && typeof dialog.showModal === 'function') {
@@ -91,8 +111,20 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        if (event.target.closest('[data-close-arrival-review]')) {
-            event.target.closest('dialog')?.close();
+        if (clickedElement.closest('[data-close-arrival-review]')) {
+            clickedElement.closest('dialog')?.close();
+            return;
+        }
+
+        const clickedDialog = clickedElement.closest('dialog');
+        if (clickedElement === clickedDialog && clickedDialog?.open) {
+            clickedDialog.close();
+            return;
+        }
+
+        if (clickedElement.matches('.modal-overlay.open')) {
+            clickedElement.classList.remove('open');
+            clickedElement.setAttribute('aria-hidden', 'true');
         }
     });
 
@@ -105,6 +137,22 @@ document.addEventListener('DOMContentLoaded', () => {
         if (typeof dialog.showModal === 'function') {
             dialog.showModal();
         }
+    });
+
+    document.querySelectorAll('[data-calendar-unit-list-toggle]').forEach((button) => {
+        const unitList = button.previousElementSibling;
+        const units = [...(unitList?.querySelectorAll('.calendar-unit-option') ?? [])];
+
+        button.addEventListener('click', () => {
+            const isExpanded = button.getAttribute('aria-expanded') !== 'true';
+            units.forEach((unit, index) => {
+                unit.hidden = !isExpanded && index >= 5 && !unit.classList.contains('active');
+            });
+            button.setAttribute('aria-expanded', String(isExpanded));
+            button.textContent = isExpanded
+                ? 'Show fewer units'
+                : `View all ${units.length} units`;
+        });
     });
 
     const scrollSections = [...document.querySelectorAll('[data-scroll-section]')];
@@ -631,8 +679,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         const rows = window.analyticsDatasets[metric] ?? [];
         const width = 900;
-        const height = 300;
-        const padding = { top: 24, right: 18, bottom: 42, left: 74 };
+        const height = 320;
+        const padding = { top: 24, right: 18, bottom: 48, left: 86 };
         const values = rows.map((row) => Number(row.value) || 0);
         const maximum = Math.max(...values, 1);
         const plotWidth = width - padding.left - padding.right;
@@ -654,7 +702,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const y = padding.top + (index / 4) * plotHeight;
             const value = maximum - (index / 4) * maximum;
             const label = metric === 'revenue' || metric === 'payments'
-                ? formatCurrency(value)
+                ? new Intl.NumberFormat('en-PH', {
+                    style: 'currency',
+                    currency: 'PHP',
+                    notation: 'compact',
+                    maximumFractionDigits: 1,
+                }).format(value)
                 : String(Math.round(value));
             return `<line x1="${padding.left}" y1="${y}" x2="${width - padding.right}" y2="${y}" class="analytics-chart-grid"/>
                 <text x="${padding.left - 12}" y="${y + 4}" text-anchor="end" class="analytics-chart-axis">${label}</text>`;
@@ -667,10 +720,17 @@ document.addEventListener('DOMContentLoaded', () => {
             <circle cx="${point.x}" cy="${point.y}" r="4" class="analytics-chart-dot">
                 <title>${point.label}: ${metric === 'revenue' || metric === 'payments' ? formatCurrency(point.value) : point.value}</title>
             </circle>`).join('');
-        const labelStep = Math.max(1, Math.ceil(rows.length / 8));
-        const labels = points.map((point, index) => index % labelStep === 0 || index === points.length - 1
-            ? `<text x="${point.x}" y="${height - 12}" text-anchor="middle" class="analytics-chart-axis">${point.label}</text>`
-            : '').join('');
+        const labelStep = Math.max(1, Math.ceil(rows.length / 6));
+        const labels = points.map((point, index) => {
+            if (index % labelStep !== 0 && index !== points.length - 1) {
+                return '';
+            }
+
+            const axisLabel = point.label.replace(/^(week|month)\s+of\s+/i, '');
+            const displayLabel = axisLabel.length > 12 ? `${axisLabel.slice(0, 11)}…` : axisLabel;
+
+            return `<text x="${point.x}" y="${height - 12}" text-anchor="middle" class="analytics-chart-axis"><title>${point.label}</title>${displayLabel}</text>`;
+        }).join('');
 
         chartContainer.innerHTML = `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
             ${grid}
@@ -1362,7 +1422,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const message = document.createElement('article');
             message.className = `guest-chat-message guest-chat-message--${sender}`;
             const label = document.createElement('span');
-            label.textContent = sender === 'guest' ? 'You' : 'MCTBS Connect';
+            label.textContent = sender === 'guest' ? 'You' : 'Property team';
             const content = document.createElement('p');
             content.textContent = text;
             message.append(label, content);

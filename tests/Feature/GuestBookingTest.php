@@ -2690,6 +2690,30 @@ test('notification bell refreshes new notifications and polls while visible', fu
     $component->call('$refresh')->assertSee('New account update');
 });
 
+test('notification bell reveals older notifications when view more is selected', function () {
+    ['guest' => $guest] = makeGuestBookingScenario();
+    $this->actingAs($guest);
+
+    foreach (range(1, 7) as $number) {
+        Notification::create([
+            'user_id' => $guest->user_id,
+            'booking_id' => null,
+            'type' => 'account_update',
+            'title' => "Account update {$number}",
+            'message' => 'Your account details were updated.',
+            'is_read' => false,
+            'created_at' => now()->addSeconds($number),
+        ]);
+    }
+
+    Livewire::test(NotificationBell::class)
+        ->assertSee('View more notifications')
+        ->assertDontSee('Account update 1')
+        ->call('loadMoreNotifications')
+        ->assertSee('Account update 1')
+        ->assertDontSee('View more notifications');
+});
+
 test('routine success notices are non-modal and the sitewide back control is absent', function () {
     ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $booking = Booking::create([

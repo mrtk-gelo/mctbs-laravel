@@ -13,14 +13,14 @@
             )
         );
         $senderName = match ($message->sender_type) {
-            'assistant' => 'MCTBS Connect · automated answer',
+            'assistant' => 'Property team · automated reply',
             'system' => 'MCTBS Connect',
             'visitor' => $visitorName ?? 'Public visitor',
             default => trim(($message->sender?->first_name ?? '').' '.($message->sender?->last_name ?? '')) ?: 'Property team',
         };
         $replySenderName = $message->replyToMessage
             ? match ($message->replyToMessage->sender_type) {
-                'assistant' => 'MCTBS Connect · automated answer',
+                'assistant' => 'Property team · automated reply',
                 'system' => 'MCTBS Connect',
                 'visitor' => $visitorName ?? 'Public visitor',
                 default => trim(($message->replyToMessage->sender?->first_name ?? '').' '.($message->replyToMessage->sender?->last_name ?? '')) ?: 'Property team',
