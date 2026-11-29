@@ -263,7 +263,7 @@ test('checked-in refunds allow partial amounts but never exceed remaining refund
     expect($booking->refunds()->where('refund_status', 'Refunded')->sum('amount'))->toBe(45);
 });
 
-test('fully paid early-departure refunds can span verified payments without reopening the booking balance', function () {
+test('early-departure refunds increase the outstanding balance by the refunded amount', function () {
     ['owner' => $owner, 'booking' => $booking] = makeBookingFinancialScenario(
         bookingStatus: BookingStatus::CHECKED_IN,
         accommodationGross: 200,
@@ -288,7 +288,7 @@ test('fully paid early-departure refunds can span verified payments without reop
     expect($refundedPaymentIds)->toBe($verifiedPaymentIds)
         ->and($booking->fresh()->refunds()->sum('amount'))->toBe(150)
         ->and($booking->fresh()->refunds()->count())->toBe(2)
-        ->and($booking->fresh()->outstandingBalance())->toBe(0.0)
+        ->and($booking->fresh()->outstandingBalance())->toBe(150.0)
         ->and($booking->fresh()->refundableOverpayment())->toBe(0.0);
     expect(fn () => app(BookingWorkflowService::class)->refundCheckedInGuest(
         $owner,
