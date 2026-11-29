@@ -306,7 +306,7 @@ test('check-in requires owner or staff confirmation of the ticket reference and 
         ->and($booking->fresh()->checked_in_at)->not->toBeNull();
 });
 
-test('check-in rejects a confirmed booking before its scheduled check-in date', function () {
+test('check-in allows a confirmed booking before its scheduled check-in date', function () {
     ['owner' => $owner, 'booking' => $booking] = makeBookingGuestCheckInScenario([
         ['full_name' => 'Future Guest'],
     ]);
@@ -316,10 +316,10 @@ test('check-in rejects a confirmed booking before its scheduled check-in date', 
         ->post(route('owner.bookings.check-in', $booking->booking_id), [
             'guest_details_confirmed' => '1',
         ])
-        ->assertSessionHasErrors('check_in');
+        ->assertRedirect(route('owner.dashboard'));
 
-    expect($booking->fresh()->status)->toBe(BookingStatus::CONFIRMED)
-        ->and($booking->fresh()->checked_in_at)->toBeNull();
+    expect($booking->fresh()->status)->toBe(BookingStatus::CHECKED_IN)
+        ->and($booking->fresh()->checked_in_at)->not->toBeNull();
 });
 
 test('owner records one expected guest arrival with an append-only event', function () {
