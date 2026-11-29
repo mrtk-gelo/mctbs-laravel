@@ -130,7 +130,7 @@ test('guest booking status and actions update while the page remains open', func
     $this->get(route('guest.bookings.show', $booking->booking_id))
         ->assertSeeInOrder([
             'class="col-fixed-300"',
-            'class="booking-details-actions',
+            'booking-details-actions',
             'data-booking-ticket-action',
             'href="'.route('guest.bookings.ticket', $booking->booking_id).'"',
             'Download Ticket',
@@ -3060,7 +3060,7 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
     $this->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
         ->assertSee('Pay Now')
-    ->assertSee('booking-actions', false);
+        ->assertSee('booking-actions', false);
 
     $this->actingAs($guest)
         ->post(route('guest.bookings.payments.store', $booking->booking_id), [

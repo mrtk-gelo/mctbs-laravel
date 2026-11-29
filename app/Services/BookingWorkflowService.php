@@ -494,12 +494,6 @@ class BookingWorkflowService
                 ]);
             }
 
-            if ($lockedBooking->check_in->toDateString() > today()->addDay()->toDateString()) {
-                throw ValidationException::withMessages([
-                    'check_in' => 'A booking can only be checked in on the day before or on its scheduled arrival date.',
-                ]);
-            }
-
             if (! $guestDetailsConfirmed) {
                 throw ValidationException::withMessages([
                     'guest_details_confirmed' => 'Confirm the booking reference and guest headcount before completing check-in.',
