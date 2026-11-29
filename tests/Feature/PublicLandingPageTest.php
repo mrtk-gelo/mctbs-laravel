@@ -11,11 +11,8 @@ test('the public home contains home and transient sections and returns ajax list
     $this->get(route('home'))
         ->assertOk()
         ->assertSee('data-scroll-section="home"', false)
-        ->assertSee('--hero-background-image', false)
         ->assertSee('data-scroll-section="transients"', false)
         ->assertSee('data-scroll-nav="transients"', false)
-        ->assertSee('href="'.route('home').'#about"', false)
-        ->assertSee('id="about"', false)
         ->assertSee('class="transients-hero"', false)
         ->assertSee('class="transients-search-card"', false);
 
@@ -44,8 +41,6 @@ test('guest navigation places transient browsing before bookings and keeps booki
 
     expect(strpos($navigation, 'data-scroll-nav="transients"'))
         ->toBeLessThan(strpos($navigation, 'href="'.route('guest.dashboard').'"'))
-        ->and($navigation)
-        ->toContain('About')
         ->and(substr_count($html, 'data-scroll-section='))
         ->toBe(2)
         ->and($html)
@@ -114,4 +109,44 @@ test('the public home shows three transient houses and links to the complete lis
 
     $homeAfterDeletion
         ->assertDontSee('View More Transient');
+});
+
+test('the public home footer shows contact details and the staff login link to visitors', function () {
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertSee('class="site-footer"', false)
+        ->assertSee('Contact us')
+        ->assertSee('mailto:hello@example.com', false)
+        ->assertSee('Owner and staff login')
+        ->assertSee('href="'.route('login').'"', false)
+        ->assertSee('All rights reserved.')
+        ->assertDontSee('Back to top')
+        ->assertDontSee('facebook.com', false);
+});
+
+test('the public home footer is shown to signed-in guests but hidden from owner and staff accounts', function () {
+    $makeUser = fn (string $role, string $email) => User::create([
+        'role_id' => Role::where('name', $role)->firstOrFail()->role_id,
+        'first_name' => 'Footer',
+        'last_name' => $role,
+        'email' => $email,
+        'password' => 'Password123!',
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($makeUser('Guest', 'footer-guest@example.com'))->get(route('home'))
+        ->assertOk()
+        ->assertSee('class="site-footer"', false)
+        ->assertSee('Need help?')
+        ->assertDontSee('Owner and staff login');
+
+    $this->actingAs($makeUser('Owner', 'footer-owner@example.com'))->get(route('home'))
+        ->assertOk()
+        ->assertDontSee('class="site-footer"', false);
+});
+
+test('the footer is not rendered on other public pages', function () {
+    $this->get(route('public.transients'))
+        ->assertOk()
+        ->assertDontSee('class="site-footer"', false);
 });
