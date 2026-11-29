@@ -59,14 +59,9 @@
         #downpayment-bank:checked ~ .downpayment-method-instructions-bank { display: block; }
         #downpayment-gcash:checked ~ .downpayment-method-instructions-default,
         #downpayment-bank:checked ~ .downpayment-method-instructions-default { display: none; }
-        .downpayment-instruction-layout {
-            display: grid;
-            grid-template-columns: 132px minmax(0, 1fr);
-            align-items: center;
-            gap: 18px;
-        }
         .downpayment-qr-placeholder {
             display: grid;
+            width: 132px;
             min-height: 132px;
             align-content: center;
             justify-items: center;
@@ -81,29 +76,31 @@
         }
         .downpayment-qr-placeholder i { color: var(--accent); font-size: 36px; }
         .downpayment-instruction-content { min-width: 0; }
-        .downpayment-sample-label {
-            margin: 0 0 6px;
-            color: var(--text-muted);
-            font-size: 10px;
-            font-weight: 700;
-            letter-spacing: .06em;
-            text-transform: uppercase;
+        .downpayment-gcash-details {
+            display: grid;
+            justify-items: center;
+            gap: 7px;
+            text-align: center;
         }
+        .downpayment-gcash-label { color: var(--text-muted); font-size: 11px; }
         .downpayment-payment-detail {
             display: block;
             color: var(--heading-color);
             font-size: 18px;
             letter-spacing: .02em;
         }
-        .downpayment-instruction-content ol {
+        .downpayment-steps {
             display: grid;
             gap: 5px;
-            margin: 10px 0 0;
+            width: 100%;
+            margin: 8px 0 0;
             padding-left: 18px;
             color: var(--text-muted);
             font-size: 12px;
             line-height: 1.45;
+            text-align: left;
         }
+        .downpayment-steps strong { color: var(--heading-color); font-size: 10px; letter-spacing: .03em; }
         .downpayment-bank-detail {
             display: flex;
             flex-wrap: wrap;
@@ -152,8 +149,7 @@
         @media (max-width: 640px) {
             .downpayment-layout { grid-template-columns: minmax(0, 1fr); }
             .downpayment-breakdown-column { grid-column: auto; }
-            .downpayment-instruction-layout { grid-template-columns: minmax(0, 1fr); }
-            .downpayment-qr-placeholder { min-height: 104px; }
+            .downpayment-qr-placeholder { width: 112px; min-height: 112px; }
         }
     </style>
 

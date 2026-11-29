@@ -1294,8 +1294,7 @@ class BookingWorkflowService
                 ->where('refund_status', 'Pending')
                 ->sum('amount');
             $isEarlyDepartureRefund = $lockedBooking->status === BookingStatus::CHECKED_IN
-                && $category === 'Early Departure'
-                && $lockedBooking->outstandingBalance() <= 0;
+                && $category === 'Early Departure';
             $refundableCredit = $isEarlyDepartureRefund
                 ? $this->refundableAmountForCheckedInGuest($lockedBooking)
                 : ($lockedBooking->status === BookingStatus::CANCELLED
@@ -1311,7 +1310,9 @@ class BookingWorkflowService
                 : max(0, round($lockedBooking->refundableOverpayment() - $pendingRefundTotal, 2)));
             if ($verifiedPayments->isEmpty() || $refundableCredit <= 0) {
                 throw ValidationException::withMessages([
-                    'amount' => 'There is no refundable overpayment from verified payments.',
+                    'amount' => $isEarlyDepartureRefund
+                        ? 'There are no verified payments remaining to refund.'
+                        : 'There is no refundable overpayment from verified payments.',
                 ]);
             }
 
@@ -1410,7 +1411,7 @@ class BookingWorkflowService
 
     public function refundableAmountForCheckedInGuest(Booking $booking): float
     {
-        if ($booking->status === BookingStatus::CHECKED_IN && $booking->outstandingBalance() <= 0) {
+        if ($booking->status === BookingStatus::CHECKED_IN) {
             $verifiedPayments = (float) $booking->payments()
                 ->where('payment_status', PaymentStatus::VERIFIED)
                 ->sum('amount');

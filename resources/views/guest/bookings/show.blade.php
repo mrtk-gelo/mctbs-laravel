@@ -9,6 +9,12 @@
         .guest-booking-cancel > summary::-webkit-details-marker {
             display: none;
         }
+        .guest-booking-cancel {
+            margin: 0;
+            padding: 0;
+            border: 0;
+            background: transparent;
+        }
         .booking-progress {
             display: grid;
             grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -93,15 +99,6 @@
             @endphp
         </div>
 
-        @if (session('info'))
-            <div class="alert alert-info mb-3">{{ session('info') }}</div>
-        @endif
-        @if (session('success') && ! ($booking->status === \App\Support\BookingStatus::ACCEPTED && $hasUnderReviewPayment))
-            <div class="alert alert-success mb-3">{{ session('success') }}</div>
-        @endif
-        @if (session('error'))
-            <div class="alert alert-danger mb-3" role="alert">{{ session('error') }}</div>
-        @endif
         <livewire:guest.booking-status :booking="$booking" :key="'guest-booking-status-'.$booking->booking_id" />
 
         <div class="row">
@@ -317,8 +314,8 @@
                         <a href="{{ route('guest.bookings.payment', $booking->booking_id) }}" class="btn btn-primary btn-block">Pay Now</a>
                     @endif
                     @if ($booking->status === \App\Support\BookingStatus::PENDING || (in_array($booking->status, [\App\Support\BookingStatus::ACCEPTED, \App\Support\BookingStatus::CONFIRMED], true) && $booking->check_in->toDateString() > today()->toDateString()))
-                        <details class="policy-box guest-booking-cancel" @if ($errors->has('reason')) open @endif>
-                            <summary class="btn btn-danger btn-block">Cancel this booking</summary>
+                        <details class="guest-booking-cancel" @if ($errors->has('reason')) open @endif>
+                            <summary class="btn btn-danger btn-block">Cancel Booking Request</summary>
                             <form method="POST" action="{{ route('guest.bookings.cancel', $booking->booking_id) }}" class="mt-2">
                                 @csrf
                                 @if ($hasUnderReviewPayment || $verifiedPaymentTotal > 0)

@@ -14,26 +14,23 @@
                         <i class="fa fa-university" aria-hidden="true"></i> Bank Transfer
                     </label>
                     <div class="policy-box downpayment-method-instructions downpayment-method-instructions-gcash">
-                        <div class="downpayment-instruction-layout">
+                        <div class="downpayment-gcash-details">
                             <div class="downpayment-qr-placeholder" aria-label="QR code image placeholder">
                                 <i class="fa fa-qrcode" aria-hidden="true"></i>
                                 <span>QR code placeholder</span>
                             </div>
-                            <div class="downpayment-instruction-content">
-                                <p class="downpayment-sample-label">Sample GCash details · dry run</p>
-                                <strong class="downpayment-payment-detail">0976 123 4567</strong>
-                                <ol>
-                                    <li>Open the GCash app.</li>
-                                    <li>Scan the QR placeholder or send to the sample number above.</li>
-                                    <li>Pay the downpayment due, or the full remaining balance.</li>
-                                    <li>Attach your payment receipt below.</li>
-                                </ol>
-                            </div>
+                            <span class="downpayment-gcash-label">GCash number</span>
+                            <strong class="downpayment-payment-detail">0976 123 4567</strong>
+                            <ol class="downpayment-steps">
+                                <li><strong>STEP 1:</strong> Open the GCash app.</li>
+                                <li><strong>STEP 2:</strong> Scan the QR placeholder or send to the number above.</li>
+                                <li><strong>STEP 3:</strong> Pay the downpayment due or the full remaining balance.</li>
+                                <li><strong>STEP 4:</strong> Attach your payment receipt below.</li>
+                            </ol>
                         </div>
                     </div>
                     <div class="policy-box downpayment-method-instructions downpayment-method-instructions-bank">
                         <div class="downpayment-instruction-content">
-                            <p class="downpayment-sample-label">Sample bank details · dry run</p>
                             <div class="downpayment-bank-detail">
                                 <span>Account name</span>
                                 <strong>MCTBS Sample Account</strong>
@@ -42,11 +39,11 @@
                                 <span>Account number</span>
                                 <strong>0000 1234 5678</strong>
                             </div>
-                            <ol>
-                                <li>Open your bank app or visit your bank.</li>
-                                <li>Transfer to the sample account shown above.</li>
-                                <li>Pay the downpayment due, or the full remaining balance.</li>
-                                <li>Attach your transfer receipt below.</li>
+                            <ol class="downpayment-steps">
+                                <li><strong>STEP 1:</strong> Open your bank app or visit your bank.</li>
+                                <li><strong>STEP 2:</strong> Transfer to the account shown above.</li>
+                                <li><strong>STEP 3:</strong> Pay the downpayment due or the full remaining balance.</li>
+                                <li><strong>STEP 4:</strong> Attach your transfer receipt below.</li>
                             </ol>
                         </div>
                     </div>
