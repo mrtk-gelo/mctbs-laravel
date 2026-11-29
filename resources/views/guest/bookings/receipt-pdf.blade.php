@@ -77,9 +77,19 @@
                 <p>Final amount due: <strong>₱{{ number_format($financialSummary['finalAmountDue'], 2) }}</strong></p>
                 <p>Payments made (verified only): <strong class="green">₱{{ number_format($financialSummary['verifiedPayments'], 2) }}</strong></p>
                 @if ($financialSummary['completedRefunds'] > 0)
-                    <p>Completed refunds: <strong class="orange">₱{{ number_format($financialSummary['completedRefunds'], 2) }}</strong></p>
+                    <p>Completed refunds: <strong class="orange">−₱{{ number_format($financialSummary['completedRefunds'], 2) }}</strong></p>
                 @endif
-                <p>Outstanding balance: <strong class="{{ $financialSummary['outstandingBalance'] > 0 ? 'red' : 'green' }}">₱{{ number_format($financialSummary['outstandingBalance'], 2) }}</strong></p>
+                <p>
+                    <strong class="{{ $financialSummary['outstandingBalance'] < 0 ? 'orange' : ($financialSummary['outstandingBalance'] > 0 ? 'red' : 'green') }}">
+                        @if ($financialSummary['outstandingBalance'] < 0)
+                            Refunded: −₱{{ number_format(abs($financialSummary['outstandingBalance']), 2) }}
+                        @elseif ($financialSummary['outstandingBalance'] === 0.0)
+                            Paid in full: ₱0.00
+                        @else
+                            Outstanding balance: ₱{{ number_format($financialSummary['outstandingBalance'], 2) }}
+                        @endif
+                    </strong>
+                </p>
                 @if ($financialSummary['refundableOverpayment'] > 0)
                     <p>Refundable overpayment: <strong class="orange">₱{{ number_format($financialSummary['refundableOverpayment'], 2) }}</strong></p>
                 @endif
