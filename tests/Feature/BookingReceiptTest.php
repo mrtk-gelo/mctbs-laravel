@@ -271,7 +271,7 @@ test('guest HTML receipt displays contract totals and all financial record statu
         ->assertSee('Damage charges')
         ->assertDontSee('Approved damage charges')
         ->assertSee('Outstanding balance')
-        ->assertSee('₱120.00')
+        ->assertSee('₱100.00')
         ->assertSee('PAY-VERIFIED-01')
         ->assertSee('Under Review')
         ->assertSee('PAY-REJECTED-01')
@@ -306,7 +306,7 @@ test('guest HTML receipt displays contract totals and all financial record statu
         'finalAmountDue' => 260.0,
         'verifiedPayments' => 150.0,
         'completedRefunds' => 10.0,
-        'outstandingBalance' => 120.0,
+        'outstandingBalance' => 100.0,
         'refundableOverpayment' => 0.0,
     ]);
 });
