@@ -3,7 +3,7 @@
         <i class="fa fa-message" aria-hidden="true"></i>
         <span>Chat with us</span>
         @if ($unreadChatCount > 0)
-            <span class="guest-chat-count" aria-label="{{ $unreadChatCount }} unread conversations">{{ $unreadChatCount > 99 ? '99+' : $unreadChatCount }}</span>
+            <span class="guest-chat-count" aria-label="{{ $unreadChatCount }} unread conversations">{{ $unreadChatCount > 9 ? '9+' : $unreadChatCount }}</span>
         @endif
     </summary>
     <section class="guest-chat-panel" aria-label="MCTBS Connect conversations">
@@ -29,7 +29,7 @@
                             <span class="guest-chat-item-title">
                                 <span>{{ $conversation->subject ?: $conversation->house->name }}</span>
                                 @if ($conversation->unread_message_count > 0)
-                                    <span class="guest-chat-count">{{ $conversation->unread_message_count }}</span>
+                                    <span class="guest-chat-count" aria-label="{{ $conversation->unread_message_count }} unread messages">{{ $conversation->unread_message_count > 9 ? '9+' : $conversation->unread_message_count }}</span>
                                 @endif
                             </span>
                             <span class="guest-chat-item-preview">

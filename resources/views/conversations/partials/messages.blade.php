@@ -5,7 +5,7 @@
 
     @php
         $isSystemMessage = $message->sender_type === 'system';
-        $isOutgoing = ! $isSystemMessage && (
+        $isOutgoing = ! $isSystemMessage && $message->sender_type !== 'assistant' && (
             ($message->sender_id !== null && (int) $message->sender_id === (int) $viewerUserId)
             || (
                 $message->sender_type === 'visitor'
@@ -38,6 +38,7 @@
     <article
         class="chat-message-row{{ $isSystemMessage ? ' chat-message-row--system' : ($isOutgoing ? ' chat-message-row--outgoing' : ' chat-message-row--incoming') }}"
         data-message-id="{{ $messageId }}"
+        data-sender-type="{{ $message->sender_type }}"
         data-is-pinned="{{ $isPinned ? 'true' : 'false' }}"
     >
         <div class="chat-message-meta">

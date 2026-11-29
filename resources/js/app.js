@@ -882,13 +882,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const createMessageRow = (message) => {
             const isSystemMessage = message.senderType === 'system';
-            const isOutgoing = !isSystemMessage && (
+            const isOutgoing = !isSystemMessage && message.senderType !== 'assistant' && (
                 (message.senderId !== null && String(message.senderId) === viewerId)
                 || (message.senderType === 'visitor' && viewerType === 'visitor')
             );
             const row = document.createElement('article');
             row.className = `chat-message-row${isSystemMessage ? ' chat-message-row--system' : (isOutgoing ? ' chat-message-row--outgoing' : ' chat-message-row--incoming')}`;
             row.dataset.messageId = String(message.id);
+            row.dataset.senderType = message.senderType;
             row.dataset.isPinned = 'false';
 
             const meta = document.createElement('div');

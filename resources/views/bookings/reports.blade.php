@@ -304,7 +304,7 @@
                 <div class="card analytics-breakdown-card">
                     <div class="analytics-breakdown-panel {{ $activeBreakdownSection === 'period' ? 'active' : '' }}" data-breakdown-panel="period">
                         <div class="analytics-card-header"><div><span class="analytics-card-kicker">Revenue schedule</span><h2>Revenue by Period</h2></div></div>
-                        <div class="table-wrap"><table><thead><tr><th>{{ ucfirst($period) }}</th><th>Payments received</th><th>Refunds</th><th>Net revenue</th></tr></thead><tbody>
+                        <div class="table-wrap analytics-period-breakdown-scroll" role="region" aria-label="Revenue by period table" tabindex="0"><table><thead><tr><th>{{ ucfirst($period) }}</th><th>Payments received</th><th>Refunds</th><th>Net revenue</th></tr></thead><tbody>
                             @forelse ($revenueByPeriodRows as $row)<tr><td>{{ $row['period'] }}</td><td>₱{{ number_format($row['payments'], 2) }}</td><td class="refund">-₱{{ number_format($row['refunds'], 2) }}</td><td><strong>₱{{ number_format($row['revenue'], 2) }}</strong></td></tr>@empty<tr><td colspan="4" class="empty-table-cell">No revenue for these filters.</td></tr>@endforelse
                         </tbody></table></div>
                     </div>
