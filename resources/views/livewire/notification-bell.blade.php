@@ -1,4 +1,4 @@
-<div class="notif-wrapper" wire:poll.10s.visible>
+<div class="notif-wrapper" wire:poll.15s.visible>
     <button
         class="notif-btn"
         type="button"

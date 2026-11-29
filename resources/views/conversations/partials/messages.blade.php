@@ -36,7 +36,7 @@
     @endphp
 
     <article
-        class="chat-message-row{{ $isSystemMessage ? ' chat-message-row--system' : ($isOutgoing ? ' chat-message-row--outgoing' : ' chat-message-row--incoming') }}{{ $message->sender_type === 'assistant' ? ' chat-message-row--assistant' : '' }}"
+        class="chat-message-row{{ $isSystemMessage ? ' chat-message-row--system' : ($isOutgoing ? ' chat-message-row--outgoing' : ' chat-message-row--incoming') }}"
         data-message-id="{{ $messageId }}"
         data-is-pinned="{{ $isPinned ? 'true' : 'false' }}"
     >

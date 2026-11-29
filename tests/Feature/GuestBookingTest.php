@@ -2674,7 +2674,7 @@ test('notification bell refreshes new notifications and polls while visible', fu
     $this->actingAs($guest);
 
     $component = Livewire::test(NotificationBell::class)
-        ->assertSee('wire:poll.10s.visible', false)
+        ->assertSee('wire:poll.15s.visible', false)
         ->assertSee('You have no notifications.');
 
     Notification::create([

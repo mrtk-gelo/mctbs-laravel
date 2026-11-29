@@ -3483,7 +3483,6 @@ select:focus-visible {
     flex: 1;
 }
 
-.chat-message-row--assistant,
 .guest-chat-message--assistant {
     align-self: flex-start;
     align-items: flex-start;
