@@ -21,6 +21,7 @@ class OwnerController extends Controller
 {
     public function index(Request $request): View
     {
+        $ownerRole = Role::query()->where('name', 'Owner')->firstOrFail();
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'per_page' => ['nullable', Rule::in([10, 25, 50])],
@@ -52,8 +53,9 @@ class OwnerController extends Controller
         return view('accadmin.owners', [
             'owners' => $owners,
             'search' => $search,
-            'invitations' => Invitation::whereHas('role', fn ($query) => $query->where('name', 'Owner'))
+            'invitations' => Invitation::where('role_id', $ownerRole->role_id)
                 ->whereNull('used_at')
+                ->whereDoesntHave('invitee', fn ($query) => $query->where('role_id', $ownerRole->role_id))
                 ->with(['role', 'invitedBy'])
                 ->orderBy('expires_at')
                 ->get(),
@@ -93,7 +95,7 @@ class OwnerController extends Controller
         return view('accadmin.deactivated-owners', compact('owners', 'search'));
     }
 
-    public function deactivate(int $ownerId): RedirectResponse
+    public function deactivate(Request $request, int $ownerId): RedirectResponse
     {
         $owner = $this->ownedAccount($ownerId);
         abort_if(! $owner->is_active, 422);
@@ -107,11 +109,11 @@ class OwnerController extends Controller
             DB::table('sessions')->where('user_id', $owner->user_id)->delete();
         });
 
-        return redirect()->route('accadmin.owners.index')
+        return $this->ownerActionRedirect($request, 'accadmin.owners.index')
             ->with('success', "Owner account for {$owner->first_name} {$owner->last_name} was deactivated.");
     }
 
-    public function reactivate(int $ownerId): RedirectResponse
+    public function reactivate(Request $request, int $ownerId): RedirectResponse
     {
         $owner = $this->ownedAccount($ownerId);
         abort_if($owner->is_active, 422);
@@ -122,7 +124,7 @@ class OwnerController extends Controller
             'deactivated_by' => null,
         ]);
 
-        return redirect()->route('accadmin.owners.deactivated')
+        return $this->ownerActionRedirect($request, 'accadmin.owners.deactivated')
             ->with('success', "Owner account for {$owner->first_name} {$owner->last_name} was reactivated.");
     }
 
@@ -254,7 +256,7 @@ class OwnerController extends Controller
             ->with('success', "Invitation email sent to {$invitation->email}.");
     }
 
-    public function resendInvitation(Invitation $invitation, InvitationMailer $mailer): RedirectResponse
+    public function resendInvitation(Request $request, Invitation $invitation, InvitationMailer $mailer): RedirectResponse
     {
         $invitation = Invitation::query()
             ->whereKey($invitation->invitation_id)
@@ -279,12 +281,21 @@ class OwnerController extends Controller
                 'error' => $exception->getMessage(),
             ]);
 
-            return redirect()->route('accadmin.owners.index')
+            return $this->ownerActionRedirect($request, 'accadmin.owners.index')
                 ->with('error', "The invitation email could not be resent to {$invitation->email}. The invitation is still available to retry.");
         }
 
-        return redirect()->route('accadmin.owners.index')
+        return $this->ownerActionRedirect($request, 'accadmin.owners.index')
             ->with('success', "Invitation email resent to {$invitation->email}.");
+    }
+
+    private function ownerActionRedirect(Request $request, string $fallbackRoute): RedirectResponse
+    {
+        $route = $request->boolean('from_dashboard')
+            ? 'accadmin.dashboard'
+            : $fallbackRoute;
+
+        return redirect()->route($route);
     }
 
     public function destroy(int $ownerId): RedirectResponse

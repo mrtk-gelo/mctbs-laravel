@@ -1,5 +1,6 @@
 <?php
 
+use App\Mail\AccountInvitation;
 use App\Models\Invitation;
 use App\Models\Role;
 use App\Models\TransientHouse;
@@ -9,6 +10,7 @@ use App\Services\BookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
@@ -53,6 +55,39 @@ test('account admin can deactivate and reactivate an owner', function () {
 
     expect($owner->fresh()->is_active)->toBeTrue()
         ->and($owner->fresh()->deactivated_at)->toBeNull();
+});
+
+test('dashboard owner actions return to the dashboard', function () {
+    Mail::fake();
+    $accountAdmin = lifecycleUser('Account Admin', 'dashboard-actions-admin@example.com');
+    $owner = lifecycleUser('Owner', 'dashboard-actions-owner@example.com');
+    $deactivatedOwner = lifecycleUser('Owner', 'dashboard-reactivate-owner@example.com', ['is_active' => false]);
+    $invitation = Invitation::create([
+        'invited_by' => $accountAdmin->user_id,
+        'role_id' => lifecycleRole('Owner')->role_id,
+        'email' => 'dashboard-resend-owner@example.com',
+        'token' => 'dashboard-expired-invitation-token',
+        'expires_at' => now()->subMinute(),
+    ]);
+
+    $this->actingAs($accountAdmin)
+        ->post(route('accadmin.owners.deactivate', $owner->user_id), ['from_dashboard' => '1'])
+        ->assertRedirect(route('accadmin.dashboard'));
+
+    expect($owner->fresh()->is_active)->toBeFalse();
+
+    $this->post(route('accadmin.owners.reactivate', $deactivatedOwner->user_id), ['from_dashboard' => '1'])
+        ->assertRedirect(route('accadmin.dashboard'));
+
+    expect($deactivatedOwner->fresh()->is_active)->toBeTrue();
+
+    $this->post(route('accadmin.owners.invitations.resend', $invitation), ['from_dashboard' => '1'])
+        ->assertRedirect(route('accadmin.dashboard'));
+
+    expect($invitation->fresh()->token)->not->toBe('dashboard-expired-invitation-token')
+        ->and($invitation->fresh()->expires_at->isFuture())->toBeTrue();
+
+    Mail::assertSent(AccountInvitation::class, fn (AccountInvitation $mail): bool => $mail->hasTo('dashboard-resend-owner@example.com'));
 });
 
 test('deactivated owner login is denied with an account notice', function () {
