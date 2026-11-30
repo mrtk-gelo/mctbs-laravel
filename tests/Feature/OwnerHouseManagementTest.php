@@ -185,19 +185,33 @@ test('owner creates a house and unit that appear on public transient pages', fun
 test('saved house policies load into separate edit inputs and display as public cards', function () {
     $owner = createHouseManagementUser('Owner', 'house-policy-owner@example.com');
     $house = createManagedHouse($owner, 'House Policy Property');
-    $house->update(['policies' => "No smoking.\r\nKeep the gate closed."]);
+    $policies = collect(range(1, 10))
+        ->map(fn (int $number): string => 'House policy '.$number)
+        ->all();
+    $house->update(['policies' => implode("\n", $policies)]);
 
     $this->actingAs($owner)
         ->get(route('owner.houses.edit', $house))
         ->assertSee('name="policies[0]"', false)
-        ->assertSee('value="No smoking."', false)
+        ->assertSee('value="House policy 1"', false)
         ->assertSee('name="policies[1]"', false)
-        ->assertSee('value="Keep the gate closed."', false);
+        ->assertSee('value="House policy 2"', false);
 
-    $this->get(route('public.house', $house))
-        ->assertSee('class="house-policy-card"', false)
-        ->assertSee('No smoking.')
-        ->assertSee('Keep the gate closed.');
+    $houseResponse = $this->get(route('public.house', $house))
+        ->assertSee('View more policies')
+        ->assertSee('House policy 10');
+    expect(substr_count($houseResponse->getContent(), 'class="house-policy-card"'))->toBe(10);
+
+    $unit = $house->units()->create([
+        'unit_type' => 'House Policy Unit',
+        'capacity' => 2,
+        'price' => '1000.00',
+        'status' => 'Available',
+    ]);
+    $unitResponse = $this->get(route('public.unit', $unit))
+        ->assertSee('View more policies')
+        ->assertSee('House policy 10');
+    expect(substr_count($unitResponse->getContent(), 'class="policy-card"'))->toBe(10);
 
     $this->put(route('owner.houses.update', $house), [
         'name' => 'House Policy Property',
@@ -250,6 +264,44 @@ test('unit pricing mode and times can be created and updated', function () {
         ->and($unit->fresh()->price)->toBe('1800.00')
         ->and($unit->fresh()->check_in_time)->toBe('16:00')
         ->and($unit->fresh()->check_out_time)->toBe('10:00');
+});
+
+test('unit maximum guest count is optional and accepts owner-defined limits', function () {
+    $owner = createHouseManagementUser('Owner', 'unit-maximum-guests-owner@example.com');
+    $house = createManagedHouse($owner, 'Unit Maximum Guests House');
+
+    $this->actingAs($owner)
+        ->post(route('owner.houses.units.store', $house), [
+            'unit_type' => 'Studio for Two',
+            'capacity' => 2,
+            'pricing_mode' => 'Mixed',
+            'pricing_tiers' => [
+                ['min_guest_count' => 1, 'pricing_type' => 'fixed', 'price' => '2000.00'],
+                ['min_guest_count' => 3, 'pricing_type' => 'per_head', 'price' => '400.00'],
+            ],
+            'status' => 'Available',
+        ])
+        ->assertRedirect(route('owner.houses.units', $house));
+
+    $studio = Unit::query()->where('unit_type', 'Studio for Two')->firstOrFail();
+    expect($studio->maximum_capacity)->toBe(2)
+        ->and($studio->pricing_mode)->toBe('Mixed')
+        ->and($studio->pricing_tiers)->toBe([
+            ['min_guest_count' => 1, 'pricing_type' => 'fixed', 'price' => '2000.00'],
+            ['min_guest_count' => 3, 'pricing_type' => 'per_head', 'price' => '400.00'],
+        ]);
+
+    $this->post(route('owner.houses.units.store', $house), [
+        'unit_type' => 'Owner Defined Guest Limit',
+        'capacity' => 2,
+        'maximum_capacity' => 10000,
+        'pricing_mode' => 'Per Head',
+        'price' => '350.00',
+        'status' => 'Available',
+    ])->assertRedirect(route('owner.houses.units', $house));
+
+    expect(Unit::query()->where('unit_type', 'Owner Defined Guest Limit')->firstOrFail()->maximum_capacity)
+        ->toBe(10000);
 });
 
 test('unit creation rejects zero and negative prices', function () {

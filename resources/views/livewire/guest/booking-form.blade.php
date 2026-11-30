@@ -61,8 +61,13 @@
                                 <p class="booking-section-note booking-guest-summary-guidance">
                                     @if (($unit->pricing_mode ?? 'Per Unit') === 'Per Unit')
                                         ₱{{ number_format((float) $unit->price, 2) }} / night | Extra guest: ₱{{ number_format((float) $unit->extra_guest_fee, 2) }} / night
-                                    @else
+                                    @elseif ($unit->pricing_mode === 'Per Head')
                                         ₱{{ number_format((float) $unit->price, 2) }} / head / night
+                                    @else
+                                        Mixed rates by paying guest count:
+                                        @foreach ($unit->pricing_tiers ?? [] as $tier)
+                                            <span>{{ $tier['min_guest_count'] }}+ guests · ₱{{ number_format((float) $tier['price'], 2) }}{{ $tier['pricing_type'] === 'per_head' ? ' per head' : ' fixed' }}/night</span>@if (! $loop->last); @endif
+                                        @endforeach
                                     @endif
                                 </p>
                             </div>
@@ -145,11 +150,13 @@
                         $guestShare = round((float) $this->summary['total'] / $countedGuests, 2);
                         $estimatedDiscount = round($guestShare * 0.2 * $discountedGuests, 2);
                         $pricingMode = $unit->pricing_mode ?? 'Per Unit';
-                        $roomQuantity = $pricingMode === 'Per Head'
+                        $usesPerHeadPricing = $pricingMode === 'Per Head'
+                            || ($pricingMode === 'Mixed' && $this->summary['pricing_tier_type'] === 'per_head');
+                        $roomQuantity = $usesPerHeadPricing
                             ? (int) $paxCount.' '.\Illuminate\Support\Str::plural('paying guest', (int) $paxCount).' × '.$this->summary['nights'].' nights'
                             : $this->summary['nights'].' nights';
-                        $roomPrice = '₱'.number_format((float) $unit->price, 2)
-                            .($pricingMode === 'Per Head' ? ' / guest / night' : ' / unit / night');
+                        $roomPrice = '₱'.number_format((float) $this->summary['nightly_rate'], 2)
+                            .($usesPerHeadPricing ? ' / guest / night' : ' / unit / night');
                     @endphp
                     <div class="booking-price-lines">
                         <div class="booking-price-line">

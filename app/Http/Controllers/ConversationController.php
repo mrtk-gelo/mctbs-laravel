@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Conversation;
+use App\Models\ConversationAttachment;
 use App\Models\Message;
 use App\Models\TransientHouse;
 use App\Models\Unit;
@@ -14,7 +15,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ConversationController extends Controller
 {
@@ -51,7 +54,7 @@ class ConversationController extends Controller
         $user = $request->user();
         $conversation = $this->conversation($user, $conversationId);
         $this->conversations->markRead($user, $conversation);
-        $conversation->load(['house.owner', 'unit', 'messages.sender', 'messages.replyToMessage.sender']);
+        $conversation->load(['house.owner', 'unit', 'guest', 'messages.sender', 'messages.attachments', 'messages.replyToMessage.sender']);
         $actorKey = $this->conversations->interactionActorKey($user, $conversation);
         $pinnedMessages = $this->conversations->pinnedMessagesFor($conversation, $actorKey);
         $folder = $request->query->has('folder')
@@ -70,6 +73,7 @@ class ConversationController extends Controller
             'interactionActorKey' => $actorKey,
             'pinRoute' => 'guest.conversations.pins',
             'unsendRoute' => 'guest.conversations.unsend',
+            'attachmentRoute' => 'guest.conversations.attachments.show',
             'settings' => $this->assistance->settingsFor($conversation->house_id),
             'faqs' => $this->assistance->activeFaqsForGuest($conversation->house_id, $conversation->unit_id),
             'faqPrompts' => $conversation->unit ? $this->assistance->quickQuestionsForUnit() : [],
@@ -84,7 +88,8 @@ class ConversationController extends Controller
             'unit_id' => ['nullable', 'integer', 'exists:units,unit_id'],
             'subject' => ['nullable', 'string', 'max:255'],
             'message' => ['required', 'string', 'max:5000'],
-            'attachments' => ['prohibited'],
+            'attachments' => ['nullable', 'array', 'max:3'],
+            'attachments.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
         ]);
 
         $house = TransientHouse::query()
@@ -109,7 +114,12 @@ class ConversationController extends Controller
             $data['subject'] ?? null,
             $unitId
         );
-        $this->conversations->sendMessage($request->user(), $conversation, $data['message']);
+        $this->conversations->sendMessage(
+            $request->user(),
+            $conversation,
+            $data['message'],
+            attachments: $data['attachments'] ?? []
+        );
 
         return redirect()->route('guest.conversations.show', $conversation->conversation_id)
             ->with('success', 'Your message has been sent.');
@@ -120,14 +130,16 @@ class ConversationController extends Controller
         $data = $request->validate([
             'message' => ['required', 'string', 'max:5000'],
             'reply_to_message_id' => ['nullable', 'integer', 'min:1'],
-            'attachments' => ['prohibited'],
+            'attachments' => ['nullable', 'array', 'max:3'],
+            'attachments.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
         ]);
         $conversation = $this->conversation($request->user(), $conversationId);
         $this->conversations->sendMessage(
             $request->user(),
             $conversation,
             $data['message'],
-            replyToMessageId: isset($data['reply_to_message_id']) ? (int) $data['reply_to_message_id'] : null
+            replyToMessageId: isset($data['reply_to_message_id']) ? (int) $data['reply_to_message_id'] : null,
+            attachments: $data['attachments'] ?? []
         );
 
         return redirect()->route('guest.conversations.show', [
@@ -196,6 +208,8 @@ class ConversationController extends Controller
             'guest_user_id' => ['required', 'integer'],
             'subject' => ['nullable', 'string', 'max:255'],
             'message' => ['required', 'string', 'max:5000'],
+            'attachments' => ['nullable', 'array', 'max:3'],
+            'attachments.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
         ]);
         $house = TransientHouse::query()
             ->whereIn('house_id', $this->conversations->accessibleHouseIds($request->user()))
@@ -212,7 +226,12 @@ class ConversationController extends Controller
             $house->house_id,
             $data['subject'] ?? null
         );
-        $this->conversations->sendMessage($request->user(), $conversation, $data['message']);
+        $this->conversations->sendMessage(
+            $request->user(),
+            $conversation,
+            $data['message'],
+            attachments: $data['attachments'] ?? []
+        );
         $route = $request->user()->role?->name === 'Staff'
             ? 'staff.conversations.show'
             : 'owner.conversations.show';
@@ -231,7 +250,7 @@ class ConversationController extends Controller
         $filter = $folder === 'inbox' ? $this->conversationFilter($request) : 'all';
         $conversations = $this->staffConversationsFor($user, $folder);
         $this->conversations->markRead($user, $conversation);
-        $conversation->load(['guest', 'house.owner', 'unit', 'messages.sender', 'messages.replyToMessage.sender', 'notes.author']);
+        $conversation->load(['guest', 'house.owner', 'unit', 'messages.sender', 'messages.attachments', 'messages.replyToMessage.sender', 'notes.author']);
         $actorKey = $this->conversations->interactionActorKey($user, $conversation);
         $isStaff = $user->role?->name === 'Staff';
 
@@ -245,6 +264,7 @@ class ConversationController extends Controller
             'counts' => $this->staffConversationCounts($user),
             'interactionActorKey' => $actorKey,
             'unsendRoute' => $isStaff ? 'staff.conversations.unsend' : 'owner.conversations.unsend',
+            'attachmentRoute' => $isStaff ? 'staff.conversations.attachments.show' : 'owner.conversations.attachments.show',
         ]);
     }
 
@@ -254,14 +274,16 @@ class ConversationController extends Controller
         $data = $request->validate([
             'message' => ['required', 'string', 'max:5000'],
             'reply_to_message_id' => ['nullable', 'integer', 'min:1'],
-            'attachments' => ['prohibited'],
+            'attachments' => ['nullable', 'array', 'max:3'],
+            'attachments.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
         ]);
 
         $this->conversations->sendMessage(
             $request->user(),
             $conversation,
             $data['message'],
-            replyToMessageId: isset($data['reply_to_message_id']) ? (int) $data['reply_to_message_id'] : null
+            replyToMessageId: isset($data['reply_to_message_id']) ? (int) $data['reply_to_message_id'] : null,
+            attachments: $data['attachments'] ?? []
         );
 
         $showRoute = $request->user()->role?->name === 'Staff'
@@ -299,19 +321,58 @@ class ConversationController extends Controller
         $pinnedMessages = $user->role?->name === 'Guest'
             ? $this->conversations->pinnedMessagePayloadsFor($conversation, $actorKey)
             : [];
+        $attachmentRoute = match ($user->role?->name) {
+            'Guest' => 'guest.conversations.attachments.show',
+            'Staff' => 'staff.conversations.attachments.show',
+            default => 'owner.conversations.attachments.show',
+        };
         if ($messages->isNotEmpty()) {
             $this->conversations->markRead($user, $conversation);
         }
 
         return response()->json([
             'messages' => $messages
-                ->map(fn (Message $message): array => $this->conversations->messageUpdatePayload($message, $conversation))
+                ->map(function (Message $message) use ($conversation, $attachmentRoute): array {
+                    $message->loadMissing('attachments');
+                    $payload = $this->conversations->messageUpdatePayload($message, $conversation);
+                    $payload['attachments'] = $message->attachments->map(fn (ConversationAttachment $attachment): array => [
+                        'url' => route($attachmentRoute, [
+                            'conversationId' => $conversation->conversation_id,
+                            'attachmentId' => $attachment->attachment_id,
+                        ]),
+                        'name' => $attachment->original_name,
+                    ])->all();
+
+                    return $payload;
+                })
                 ->values(),
             'lastMessageId' => $messages->last()?->message_id ?? $after,
             'unsentMessageIds' => $this->conversations->unsentMessageIdsForConversation($conversation),
             'pinnedMessageIds' => array_column($pinnedMessages, 'id'),
             'pins' => $pinnedMessages,
         ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function downloadAttachment(Request $request, int $conversationId, int $attachmentId): StreamedResponse
+    {
+        $conversation = $this->conversation($request->user(), $conversationId);
+        $attachment = ConversationAttachment::query()
+            ->whereKey($attachmentId)
+            ->whereHas('message', fn ($query) => $query->where('conversation_id', $conversation->conversation_id))
+            ->firstOrFail();
+        $disk = $attachment->disk ?: 'local';
+
+        abort_unless(Storage::disk($disk)->exists($attachment->path), 404);
+
+        return Storage::disk($disk)->response(
+            $attachment->path,
+            $attachment->original_name,
+            [
+                'Content-Type' => $attachment->mime_type,
+                'X-Content-Type-Options' => 'nosniff',
+            ],
+            'inline'
+        );
     }
 
     public function unsend(Request $request, int $conversationId, int $messageId): JsonResponse

@@ -9,15 +9,16 @@
         ? $guestName.($conversation->unit ? ' · '.$conversation->unit->unit_type : '')
         : $conversation->unit?->unit_type;
     $previewMessage = $conversation->latestMessage;
-    $previewSender = $previewMessage?->sender_type === 'assistant'
-        ? 'Property team'
-        : ($previewMessage?->sender_type === 'visitor'
-            ? ($isStaffInbox ? $guestName : 'You')
-            : ($previewMessage?->sender_id && (int) $previewMessage->sender_id === (int) auth()->id()
-                ? 'You'
-                : ((int) ($previewMessage?->sender_id ?? 0) === (int) ($conversation->guest_user_id ?? 0) && $isStaffInbox
-                    ? $guestName
-                    : 'Property team')));
+    $previewSender = $conversation->house->name;
+    if ($previewMessage?->sender_type === 'visitor') {
+        $previewSender = $isStaffInbox ? $guestName : 'You';
+    } elseif ($previewMessage?->sender_type !== 'assistant') {
+        if ($previewMessage?->sender_id && (int) $previewMessage->sender_id === (int) auth()->id()) {
+            $previewSender = 'You';
+        } elseif ((int) ($previewMessage?->sender_id ?? 0) === (int) ($conversation->guest_user_id ?? 0) && $isStaffInbox) {
+            $previewSender = $guestName;
+        }
+    }
     $previewText = $previewMessage
         ? $previewSender.': '.$previewMessage->message
         : 'No messages yet';

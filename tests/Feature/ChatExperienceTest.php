@@ -133,13 +133,13 @@ test('guest unit questions keep unit context and automatic FAQs out of staff att
         ->assertOk()
         ->assertSee('Breakfast question')
         ->assertSee('Unit Chat House')
-        ->assertSee('Property team: Breakfast is included.')
+        ->assertSee('Unit Chat House: Breakfast is included.')
         ->assertDontSee('aria-label="1 unread messages"', false);
 
     $this->actingAs($owner)
         ->get(route('owner.conversations.index', ['booking_status' => 'none']))
         ->assertSee('Breakfast question')
-        ->assertDontSee('1 unread');
+        ->assertDontSee('aria-label="1 unread messages"', false);
 
     $this->actingAs($guest)
         ->get(route('guest.conversations.index'))
@@ -149,7 +149,7 @@ test('guest unit questions keep unit context and automatic FAQs out of staff att
         ->assertSee('Back to MCTBS')
         ->assertSee('Breakfast question')
         ->assertSee('Unit Chat House')
-        ->assertSee('Property team: Breakfast is included.')
+        ->assertSee('Unit Chat House: Breakfast is included.')
         ->assertDontSee('Messages</a>');
 });
 

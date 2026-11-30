@@ -173,11 +173,11 @@
                 ? $activeGuests->where('is_free_child', false)->count()
                 : null;
             $nightlyRate = (float) ($booking->nightly_rate ?? $booking->unit->price);
-            $roomQuantity = ($booking->pricing_mode ?? 'Per Unit') === 'Per Head'
+            $roomQuantity = $booking->usesPerHeadPricing()
                 ? ($payingGuestCount === null ? 'Paying guests as booked' : $payingGuestCount.' paying guests').' × '.$nights.' nights'
                 : $nights.' nights';
             $roomPrice = '₱'.number_format($nightlyRate, 2)
-                .(($booking->pricing_mode ?? 'Per Unit') === 'Per Head' ? ' / guest / night' : ' / unit / night');
+                .($booking->usesPerHeadPricing() ? ' / guest / night' : ' / unit / night');
         @endphp
 
         <div class="downpayment-layout">

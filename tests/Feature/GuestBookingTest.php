@@ -780,6 +780,74 @@ test('per-head bookings charge paying guests only and discount each verified gue
         ->and($booking->fresh()->total_price)->toBe('1800.00');
 });
 
+test('mixed pricing selects guest-count tiers and retains the booking price snapshot', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario(2);
+    $tiers = [
+        ['min_guest_count' => 1, 'pricing_type' => 'fixed', 'price' => '2000.00'],
+        ['min_guest_count' => 3, 'pricing_type' => 'per_head', 'price' => '400.00'],
+        ['min_guest_count' => 5, 'pricing_type' => 'per_head', 'price' => '350.00'],
+    ];
+    $unit->update([
+        'maximum_capacity' => 100,
+        'pricing_mode' => 'Mixed',
+        'pricing_tiers' => $tiers,
+        'price' => '2000.00',
+    ]);
+
+    $pricingService = app(BookingService::class);
+    $checkIn = now()->addDays(3)->toDateString();
+    $checkOut = now()->addDays(5)->toDateString();
+
+    $twoGuestPricing = $pricingService->calculate($unit, $checkIn, $checkOut, 2);
+    $threeGuestPricing = $pricingService->calculate($unit, $checkIn, $checkOut, 3);
+    $fiveGuestPricing = $pricingService->calculate($unit, $checkIn, $checkOut, 5);
+
+    expect($twoGuestPricing['pricing_tier_type'])->toBe('fixed')
+        ->and($twoGuestPricing['nightly_rate'])->toBe(2000.0)
+        ->and($twoGuestPricing['total'])->toBe(4000.0)
+        ->and($threeGuestPricing['pricing_tier_type'])->toBe('per_head')
+        ->and($threeGuestPricing['nightly_rate'])->toBe(400.0)
+        ->and($threeGuestPricing['total'])->toBe(2400.0)
+        ->and($fiveGuestPricing['pricing_tier_type'])->toBe('per_head')
+        ->and($fiveGuestPricing['nightly_rate'])->toBe(350.0)
+        ->and($fiveGuestPricing['total'])->toBe(3500.0);
+
+    $booking = $pricingService->createBooking($guest, $unit, [
+        'check_in' => $checkIn,
+        'check_out' => $checkOut,
+        'adult_count' => 4,
+        'child_count' => 0,
+        'senior_count' => 0,
+        'pwd_count' => 0,
+        'senior_ids' => [],
+        'pwd_ids' => [],
+    ]);
+    $unit->update([
+        'pricing_tiers' => [
+            ['min_guest_count' => 1, 'pricing_type' => 'fixed', 'price' => '9000.00'],
+            ['min_guest_count' => 3, 'pricing_type' => 'per_head', 'price' => '999.00'],
+        ],
+        'price' => '9000.00',
+    ]);
+
+    $updatedBooking = app(BookingWorkflowService::class)->editBooking(
+        $owner,
+        $booking->booking_id,
+        [
+            'check_in' => $checkIn,
+            'check_out' => now()->addDays(6)->toDateString(),
+        ],
+        'Extend the stay.',
+        $pricingService
+    );
+
+    expect($booking->fresh()->pricing_mode)->toBe('Mixed')
+        ->and($booking->fresh()->pricing_tiers)->toBe($tiers)
+        ->and($booking->fresh()->pricing_tier_type)->toBe('per_head')
+        ->and($booking->fresh()->nightly_rate)->toBe('400.00')
+        ->and($updatedBooking->fresh()->total_price)->toBe('4800.00');
+});
+
 test('the booking form shows the maximum-capacity error without replacing entered guest counts', function () {
     ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario(2);
     $unit->update([

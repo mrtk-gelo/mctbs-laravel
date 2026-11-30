@@ -25,14 +25,14 @@
     .contact-link:hover { border-color: var(--accent); background: #fef5e7; text-decoration: none; }
     .contact-icon { width: 38px; height: 38px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
     .contact-email { min-width: 0; overflow-wrap: anywhere; }
-    .house-policy-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+    .house-policy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .house-policy-card { min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); line-height: 1.6; overflow-wrap: anywhere; }
-    @media (max-width: 900px) { .house-policy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .house-policy-more { margin-top: 12px; }
+    .house-policy-more summary { width: fit-content; color: var(--primary); cursor: pointer; font-size: 14px; font-weight: 700; }
     @media (max-width: 560px) {
         .house-hero { height: 320px; }
         .house-hero-overlay { padding: 20px; }
         .house-hero-overlay h1 { font-size: 25px; }
-        .house-policy-grid { grid-template-columns: minmax(0, 1fr); }
     }
     </style>
 
@@ -82,10 +82,20 @@
                     <div>
                         <div class="section-title"><i class="fa fa-clipboard-list"></i> House Policies</div>
                         <div class="house-policy-grid">
-                            @foreach ($housePolicies as $policy)
+                            @foreach (array_slice($housePolicies, 0, 8) as $policy)
                                 <div class="house-policy-card">{{ trim($policy) }}</div>
                             @endforeach
                         </div>
+                        @if (count($housePolicies) > 8)
+                            <details class="house-policy-more">
+                                <summary>View more policies</summary>
+                                <div class="house-policy-grid" style="margin-top:14px">
+                                    @foreach (array_slice($housePolicies, 8) as $policy)
+                                        <div class="house-policy-card">{{ trim($policy) }}</div>
+                                    @endforeach
+                                </div>
+                            </details>
+                        @endif
                     </div>
                 @endif
 
@@ -110,14 +120,14 @@
                                                 @if ($u->child_free_through_age !== null)
                                                     <span class="fs-sm text-muted"><i class="fa fa-child"></i> Ages {{ $u->child_free_through_age }} and under are free and excluded</span>
                                                 @endif
-                                                <span class="fs-sm text-muted"><i class="fa fa-moon"></i> ₱{{ number_format($u->price, 2) }}/night</span>
+                                                <span class="fs-sm text-muted"><i class="fa fa-moon"></i> {{ $u->pricing_mode === 'Mixed' ? 'Mixed nightly rates' : '₱'.number_format($u->price, 2).'/night' }}</span>
                                             </div>
                                             @if ($u->description)
                                                 <p class="fs-sm text-muted" style="margin-bottom:10px;line-height:1.6">{{ \Illuminate\Support\Str::limit($u->description, 100, '...') }}</p>
                                             @endif
                                         </div>
                                         <div style="display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
-                                            <div style="font-size:20px;font-weight:800;color:var(--primary)">₱{{ number_format($u->price, 2) }}<span style="font-size:12px;font-weight:400;color:var(--text-muted)">/night</span></div>
+                                            <div style="font-size:20px;font-weight:800;color:var(--primary)">{{ $u->pricing_mode === 'Mixed' ? 'Mixed rates' : '₱'.number_format($u->price, 2) }}@if ($u->pricing_mode !== 'Mixed')<span style="font-size:12px;font-weight:400;color:var(--text-muted)">/night</span>@endif</div>
                                             <span class="btn btn-primary btn-sm">View Unit <i class="fa fa-arrow-right"></i></span>
                                         </div>
                                     </div>

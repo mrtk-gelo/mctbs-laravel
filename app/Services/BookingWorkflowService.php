@@ -887,6 +887,7 @@ class BookingWorkflowService
             $pricingUnit->pricing_mode = $booking->pricing_mode ?? 'Per Unit';
             $pricingUnit->price = $nightlyRate;
             $pricingUnit->extra_guest_fee = $extraGuestFee;
+            $pricingUnit->pricing_tiers = $booking->pricing_tiers ?? $unit->pricing_tiers;
             $pricing = $bookingService->calculate(
                 $pricingUnit,
                 $checkIn->toDateString(),
@@ -916,6 +917,8 @@ class BookingWorkflowService
             $booking->adult_count = $adultCount;
             $booking->child_count = $childCount;
             $booking->pricing_mode = $pricing['pricing_mode'];
+            $booking->pricing_tiers = $pricing['pricing_tiers'];
+            $booking->pricing_tier_type = $pricing['pricing_tier_type'];
             $booking->nightly_rate = $pricing['nightly_rate'];
             $booking->room_subtotal = $pricing['room_subtotal'];
             $booking->extra_guest_fee = $pricing['extra_guest_fee'];

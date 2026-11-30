@@ -63,7 +63,7 @@
 
                     @if ($selectedHouse)
                         @if ($guests->isNotEmpty())
-                            <form method="POST" action="{{ route($createStoreRoute) }}" class="chat-start-form">
+                            <form method="POST" action="{{ route($createStoreRoute) }}" class="chat-start-form" enctype="multipart/form-data">
                                 @csrf
                                 <input type="hidden" name="house_id" value="{{ $selectedHouse->house_id }}">
                                 <div class="chat-form-field">
@@ -86,6 +86,16 @@
                                     <label class="form-label required" for="new-chat-message">First message</label>
                                     <textarea class="form-control" id="new-chat-message" name="message" rows="4" maxlength="5000" required placeholder="Write a message to the guest...">{{ old('message') }}</textarea>
                                     @error('message')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
+                                </div>
+                                <div class="chat-form-field">
+                                    <label class="chat-attachment-input">
+                                        <i class="fa fa-image" aria-hidden="true"></i>
+                                        <span>Add photos</span>
+                                        <input type="file" name="attachments[]" accept="image/jpeg,image/png,image/webp" multiple>
+                                    </label>
+                                    <small class="chat-attachment-hint">Up to 3 JPG, PNG, or WebP photos, 10 MB each.</small>
+                                    @error('attachments')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
+                                    @error('attachments.*')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
                                 </div>
                                 <button class="btn btn-primary chat-submit-button" type="submit">
                                     Start chat <i class="fa fa-paper-plane" aria-hidden="true"></i>
