@@ -45,9 +45,9 @@
                             <input type="number" name="capacity" value="{{ old('capacity', 1) }}" min="1" required>
                         </div>
                         <div class="form-group" style="flex:1">
-                            <label class="required" for="maximum_capacity">Maximum counted guests</label>
-                            <input id="maximum_capacity" type="number" name="maximum_capacity" value="{{ old('maximum_capacity', old('capacity', 1)) }}" min="{{ old('capacity', 1) }}" required>
-                            <p class="form-hint">The maximum total guests, including free children.</p>
+                            <label for="maximum_capacity">Maximum counted guests <span class="text-muted fs-sm">(optional)</span></label>
+                            <input id="maximum_capacity" type="number" name="maximum_capacity" value="{{ old('maximum_capacity') }}" min="{{ old('capacity', 1) }}">
+                            <p class="form-hint">Leave blank to use the standard capacity. Set a higher number to allow extra guests; free children also count toward this maximum.</p>
                         </div>
                     </div>
                     <div class="form-row unit-time-fields">
@@ -66,6 +66,7 @@
                         'pricingMode' => old('pricing_mode', 'Per Unit'),
                         'price' => old('price'),
                         'extraGuestFee' => old('extra_guest_fee', 0),
+                        'pricingTiers' => old('pricing_tiers'),
                     ])
                     <div class="form-group">
                         <label for="child_free_through_age">Free child age limit <span class="text-muted fs-sm">(optional)</span></label>

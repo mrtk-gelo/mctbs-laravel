@@ -1909,6 +1909,56 @@
     text-align: center;
 }
 
+.chat-message-attachments {
+    display: flex;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.chat-message-attachments a {
+    display: block;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.chat-message-attachments img {
+    display: block;
+    width: min(220px, 100%);
+    max-height: 220px;
+    object-fit: cover;
+}
+
+.chat-attachment-input {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 12px;
+}
+
+.chat-attachment-input input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+}
+
+.chat-attachment-input:focus-within {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+}
+
+.chat-attachment-hint {
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
 .chat-message-reply-quote {
     position: relative;
     z-index: 1;

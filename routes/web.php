@@ -64,6 +64,10 @@ Route::get('/public-chat/conversations/{conversationId}/sign-in', [PublicVisitor
 Route::get('/public-chat/conversations/{conversationId}', [PublicVisitorConversationController::class, 'show'])
     ->whereNumber('conversationId')
     ->name('public.visitor-conversations.show');
+Route::get('/public-chat/conversations/{conversationId}/attachments/{attachmentId}', [PublicVisitorConversationController::class, 'downloadAttachment'])
+    ->whereNumber('conversationId')
+    ->whereNumber('attachmentId')
+    ->name('public.visitor-conversations.attachments.show');
 Route::get('/public-chat/conversations/{conversationId}/updates', [PublicVisitorConversationController::class, 'updates'])
     ->whereNumber('conversationId')
     ->middleware('throttle:60,1')
@@ -145,6 +149,10 @@ Route::middleware(['auth', 'role:guest'])->group(function () {
     Route::get('/guest/conversations/{conversationId}', [ConversationController::class, 'guestShow'])
         ->whereNumber('conversationId')
         ->name('guest.conversations.show');
+    Route::get('/guest/conversations/{conversationId}/attachments/{attachmentId}', [ConversationController::class, 'downloadAttachment'])
+        ->whereNumber('conversationId')
+        ->whereNumber('attachmentId')
+        ->name('guest.conversations.attachments.show');
     Route::get('/guest/conversations/{conversationId}/updates', [ConversationController::class, 'updates'])
         ->whereNumber('conversationId')
         ->middleware('throttle:60,1')
@@ -207,6 +215,10 @@ Route::middleware(['auth', 'role:owner'])->prefix('owner')->name('owner.')->grou
     Route::get('/messages/new', [ConversationController::class, 'staffCreate'])->name('conversations.create');
     Route::post('/messages/new', [ConversationController::class, 'staffCreateStore'])->name('conversations.create.store');
     Route::get('/messages/{conversationId}', [ConversationController::class, 'staffShow'])->whereNumber('conversationId')->name('conversations.show');
+    Route::get('/messages/{conversationId}/attachments/{attachmentId}', [ConversationController::class, 'downloadAttachment'])
+        ->whereNumber('conversationId')
+        ->whereNumber('attachmentId')
+        ->name('conversations.attachments.show');
     Route::get('/messages/{conversationId}/updates', [ConversationController::class, 'updates'])
         ->whereNumber('conversationId')
         ->middleware('throttle:60,1')
@@ -306,6 +318,10 @@ Route::middleware(['auth', 'role:staff'])->prefix('staff')->name('staff.')->grou
     Route::get('/messages/new', [ConversationController::class, 'staffCreate'])->name('conversations.create');
     Route::post('/messages/new', [ConversationController::class, 'staffCreateStore'])->name('conversations.create.store');
     Route::get('/messages/{conversationId}', [ConversationController::class, 'staffShow'])->whereNumber('conversationId')->name('conversations.show');
+    Route::get('/messages/{conversationId}/attachments/{attachmentId}', [ConversationController::class, 'downloadAttachment'])
+        ->whereNumber('conversationId')
+        ->whereNumber('attachmentId')
+        ->name('conversations.attachments.show');
     Route::get('/messages/{conversationId}/updates', [ConversationController::class, 'updates'])
         ->whereNumber('conversationId')
         ->middleware('throttle:60,1')

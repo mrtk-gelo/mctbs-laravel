@@ -1034,6 +1034,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const syncStatus = document.querySelector('[data-chat-sync-status]');
         const viewerType = messageList.dataset.viewerType ?? '';
         const viewerId = messageList.dataset.viewerId ?? '';
+        const guestId = messageList.dataset.guestId ?? '';
         const conversationId = messageList.dataset.conversationId ?? '';
         const pinUrlTemplate = messageList.dataset.pinUrlTemplate ?? '';
         const unsendUrlTemplate = messageList.dataset.unsendUrlTemplate ?? '';
@@ -1101,10 +1102,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const createMessageRow = (message) => {
             const isSystemMessage = message.senderType === 'system';
-            const isOutgoing = !isSystemMessage && message.senderType !== 'assistant' && (
-                (message.senderId !== null && String(message.senderId) === viewerId)
-                || (message.senderType === 'visitor' && viewerType === 'visitor')
-            );
+            const isOutgoing = !isSystemMessage && (viewerType === 'team'
+                ? ['user', 'assistant'].includes(message.senderType)
+                    && String(message.senderId ?? '') !== guestId
+                : (message.senderId !== null && String(message.senderId) === viewerId)
+                    || (message.senderType === 'visitor' && viewerType === 'visitor'));
             const row = document.createElement('article');
             row.className = `chat-message-row${isSystemMessage ? ' chat-message-row--system' : (isOutgoing ? ' chat-message-row--outgoing' : ' chat-message-row--incoming')}`;
             row.dataset.messageId = String(message.id);
@@ -1150,6 +1152,24 @@ document.addEventListener('DOMContentLoaded', () => {
             bubble.className = 'chat-message-bubble';
             bubble.textContent = message.text;
             row.append(bubble);
+            if (Array.isArray(message.attachments) && message.attachments.length > 0) {
+                const attachments = document.createElement('div');
+                attachments.className = 'chat-message-attachments';
+                message.attachments.forEach((attachment) => {
+                    const link = document.createElement('a');
+                    link.href = attachment.url;
+                    link.target = '_blank';
+                    link.rel = 'noopener';
+                    link.setAttribute('aria-label', `View attached photo: ${attachment.name}`);
+                    const image = document.createElement('img');
+                    image.src = attachment.url;
+                    image.alt = attachment.name;
+                    image.loading = 'lazy';
+                    link.append(image);
+                    attachments.append(link);
+                });
+                row.append(attachments);
+            }
 
             const actions = document.createElement('details');
             actions.className = 'chat-message-menu';
@@ -1475,7 +1495,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const time = inboxItem.querySelector('[data-chat-time]');
             const unreadCount = inboxItem.querySelector('.chat-unread-count');
             if (preview) {
-                preview.textContent = message.text.length > 76 ? `${message.text.slice(0, 73)}...` : message.text;
+                const isViewerMessage = (message.senderId !== null && String(message.senderId) === viewerId)
+                    || (viewerType === 'visitor' && message.senderType === 'visitor');
+                const previewText = `${isViewerMessage ? 'You' : message.senderName}: ${message.text}`;
+                preview.textContent = previewText.length > 76 ? `${previewText.slice(0, 73)}...` : previewText;
             }
             if (time) {
                 time.dateTime = message.sentAt;

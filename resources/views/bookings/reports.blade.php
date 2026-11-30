@@ -329,7 +329,7 @@
                     <div class="analytics-breakdown-panel {{ $activeBreakdownSection === 'activity' ? 'active' : '' }}" data-breakdown-panel="activity">
                         <div class="analytics-card-header"><div><span class="analytics-card-kicker">Check-in summary</span><h2>Booking Activity by Property</h2></div></div>
                         <div class="table-wrap"><table><thead><tr><th>Property</th><th>Peak Check-in Month</th><th>Check-ins during Peak Month</th><th>Most Booked Dates</th></tr></thead><tbody>
-                            @forelse ($activityRows as $row)<tr><td>{{ $row['house'] }}</td><td>{{ $row['most_booked_month'] }}</td><td>{{ $row['month_bookings'] }}</td><td>@forelse ($row['top_dates'] as $date)<span>{{ \Illuminate\Support\Carbon::parse($date['date'])->format('M j, Y') }} ({{ $date['bookings'] }})</span>@if (! $loop->last), @endif @empty No booked dates @endforelse</td></tr>@empty<tr><td colspan="4" class="empty-table-cell">No properties found.</td></tr>@endforelse
+                            @forelse ($activityRows as $row)<tr><td>{{ $row['house'] }}</td><td>{{ $row['most_booked_month'] }}</td><td>{{ $row['month_bookings'] }}</td><td>@forelse ($row['top_dates'] as $date)<span style="display:block">{{ \Illuminate\Support\Carbon::parse($date['date'])->format('M j, Y') }} ({{ $date['bookings'] }})</span>@empty No booked dates @endforelse</td></tr>@empty<tr><td colspan="4" class="empty-table-cell">No properties found.</td></tr>@endforelse
                         </tbody></table></div>
                     </div>
                 </div>
