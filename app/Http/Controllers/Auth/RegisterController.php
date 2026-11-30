@@ -24,6 +24,10 @@ class RegisterController extends Controller
         $token = $request->query('token');
         $invite = $this->validInvite($token);
 
+        if ($token && ! $invite) {
+            abort(410, 'This invitation link is invalid or has expired.');
+        }
+
         if (Auth::check() && ! $invite && ! $token) {
             return redirect(Auth::user()->dashboardPath());
         }

@@ -106,6 +106,8 @@ it('shows registered owners on the dashboard and recent backups on the backups p
         ->assertSee('class="btn btn-primary btn-sm" >Resend Invitation', false)
         ->assertSee(route('accadmin.owners.invitations.resend', $activeInvitation), false)
         ->assertSee(route('accadmin.owners.invitations.resend', $expiredInvitation), false)
+        ->assertSee(route('accadmin.owners.invitations.cancel', $activeInvitation), false)
+        ->assertSee('>Cancel</button>', false)
         ->assertSee('Deactivated Owners')
         ->assertSee('deactivated-owner@example.com')
         ->assertSee('Reactivate')
