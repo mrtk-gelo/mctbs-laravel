@@ -4,7 +4,7 @@
 @endphp
 <nav class="topnav">
     <div class="topnav-brand">
-        <span class="brand-icon" aria-hidden="true"></span>
+        <img class="brand-icon" src="{{ asset('img/mctbs-mark.png') }}" alt="">
         <span class="topnav-brand-name">MCTBS</span>
     </div>
 

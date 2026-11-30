@@ -123,7 +123,7 @@ class BookingForm extends Component
             'seniorIds' => ['array', 'size:'.$this->seniorCount],
             'seniorIds.*' => ['required', 'string', 'max:100'],
             'pwdIds' => ['array', 'size:'.$this->pwdCount],
-            'pwdIds.*' => ['required', 'string', 'max:100'],
+            'pwdIds.*' => ['required', 'string', 'regex:/\A[0-9]{16}\z/'],
             'ackPolicy' => ['accepted'],
         ];
 
@@ -138,6 +138,7 @@ class BookingForm extends Component
             'paxCount.max' => 'Maximum is '.($this->unit->maximum_capacity ?? $this->unit->capacity).' guests.',
             'seniorIds.*.required' => 'Enter an ID reference for each Senior Citizen.',
             'pwdIds.*.required' => 'Enter an ID reference for each PWD guest.',
+            'pwdIds.*.regex' => 'PWD ID must contain exactly 16 digits (0-9).',
             'ackPolicy.accepted' => 'You must acknowledge the cancellation policy.',
         ];
     }
@@ -197,7 +198,14 @@ class BookingForm extends Component
             ]);
         } catch (ValidationException $e) {
             foreach ($e->errors() as $field => $messages) {
-                $componentField = $field === 'guests' ? 'freeChildCount' : ($field === 'check_in' ? 'checkIn' : $field);
+                $componentField = str_starts_with($field, 'pwd_ids.')
+                    ? 'pwdIds.'.substr($field, strlen('pwd_ids.'))
+                    : match ($field) {
+                        'guests' => 'freeChildCount',
+                        'check_in' => 'checkIn',
+                        'pwd_ids' => 'pwdIds',
+                        default => $field,
+                    };
                 $this->addError($componentField, $messages[0]);
             }
 

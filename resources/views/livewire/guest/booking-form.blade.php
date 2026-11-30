@@ -89,10 +89,14 @@
                                     <div class="form-group" wire:key="pwd-id-{{ $index }}">
                                         <label class="required" for="pwd-id-{{ $index }}">PWD {{ $index + 1 }} reference ID</label>
                                         <div class="flex-between" style="gap:8px">
-                                            <input id="pwd-id-{{ $index }}" type="text" wire:model="pwdIds.{{ $index }}" maxlength="100">
+                                            <input id="pwd-id-{{ $index }}" type="text" inputmode="numeric" pattern="[0-9]{16}" minlength="16" maxlength="16" title="Enter exactly 16 digits." required wire:model="pwdIds.{{ $index }}">
                                             <button type="button" class="btn btn-outline btn-sm" wire:click="removePwd({{ $index }})" aria-label="Remove PWD {{ $index + 1 }}">Remove</button>
                                         </div>
-                                        @error("pwdIds.$index")<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                                        @error("pwdIds.$index")
+                                            <p class="form-hint text-danger">{{ $message }}</p>
+                                        @else
+                                            <p class="form-hint">Enter exactly 16 digits (0-9).</p>
+                                        @enderror
                                     </div>
                                 @endforeach
                                 <button type="button" class="btn btn-outline btn-sm booking-discount-add" wire:click="addPwd" @disabled($seniorCount + $pwdCount >= $paxCount)>{{ $pwdCount > 0 ? 'Add another PWD' : 'Add a PWD' }}</button>

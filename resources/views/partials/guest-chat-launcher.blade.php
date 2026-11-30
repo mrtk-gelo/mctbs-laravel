@@ -15,7 +15,7 @@
                 <h2>MCTBS Connect</h2>
                 <p>Property questions and guest support</p>
             </div>
-            <button class="guest-chat-close" type="button" aria-label="Close chat" data-close-guest-chat>
+            <button class="guest-chat-close" type="button" aria-label="Dismiss chat" data-close-guest-chat>
                 <i class="fa fa-xmark" aria-hidden="true"></i>
             </button>
         </header>

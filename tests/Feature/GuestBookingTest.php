@@ -948,8 +948,12 @@ test('senior and PWD counts expand to separate required ID references', function
         ->call('addPwd')
         ->assertSee('Senior Citizen 1 reference ID')
         ->assertSee('PWD 1 reference ID')
+        ->assertSee('inputmode="numeric"', false)
+        ->assertSee('pattern="[0-9]{16}"', false)
+        ->assertSee('minlength="16" maxlength="16"', false)
+        ->assertSee('Enter exactly 16 digits (0-9).')
         ->set('seniorIds.0', 'SC-REFERENCE')
-        ->set('pwdIds.0', 'PWD-REFERENCE')
+        ->set('pwdIds.0', '1234567890123456')
         ->set('ackPolicy', true)
         ->call('submit')
         ->assertRedirect(route('guest.bookings.show', 1));
@@ -975,6 +979,54 @@ test('senior and PWD counts expand to separate required ID references', function
         ->assertSet('pwdCount', 1)
         ->assertSee('Senior Citizen 3 reference ID')
         ->assertSee('PWD 1 reference ID');
+});
+
+test('guest booking rejects PWD IDs that are not exactly 16 digits', function (string $pwdId) {
+    ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+
+    $this->actingAs($guest);
+    Livewire::test(BookingForm::class, ['unit' => $unit])
+        ->set('checkIn', now()->addDays(3)->toDateString())
+        ->set('checkOut', now()->addDays(5)->toDateString())
+        ->set('paxCount', 2)
+        ->call('addPwd')
+        ->set('pwdIds.0', $pwdId)
+        ->set('ackPolicy', true)
+        ->call('submit')
+        ->assertHasErrors('pwdIds.0')
+        ->assertSee('PWD ID must contain exactly 16 digits (0-9).');
+})->with([
+    'too short' => '123456789012345',
+    'too long' => '12345678901234567',
+    'contains letters' => '123456789012345a',
+    'contains whitespace' => '123456789012345 ',
+]);
+
+test('booking service rejects malformed PWD IDs', function () {
+    ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+
+    try {
+        app(BookingService::class)->createBooking($guest, $unit, [
+            'check_in' => now()->addDays(8)->toDateString(),
+            'check_out' => now()->addDays(10)->toDateString(),
+            'adult_count' => 1,
+            'child_count' => 0,
+            'senior_count' => 0,
+            'pwd_count' => 1,
+            'senior_ids' => [],
+            'pwd_ids' => ['123456789012345a'],
+            'free_child_count' => 0,
+        ]);
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toHaveKey('pwd_ids.0')
+            ->and($exception->errors()['pwd_ids.0'])->toContain('PWD ID must contain exactly 16 digits (0-9).');
+
+        $this->assertDatabaseCount('bookings', 0);
+
+        return;
+    }
+
+    $this->fail('The booking service accepted a malformed PWD ID.');
 });
 
 test('pending requests can be accepted when another booking checks out that day', function () {
@@ -2678,7 +2730,7 @@ test('notification bell refreshes new notifications and polls while visible', fu
     $this->actingAs($guest);
 
     $component = Livewire::test(NotificationBell::class)
-        ->assertSee('wire:poll.5s.visible', false)
+        ->assertSee('wire:poll.15s.visible', false)
         ->assertSee('You have no notifications.');
 
     Notification::create([
@@ -5708,13 +5760,13 @@ test('Senior and PWD ID numbers may be reused', function () {
         ->set('paxCount', 2)
         ->set('seniorCount', 1)
         ->set('pwdCount', 1)
-        ->set('seniorIds.0', 'SHARED-ID-123')
-        ->set('pwdIds.0', 'SHARED-ID-123')
+        ->set('seniorIds.0', '1234567890123456')
+        ->set('pwdIds.0', '1234567890123456')
         ->set('ackPolicy', true)
         ->call('submit')
         ->assertRedirect(route('guest.bookings.show', 1));
 
-    expect(BookingDiscount::query()->where('id_reference', 'SHARED-ID-123')->count())->toBe(2);
+    expect(BookingDiscount::query()->where('id_reference', '1234567890123456')->count())->toBe(2);
 });
 
 test('booking add-on and damage prices remain unchanged when unit prices change', function () {

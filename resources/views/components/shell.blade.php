@@ -48,7 +48,7 @@
     <div class="container site-footer-grid">
         <div class="site-footer-col site-footer-about">
             <a href="{{ route('home') }}" class="site-footer-brand" aria-label="MCTBS home">
-                <span class="brand-icon"></span>
+                <img class="brand-icon" src="{{ asset('img/mctbs-mark.png') }}" alt="">
                 <span>MCTBS</span>
             </a>
             <p>Motal and Conteros Transient Booking System. Comfortable, well-kept transient homes in Baguio City, with simple online booking and clear confirmations.</p>

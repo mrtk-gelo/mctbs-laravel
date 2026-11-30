@@ -2,7 +2,6 @@
 @import './legacy.css';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
 @source '../**/*.blade.php';
 @source '../**/*.js';
 
@@ -3169,6 +3168,11 @@
 .guest-chat-question:hover {
     border-color: var(--accent);
     background: var(--amber-50);
+}
+
+.guest-chat-question:disabled {
+    cursor: wait;
+    opacity: .6;
 }
 
 .guest-chat-question:focus-visible,
