@@ -145,7 +145,7 @@ test('owner invitations can only be resent once expired and are renewed on resen
         && str_contains($mail->invitationUrl, $renewedInvitation->token));
 });
 
-test('an account admin can cancel a pending owner invitation from the dashboard', function () {
+test('an account admin can cancel a pending owner invitation from the owner invitations modal', function () {
     $invitation = Invitation::create([
         'invited_by' => $this->accountAdmin->user_id,
         'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
@@ -155,8 +155,12 @@ test('an account admin can cancel a pending owner invitation from the dashboard'
     ]);
 
     $this->actingAs($this->accountAdmin)
-        ->delete(route('accadmin.owners.invitations.cancel', $invitation), ['from_dashboard' => '1'])
-        ->assertRedirect(route('accadmin.dashboard'))
+        ->get(route('accadmin.owners.index'))
+        ->assertSee(route('accadmin.owners.invitations.cancel', $invitation), false)
+        ->assertSee('>Cancel</button>', false);
+
+    $this->delete(route('accadmin.owners.invitations.cancel', $invitation))
+        ->assertRedirect(route('accadmin.owners.index'))
         ->assertSessionHas('success', 'Owner invitation for cancelled-owner@example.com was cancelled.');
 
     $this->assertDatabaseMissing('invitations', ['invitation_id' => $invitation->invitation_id]);
@@ -173,6 +177,54 @@ test('an account admin can cancel a pending owner invitation from the dashboard'
     ]);
 
     $this->assertDatabaseMissing('users', ['email' => 'cancelled-owner@example.com']);
+});
+
+test('existing guest accounts cannot receive or use owner invitations', function () {
+    Mail::fake();
+    $guest = User::create([
+        'role_id' => Role::where('name', 'Guest')->firstOrFail()->role_id,
+        'first_name' => 'Guest',
+        'last_name' => 'Account',
+        'email' => 'guest1@gmail.com',
+        'password' => 'GuestPass123!',
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($this->accountAdmin)
+        ->post(route('accadmin.owners.invite'), ['email' => 'guest1@gmail.com'])
+        ->assertSessionHasErrors('email');
+
+    $this->assertDatabaseMissing('invitations', ['email' => 'guest1@gmail.com']);
+    Mail::assertNothingSent();
+
+    $staleInvitation = Invitation::create([
+        'invited_by' => $this->accountAdmin->user_id,
+        'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
+        'email' => $guest->email,
+        'token' => 'existing-guest-owner-invitation-token',
+        'expires_at' => now()->addHour(),
+    ]);
+
+    $this->get(route('register', ['token' => $staleInvitation->token]))
+        ->assertStatus(410);
+
+    $this->post(route('register.store'), [
+        'token' => $staleInvitation->token,
+        'first_name' => 'Guest',
+        'last_name' => 'Account',
+        'password' => 'GuestPass123!',
+        'password_confirmation' => 'GuestPass123!',
+        'terms_accepted' => '1',
+    ])->assertSessionHasErrors([
+        'token' => 'This invitation link is invalid or has expired.',
+    ]);
+
+    expect($guest->fresh()->role->name)->toBe('Guest');
+    $this->assertDatabaseHas('users', [
+        'user_id' => $guest->user_id,
+        'email' => 'guest1@gmail.com',
+        'role_id' => $guest->role_id,
+    ]);
 });
 
 test('a failed owner invitation email keeps the invitation available for a safe retry', function () {

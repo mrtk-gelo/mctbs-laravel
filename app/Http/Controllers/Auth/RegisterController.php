@@ -62,6 +62,7 @@ class RegisterController extends Controller
             $invite = null;
             if (! empty($data['token'])) {
                 $invite = Invitation::where('token', $data['token'])
+                    ->whereDoesntHave('invitee')
                     ->lockForUpdate()
                     ->first();
 
@@ -135,6 +136,7 @@ class RegisterController extends Controller
         return Invitation::where('token', $token)
             ->whereNull('used_at')
             ->where('expires_at', '>', now())
+            ->whereDoesntHave('invitee')
             ->with('role')
             ->first();
     }

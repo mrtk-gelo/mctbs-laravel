@@ -101,11 +101,18 @@
                                                 <span class="property-archive-resource">{{ $invitation->expires_at->isFuture() ? 'Awaiting registration' : 'Expired' }}</span>
                                             </td>
                                             <td>
-                                                <form method="POST" action="{{ route('accadmin.owners.invitations.resend', $invitation) }}">
-                                                    @csrf
-                                                    @php($canResend = ! $invitation->expires_at->isFuture())
-                                                    <button type="submit" class="btn {{ $canResend ? 'btn-primary' : 'btn-outline' }} btn-sm" @disabled(! $canResend)>Resend Invitation</button>
-                                                </form>
+                                                <div class="personnel-row-actions">
+                                                    <form method="POST" action="{{ route('accadmin.owners.invitations.resend', $invitation) }}">
+                                                        @csrf
+                                                        @php($canResend = ! $invitation->expires_at->isFuture())
+                                                        <button type="submit" class="btn {{ $canResend ? 'btn-primary' : 'btn-outline' }} btn-sm" @disabled(! $canResend)>Resend Invitation</button>
+                                                    </form>
+                                                    <form method="POST" action="{{ route('accadmin.owners.invitations.cancel', $invitation) }}" onsubmit="return confirm('Cancel this owner invitation? Its link will stop working.')">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit" class="btn btn-danger btn-sm">Cancel</button>
+                                                    </form>
+                                                </div>
                                             </td>
                                         </tr>
                                     @endforeach
