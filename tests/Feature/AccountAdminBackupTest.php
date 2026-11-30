@@ -49,6 +49,15 @@ it('shows registered owners on the dashboard and recent backups on the backups p
         'is_active' => false,
         'deactivated_at' => now(),
     ]);
+    $acceptedOwner = User::create([
+        'role_id' => Role::query()->where('name', 'Owner')->value('role_id'),
+        'first_name' => 'Accepted',
+        'last_name' => 'Owner',
+        'email' => 'accepted-invitation@example.com',
+        'password' => 'OwnerPass123!',
+        'email_verified_at' => now(),
+        'is_active' => true,
+    ]);
     $ownerRoleId = Role::query()->where('name', 'Owner')->value('role_id');
     $activeInvitation = Invitation::create([
         'invited_by' => $this->accountAdmin->user_id,
@@ -63,6 +72,13 @@ it('shows registered owners on the dashboard and recent backups on the backups p
         'email' => 'expired-invitation@example.com',
         'token' => 'expired-invitation-token',
         'expires_at' => now()->subMinute(),
+    ]);
+    $acceptedInvitation = Invitation::create([
+        'invited_by' => $this->accountAdmin->user_id,
+        'role_id' => $ownerRoleId,
+        'email' => $acceptedOwner->email,
+        'token' => 'accepted-invitation-token',
+        'expires_at' => now()->addHour(),
     ]);
 
     Storage::fake('backups');
@@ -84,7 +100,10 @@ it('shows registered owners on the dashboard and recent backups on the backups p
         ->assertSee('Pending Owner Invitations')
         ->assertSee('active-invitation@example.com')
         ->assertSee('expired-invitation@example.com')
+        ->assertDontSee(route('accadmin.owners.invitations.resend', $acceptedInvitation), false)
         ->assertSee('disabled', false)
+        ->assertSee('class="btn btn-outline btn-sm" disabled', false)
+        ->assertSee('class="btn btn-primary btn-sm" >Resend Invitation', false)
         ->assertSee(route('accadmin.owners.invitations.resend', $activeInvitation), false)
         ->assertSee(route('accadmin.owners.invitations.resend', $expiredInvitation), false)
         ->assertSee('Deactivated Owners')
@@ -98,6 +117,9 @@ it('shows registered owners on the dashboard and recent backups on the backups p
         ->assertDontSee('Database backups');
 
     expect($inactiveOwner->fresh()->is_active)->toBeFalse();
+
+    $this->get(route('accadmin.owners.index'))
+        ->assertDontSee(route('accadmin.owners.invitations.resend', $acceptedInvitation), false);
 
     $this->get(route('accadmin.backups.index'))
         ->assertSee('Database backups')

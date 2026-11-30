@@ -50,6 +50,7 @@
                                     <td>
                                         <form method="POST" action="{{ route('accadmin.owners.deactivate', $owner->user_id) }}" onsubmit="return confirm('Deactivate this owner account? Owner access will be removed immediately.')">
                                             @csrf
+                                            <input type="hidden" name="from_dashboard" value="1">
                                             <button type="submit" class="btn btn-outline btn-sm">Deactivate</button>
                                         </form>
                                     </td>
@@ -87,7 +88,9 @@
                                     <td>
                                         <form method="POST" action="{{ route('accadmin.owners.invitations.resend', $invitation) }}">
                                             @csrf
-                                            <button type="submit" class="btn btn-outline btn-sm" @disabled($invitation->expires_at->isFuture())>Resend Invitation</button>
+                                            @php($canResend = ! $invitation->expires_at->isFuture())
+                                            <input type="hidden" name="from_dashboard" value="1">
+                                            <button type="submit" class="btn {{ $canResend ? 'btn-primary' : 'btn-outline' }} btn-sm" @disabled(! $canResend)>Resend Invitation</button>
                                         </form>
                                     </td>
                                 </tr>
@@ -120,6 +123,7 @@
                                     <td>
                                         <form method="POST" action="{{ route('accadmin.owners.reactivate', $owner->user_id) }}">
                                             @csrf
+                                            <input type="hidden" name="from_dashboard" value="1">
                                             <button type="submit" class="btn btn-outline btn-sm">Reactivate</button>
                                         </form>
                                     </td>
