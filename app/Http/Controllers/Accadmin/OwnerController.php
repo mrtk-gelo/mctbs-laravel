@@ -54,9 +54,8 @@ class OwnerController extends Controller
             'search' => $search,
             'invitations' => Invitation::whereHas('role', fn ($query) => $query->where('name', 'Owner'))
                 ->whereNull('used_at')
-                ->where('expires_at', '>', now())
                 ->with(['role', 'invitedBy'])
-                ->orderByDesc('invitation_id')
+                ->orderBy('expires_at')
                 ->get(),
         ]);
     }
@@ -196,7 +195,8 @@ class OwnerController extends Controller
 
         $ownerRole = Role::where('name', 'Owner')->firstOrFail();
 
-        $invitation = DB::transaction(function () use ($data, $ownerRole): Invitation {
+        /** @var array{invitation: Invitation, created: bool} $result */
+        $result = DB::transaction(function () use ($data, $ownerRole): array {
             $invitation = Invitation::query()
                 ->where('email', $data['email'])
                 ->where('role_id', $ownerRole->role_id)
@@ -207,7 +207,7 @@ class OwnerController extends Controller
                 ->first();
 
             if ($invitation) {
-                return $invitation;
+                return ['invitation' => $invitation, 'created' => false];
             }
 
             Invitation::query()
@@ -216,27 +216,38 @@ class OwnerController extends Controller
                 ->whereNull('used_at')
                 ->delete();
 
-            return Invitation::create([
-                'email' => $data['email'],
-                'token' => Str::random(64),
-                'role_id' => $ownerRole->role_id,
-                'invited_by' => auth()->id(),
-                'house_id' => null,
-                'expires_at' => now()->addHours(config('invitations.expiry_hours')),
-            ]);
+            return [
+                'invitation' => Invitation::create([
+                    'email' => $data['email'],
+                    'token' => Str::random(64),
+                    'role_id' => $ownerRole->role_id,
+                    'invited_by' => auth()->id(),
+                    'house_id' => null,
+                    'expires_at' => now()->addHours(config('invitations.expiry_hours')),
+                ]),
+                'created' => true,
+            ];
         });
+        $invitation = $result['invitation'];
 
         try {
             $mailer->send($invitation);
         } catch (Throwable $exception) {
+            if ($result['created']) {
+                $invitation->update(['expires_at' => now()]);
+            }
             Log::warning('Owner invitation email delivery failed.', [
                 'invitation_id' => $invitation->invitation_id,
                 'exception' => $exception::class,
                 'error' => $exception->getMessage(),
             ]);
 
+            $retryInstructions = $result['created']
+                ? 'Retry it from Pending Invitations.'
+                : 'Resend it after the current link expires.';
+
             return redirect()->route('accadmin.owners.index')
-                ->with('error', "The invitation for {$invitation->email} was saved, but its email could not be sent. Retry it from Pending Invitations.");
+                ->with('error', "The invitation for {$invitation->email} was saved, but its email could not be sent. {$retryInstructions}");
         }
 
         return redirect()->route('accadmin.owners.index')
@@ -248,13 +259,20 @@ class OwnerController extends Controller
         $invitation = Invitation::query()
             ->whereKey($invitation->invitation_id)
             ->whereNull('used_at')
-            ->where('expires_at', '>', now())
             ->whereHas('role', fn ($query) => $query->where('name', 'Owner'))
             ->firstOrFail();
+        abort_if($invitation->expires_at->isFuture(), 422, 'Owner invitations can only be resent after they expire.');
+
+        $invitation->update([
+            'token' => Str::random(64),
+            'expires_at' => now()->addHours(config('invitations.expiry_hours')),
+            'reminder_sent_at' => null,
+        ]);
 
         try {
             $mailer->send($invitation);
         } catch (Throwable $exception) {
+            $invitation->update(['expires_at' => now()]);
             Log::warning('Owner invitation resend failed.', [
                 'invitation_id' => $invitation->invitation_id,
                 'exception' => $exception::class,

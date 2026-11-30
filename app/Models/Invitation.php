@@ -19,6 +19,7 @@ class Invitation extends Model
         'token',
         'used_at',
         'expires_at',
+        'reminder_sent_at',
     ];
 
     protected $casts = [

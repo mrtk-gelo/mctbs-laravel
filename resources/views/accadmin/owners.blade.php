@@ -97,11 +97,13 @@
                                         <tr>
                                             <td><strong>{{ $invitation->email }}</strong></td>
                                             <td>{{ $invitation->expires_at->format('M j, Y g:i A') }}</td>
-                                            <td><span class="property-archive-resource">Awaiting registration</span></td>
+                                            <td>
+                                                <span class="property-archive-resource">{{ $invitation->expires_at->isFuture() ? 'Awaiting registration' : 'Expired' }}</span>
+                                            </td>
                                             <td>
                                                 <form method="POST" action="{{ route('accadmin.owners.invitations.resend', $invitation) }}">
                                                     @csrf
-                                                    <button type="submit" class="btn btn-outline btn-sm">Resend email</button>
+                                                    <button type="submit" class="btn btn-outline btn-sm" @disabled($invitation->expires_at->isFuture())>Resend Invitation</button>
                                                 </form>
                                             </td>
                                         </tr>
@@ -190,6 +192,11 @@
                 modal.setAttribute('aria-hidden', 'false');
             });
         });
+        if (window.location.hash === '#invite-owner-modal') {
+            const inviteModal = document.getElementById('invite-owner-modal');
+            inviteModal.classList.add('open');
+            inviteModal.setAttribute('aria-hidden', 'false');
+        }
         document.querySelectorAll('[data-account-modal-close]').forEach((button) => {
             button.addEventListener('click', () => {
                 const modal = button.closest('.account-lifecycle-modal');

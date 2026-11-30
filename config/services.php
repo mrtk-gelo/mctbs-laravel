@@ -20,9 +20,7 @@ return [
 
     'mctbs' => [
         // Official MCTBS mailbox: the Account Admin account email.
-        // Falls back to the mail "From" address so both stay the same by default.
-        // Keep the previous environment key as a fallback for existing installations.
-        'accadmin_email' => env('MCTBS_ACCADMIN_EMAIL', env('MCTBS_SYSAD_EMAIL', env('MAIL_FROM_ADDRESS'))),
+        'accadmin_email' => env('MCTBS_ACCADMIN_EMAIL', 'accadmin@mctbs.com'),
         'gcash_qr_image' => env('GCASH_QR_IMAGE'),
         'bank_name' => env('BANK_NAME', env('BDO_BANK_NAME', env('BDO_ACCOUNT_NAME') ? 'BDO' : null)),
         'bank_account_name' => env('BANK_ACCOUNT_NAME', env('BDO_ACCOUNT_NAME')),
