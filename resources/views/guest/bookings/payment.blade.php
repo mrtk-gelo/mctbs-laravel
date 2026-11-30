@@ -33,8 +33,13 @@
             border-radius: var(--radius);
             background: var(--card);
             cursor: pointer;
+            font: inherit;
             font-weight: 600;
             text-align: center;
+        }
+        .downpayment-method-paymongo {
+            border-style: dashed;
+            color: var(--text-muted);
         }
         .downpayment-method-input:checked + .downpayment-method-tab {
             border-color: var(--accent);

@@ -364,7 +364,7 @@
                             <label class="required" for="refund-category">Category</label>
                             <select id="refund-category" name="category" required>
                                 <option value="">Select a category</option>
-                                @foreach (['Early Departure', 'Cancellation', 'Senior/PWD Discount', 'Overpayment or Duplicate', 'Courtesy Refund', 'Other'] as $category)
+                                @foreach (['Early Departure', 'Cancellation', 'Overpayment or Duplicate', 'Courtesy Refund', 'Other'] as $category)
                                     <option value="{{ $category }}" @selected(old('category') === $category)>{{ $category }}</option>
                                 @endforeach
                             </select>
