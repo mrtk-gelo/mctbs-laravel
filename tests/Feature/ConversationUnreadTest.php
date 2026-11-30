@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\ConversationParticipant;
+use App\Models\Notification;
 use App\Models\Role;
 use App\Models\TransientHouse;
 use App\Models\User;
@@ -28,6 +29,11 @@ test('opening a conversation clears unread messages for that user only', functio
         ->assertOk()
         ->assertSee('1 unread')
         ->assertSee('title="1 unread conversations"', false);
+    $notification = Notification::query()
+        ->where('user_id', $owner->user_id)
+        ->where('conversation_id', $conversation->conversation_id)
+        ->firstOrFail();
+    expect($notification->is_read)->toBeFalse();
 
     $this->actingAs($owner)
         ->get(route('owner.conversations.show', $conversation->conversation_id))
@@ -35,6 +41,8 @@ test('opening a conversation clears unread messages for that user only', functio
 
     $ownerParticipant = $conversation->participants()->where('user_id', $owner->user_id)->firstOrFail();
     expect($ownerParticipant->last_read_message_id)->toBe($conversation->messages()->max('message_id'));
+    expect($notification->fresh()->is_read)->toBeTrue()
+        ->and($notification->fresh()->read_at)->not->toBeNull();
 
     $this->actingAs($owner)
         ->get(route('owner.conversations.index'))

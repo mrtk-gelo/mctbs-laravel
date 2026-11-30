@@ -57,7 +57,14 @@ it('resets the password once and leaves the user signed out', function () {
     $this->get(route('password.reset', ['token' => $token, 'email' => $user->email]))
         ->assertSee('New password')
         ->assertSee('Confirm new password')
-        ->assertSee('Show new password');
+        ->assertSee('Show new password')
+        ->assertSee('data-password-requirements', false)
+        ->assertSee('At least 8 characters')
+        ->assertSee('At least one uppercase letter')
+        ->assertSee('At least one lowercase letter')
+        ->assertSee('At least one number')
+        ->assertSee('At least one symbol')
+        ->assertSee('data-auth-back', false);
 
     $this->post(route('password.update'), [
         'token' => $token,

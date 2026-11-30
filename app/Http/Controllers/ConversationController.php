@@ -412,7 +412,13 @@ class ConversationController extends Controller
             'all' => $inboxCount,
             'inbox' => $inboxCount,
             'unread' => $this->conversations->unreadConversationCountFor($user),
-            'guest' => (clone $inbox)->whereNull('guest_user_id')->count(),
+            'guest' => (clone $inbox)
+                ->where(function ($query): void {
+                    $query->whereNotNull('guest_user_id')
+                        ->orWhereNotNull('visitor_name')
+                        ->orWhereNotNull('visitor_email');
+                })
+                ->count(),
         ];
     }
 
@@ -449,7 +455,9 @@ class ConversationController extends Controller
     {
         return match ($filter) {
             'unread' => $conversations->filter(fn (Conversation $conversation): bool => $conversation->unread_message_count > 0)->values(),
-            'guest' => $conversations->filter(fn (Conversation $conversation): bool => $conversation->guest_user_id === null)->values(),
+            'guest' => $conversations->filter(fn (Conversation $conversation): bool => $conversation->guest_user_id !== null
+                || $conversation->visitor_name !== null
+                || $conversation->visitor_email !== null)->values(),
             default => $conversations,
         };
     }

@@ -616,6 +616,11 @@ class ConversationService
         if ($latestMessageId !== null && $participant->last_read_message_id !== (int) $latestMessageId) {
             $participant->update(['last_read_message_id' => $latestMessageId]);
         }
+
+        $reader->notifications()
+            ->where('conversation_id', $conversation->conversation_id)
+            ->where('is_read', false)
+            ->update(['is_read' => true, 'read_at' => now()]);
     }
 
     public function unreadConversationCountFor(User $user): int

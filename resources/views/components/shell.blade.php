@@ -50,10 +50,9 @@
 
         <div class="site-footer-col">
             <h3>Contact us</h3>
-            {{-- TODO: replace the placeholder email and phone number --}}
             <ul class="site-footer-contact">
                 <li><i class="fa fa-location-dot" aria-hidden="true"></i><span>Baguio City, Benguet, Philippines</span></li>
-                <li><i class="fa fa-envelope" aria-hidden="true"></i><a href="mailto:hello@example.com">hello@example.com</a></li>
+                <li><i class="fa fa-envelope" aria-hidden="true"></i><a href="mailto:mctbs.proj@gmail.com">mctbs.proj@gmail.com</a></li>
                 <li><i class="fa fa-phone" aria-hidden="true"></i><a href="tel:+639000000000">+63 900 000 0000</a></li>
                 <li><i class="fa fa-clock" aria-hidden="true"></i><span>Daily, 8:00 AM to 8:00 PM</span></li>
             </ul>
@@ -63,7 +62,6 @@
             @guest
                 <h3>Own or manage a property?</h3>
                 <p>Sign in to manage your listings, bookings and reports.</p>
-                <a href="{{ route('login') }}" class="site-footer-cta">Owner and staff login <i class="fa fa-arrow-right" aria-hidden="true"></i></a>
             @else
                 <h3>Need help?</h3>
                 <p>For questions about a booking or your account, reach us using the contact details on this page.</p>

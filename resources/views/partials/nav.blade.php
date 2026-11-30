@@ -34,7 +34,6 @@
                     <a href="{{ route('staff.bookings.index') }}" class="{{ ($activePage ?? '') === 'bookings' ? 'active' : '' }}"><i class="fa fa-calendar-check"></i> Bookings</a>
                     <a href="{{ route('staff.conversations.index') }}" class="{{ ($activePage ?? '') === 'messages' ? 'active' : '' }}"><i class="fa fa-comments"></i> Messages @if (($unreadConversationCount ?? 0) > 0)<span class="nav-unread-dot" title="{{ $unreadConversationCount }} unread conversations" aria-label="{{ $unreadConversationCount }} unread conversations"></span>@endif</a>
                     <a href="{{ route('staff.bookings.index', ['section' => 'calendar']) }}" class="{{ ($activePage ?? '') === 'calendar' ? 'active' : '' }}"><i class="fa fa-calendar"></i> Calendar</a>
-                    <a href="{{ route('staff.bookings.index', ['section' => 'reports']) }}" class="{{ ($activePage ?? '') === 'reports' ? 'active' : '' }}"><i class="fa fa-chart-bar"></i> Reports</a>
                     @break
 
                 @case('Guest')

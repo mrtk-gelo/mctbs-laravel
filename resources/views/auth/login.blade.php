@@ -25,6 +25,10 @@
 
     <div class="auth-right">
         <div class="auth-card">
+            <a class="auth-back-link" href="{{ route('home') }}" data-auth-back>
+                <i class="fa fa-arrow-left" aria-hidden="true"></i> Go back
+            </a>
+
             <div class="card-eyebrow">
                 <span class="card-eyebrow-dot"></span>
                 {{ $systemAdminLogin ? 'Welcome back, Admin' : 'Welcome back' }}

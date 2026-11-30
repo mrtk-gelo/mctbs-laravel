@@ -53,6 +53,9 @@
         @if ($subtitle)
             <span class="chat-list-subtitle">{{ $subtitle }}</span>
         @endif
+        @if ($isStaffInbox && $conversation->guest_user_id === null)
+            <span class="chat-list-account-status"><i class="fa fa-user-slash" aria-hidden="true"></i> No account</span>
+        @endif
         <span class="chat-list-preview" data-chat-preview>
             {{ \Illuminate\Support\Str::limit($previewText, 76) }}
         </span>

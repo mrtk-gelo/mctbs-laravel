@@ -62,9 +62,6 @@
                             {{ $user->role?->displayName() ?? 'Member' }}
                         </span>
 
-                        <small>
-                            These details are shared with guests and teammates when you manage a booking or property.
-                        </small>
                     </div>
                 </div>
 
