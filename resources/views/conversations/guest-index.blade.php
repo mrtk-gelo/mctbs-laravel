@@ -30,7 +30,7 @@
                     <form method="POST" action="{{ route('guest.conversations.store') }}" class="chat-start-form">
                         @csrf
                         <div class="chat-form-field">
-                            <label class="form-label" for="house_id">Property</label>
+                            <label class="form-label required" for="house_id">Property</label>
                             <select class="form-control" id="house_id" name="house_id" required>
                                 <option value="">Choose a property</option>
                                 @foreach ($houses as $house)
@@ -46,7 +46,7 @@
                         </div>
 
                         <div class="chat-form-field">
-                            <label class="form-label" for="message">Your message</label>
+                            <label class="form-label required" for="message">Your message</label>
                             <textarea class="form-control" id="message" name="message" rows="4" maxlength="5000" required placeholder="Write your question here...">{{ old('message') }}</textarea>
                             @error('message')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
                         </div>

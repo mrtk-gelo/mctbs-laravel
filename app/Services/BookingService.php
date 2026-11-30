@@ -380,6 +380,14 @@ class BookingService
             }
         }
 
+        foreach ($pwdIds as $index => $pwdId) {
+            if (! is_string($pwdId) || preg_match('/\A[0-9]{16}\z/', $pwdId) !== 1) {
+                throw ValidationException::withMessages([
+                    "pwd_ids.{$index}" => 'PWD ID must contain exactly 16 digits (0-9).',
+                ]);
+            }
+        }
+
         $rows = [];
         for ($index = 0; $index < $adultCount; $index++) {
             $discountType = null;

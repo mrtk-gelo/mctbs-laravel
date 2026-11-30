@@ -1,8 +1,8 @@
 @extends('layouts.auth')
 
-@php($systemAdminLogin = $systemAdminLogin ?? false)
+@php($accountAdminLogin = $accountAdminLogin ?? false)
 
-@section('title', $systemAdminLogin ? 'System Admin Login | MCTBS' : 'Login | MCTBS')
+@section('title', $accountAdminLogin ? 'Account Admin Login | MCTBS' : 'Login | MCTBS')
 
 @section('content')
 <div class="auth-wrapper">
@@ -31,18 +31,18 @@
 
             <div class="card-eyebrow">
                 <span class="card-eyebrow-dot"></span>
-                {{ $systemAdminLogin ? 'Welcome back, Admin' : 'Welcome back' }}
+                {{ $accountAdminLogin ? 'Welcome back, Admin' : 'Welcome back' }}
             </div>
-            <h2 class="card-title">{{ $systemAdminLogin ? 'System Admin sign in' : 'Sign in to your account' }}</h2>
+            <h2 class="card-title">{{ $accountAdminLogin ? 'Account Admin sign in' : 'Sign in to your account' }}</h2>
             <p class="card-subtitle">
-                {{ $systemAdminLogin ? 'Sign in with your Account Admin credentials to open the Account Admin dashboard.' : 'Enter your credentials to access your dashboard.' }}
+                {{ $accountAdminLogin ? 'Sign in with your Account Admin credentials to open the Account Admin dashboard.' : 'Enter your credentials to access your dashboard.' }}
             </p>
 
             @if (session('status'))
                 <div class="auth-alert success" role="status">{{ session('status') }}</div>
             @endif
 
-            <form method="POST" action="{{ route($systemAdminLogin ? 'sysadmin.login.store' : 'login') }}" autocomplete="on">
+            <form method="POST" action="{{ route($accountAdminLogin ? 'accadmin.login.store' : 'login') }}" autocomplete="on">
                 @csrf
 
                 <div class="form-field">
@@ -86,9 +86,9 @@
 
             <div class="divider">or</div>
 
-            @if ($systemAdminLogin)
+            @if ($accountAdminLogin)
                 <p class="auth-link">
-                    Not a System Admin?&nbsp;
+                    Not an Account Admin?&nbsp;
                     <a href="{{ route('login') }}">Return to regular sign in</a>
                 </p>
             @else

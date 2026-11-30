@@ -130,6 +130,16 @@ test('owners can manage assistance content only for their own property', functio
 
     expect(ChatQuickReply::query()->where('house_id', $house->house_id)->count())->toBe(1);
 
+    $this->actingAs($owner)
+        ->get(route('owner.assistance.index', ['house_id' => $house->house_id]))
+        ->assertOk()
+        ->assertSee('class="form-label required" for="welcome_message"', false)
+        ->assertSee('for="faq-0-category"', false)
+        ->assertSee('for="faq-0-question"', false)
+        ->assertSee('for="faq-0-answer"', false)
+        ->assertSee('for="quick-reply-0-title"', false)
+        ->assertSee('for="quick-reply-0-content"', false);
+
     $this->actingAs($otherOwner)
         ->put(route('owner.assistance.faqs.update', $faq), [
             'category' => 'General',

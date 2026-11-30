@@ -130,7 +130,7 @@
             <a href="{{ route($dashboardPrefix.'.guests.check-in', $booking->booking_id) }}" class="arrival-review-manage-link">Open full Guest Check-in</a>
             <form method="POST" action="{{ route($dashboardPrefix.'.bookings.check-in', $booking->booking_id) }}" class="arrival-review-form">
                 @csrf
-                <label class="arrival-review-confirm">
+                <label class="arrival-review-confirm required">
                     <input type="checkbox" name="guest_details_confirmed" value="1" required>
                     <span>I confirmed the booking reference and that the headcount matches the guests present.</span>
                 </label>

@@ -197,7 +197,7 @@ class WalkInBookingForm extends Component
             'seniorIds' => ['array', 'size:'.$this->seniorCount],
             'seniorIds.*' => ['required', 'string', 'max:100'],
             'pwdIds' => ['array', 'size:'.$this->pwdCount],
-            'pwdIds.*' => ['required', 'string', 'max:100'],
+            'pwdIds.*' => ['required', 'string', 'regex:/\A[0-9]{16}\z/'],
             'paymentMethod' => ['required', 'in:Cash,GCash,Bank Transfer'],
             'paymentAmount' => ['required', 'numeric', 'gt:0'],
             'paymentReference' => ['nullable', 'string', 'max:100'],
@@ -215,6 +215,7 @@ class WalkInBookingForm extends Component
                 : 1).' guests.',
             'seniorIds.*.required' => 'Enter an ID reference for each Senior Citizen.',
             'pwdIds.*.required' => 'Enter an ID reference for each PWD guest.',
+            'pwdIds.*.regex' => 'PWD ID must contain exactly 16 digits (0-9).',
         ];
     }
 
@@ -267,17 +268,19 @@ class WalkInBookingForm extends Component
             ]);
         } catch (ValidationException $exception) {
             foreach ($exception->errors() as $field => $messages) {
-                $componentField = match ($field) {
-                    'check_in' => 'checkIn',
-                    'check_out' => 'checkOut',
-                    'guests', 'free_child_count', 'adult_count' => 'freeChildCount',
-                    'senior_count' => 'seniorIds',
-                    'pwd_count' => 'pwdIds',
-                    'check_in_now' => 'checkInNow',
-                    'amount' => 'paymentAmount',
-                    'reference_number' => 'paymentReference',
-                    default => $field,
-                };
+                $componentField = str_starts_with($field, 'pwd_ids.')
+                    ? 'pwdIds.'.substr($field, strlen('pwd_ids.'))
+                    : match ($field) {
+                        'check_in' => 'checkIn',
+                        'check_out' => 'checkOut',
+                        'guests', 'free_child_count', 'adult_count' => 'freeChildCount',
+                        'senior_count' => 'seniorIds',
+                        'pwd_count', 'pwd_ids' => 'pwdIds',
+                        'check_in_now' => 'checkInNow',
+                        'amount' => 'paymentAmount',
+                        'reference_number' => 'paymentReference',
+                        default => $field,
+                    };
                 $this->addError($componentField, $messages[0]);
             }
 

@@ -124,10 +124,14 @@
                                             <div class="form-group" wire:key="walk-in-pwd-{{ $index }}">
                                                 <label class="required" for="walk-in-pwd-id-{{ $index }}">ID reference</label>
                                                 <div class="flex-between" style="gap:8px">
-                                                    <input id="walk-in-pwd-id-{{ $index }}" type="text" wire:model.blur="pwdIds.{{ $index }}" maxlength="100">
+                                                    <input id="walk-in-pwd-id-{{ $index }}" type="text" inputmode="numeric" pattern="[0-9]{16}" minlength="16" maxlength="16" title="Enter exactly 16 digits." required wire:model.blur="pwdIds.{{ $index }}">
                                                     <button type="button" class="btn btn-outline btn-sm" wire:click="removePwd({{ $index }})">Remove</button>
                                                 </div>
-                                                @error("pwdIds.$index")<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                                                @error("pwdIds.$index")
+                                                    <p class="form-hint text-danger">{{ $message }}</p>
+                                                @else
+                                                    <p class="form-hint">Enter exactly 16 digits (0-9).</p>
+                                                @enderror
                                             </div>
                                         @endforeach
                                         <button type="button" class="btn btn-outline btn-sm" wire:click="addPwd" @disabled($seniorCount + $pwdCount >= (int) $adultCount)>Add PWD</button>

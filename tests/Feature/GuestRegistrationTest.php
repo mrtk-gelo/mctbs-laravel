@@ -32,6 +32,8 @@ test('guest registration creates an account and provides the public browsing and
     $this->get(route('home'))
         ->assertSee('Bookings')
         ->assertSee('data-scroll-nav="transients"', false)
+        ->assertSee(asset('img/hero-bg.png'), false)
+        ->assertSee(asset('img/mctbs-mark.png'), false)
         ->assertSee('Home')
         ->assertSee('Transients')
         ->assertSee('class="profile-btn"', false)

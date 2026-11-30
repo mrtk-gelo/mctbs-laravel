@@ -112,12 +112,12 @@
                         <div class="guest-checkin-headcount-row">
                             @if ($canUpdateCheckInHeadcount)
                                 <div class="form-group guest-checkin-headcount-field">
-                                    <label for="adult-count">Adult Paying Guests</label>
+                                    <label class="required" for="adult-count">Adult Paying Guests</label>
                                     <input id="adult-count" name="adult_count" type="number" min="1" max="{{ $booking->unit->maximum_capacity ?? $booking->unit->capacity }}" step="1" value="{{ old('adult_count', $booking->adult_count) }}" required>
                                     @error('adult_count')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                                 </div>
                                 <div class="form-group guest-checkin-headcount-field">
-                                    <label for="free-child-count">Free Children</label>
+                                    <label class="required" for="free-child-count">Free Children</label>
                                     <input id="free-child-count" name="child_count" type="number" min="0" max="{{ $booking->unit->child_free_through_age === null ? 0 : ($booking->unit->maximum_capacity ?? $booking->unit->capacity) }}" step="1" value="{{ old('child_count', $booking->child_count) }}" required>
                                     @error('child_count')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                                 </div>
@@ -176,7 +176,7 @@
                         <p class="text-muted">Verify the guest headcount and complete check-in when the declared counts are correct.</p> <br>
                         <form method="POST" action="{{ route($dashboardPrefix.'.bookings.check-in', $booking->booking_id) }}">
                             @csrf
-                            <label class="form-group">
+                            <label class="form-group required">
                                 <span class="guest-checkin-detail-value">I verified the ticket’s booking reference and confirmed the paying guest and free-child counts match the guests present.</span>
                                 <span class="flex-center gap-1">
                                     <input type="checkbox" name="guest_details_confirmed" value="1" required @checked(old('guest_details_confirmed'))>

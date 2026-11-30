@@ -25,11 +25,18 @@
 @include('partials.system-interface')
 
 @php
-    $isGuestUser = auth()->user()?->role?->name === 'Guest';
+    $chatRole = auth()->user()?->role?->name;
+    $isGuestUser = $chatRole === 'Guest';
+    $canUseChat = in_array($chatRole, ['Guest', 'Owner', 'Staff'], true);
     $isPublicBrowsingPage = request()->routeIs('home', 'public.transients', 'public.house', 'public.unit');
-    $isConversationPage = request()->routeIs('guest.conversations.*', 'public.visitor-conversations.*');
+    $isConversationPage = request()->routeIs(
+        'guest.conversations.*',
+        'owner.conversations.*',
+        'staff.conversations.*',
+        'public.visitor-conversations.*'
+    );
 @endphp
-@if (! $isConversationPage && ($isGuestUser || (! auth()->check() && $isPublicBrowsingPage)))
+@if (! $isConversationPage && ($canUseChat || (! auth()->check() && $isPublicBrowsingPage)))
     @include('partials.guest-chat-launcher', [
         'unit' => $chatUnit,
         'house' => $chatHouse ?? $chatUnit?->house,
@@ -41,7 +48,7 @@
     <div class="container site-footer-grid">
         <div class="site-footer-col site-footer-about">
             <a href="{{ route('home') }}" class="site-footer-brand" aria-label="MCTBS home">
-                <span class="brand-icon"></span>
+                <img class="brand-icon" src="{{ asset('img/mctbs-mark.png') }}" alt="">
                 <span>MCTBS</span>
             </a>
             <p>Motal and Conteros Transient Booking System. Comfortable, well-kept transient homes in Baguio City, with simple online booking and clear confirmations.</p>

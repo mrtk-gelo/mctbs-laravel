@@ -2,7 +2,6 @@
 @import './legacy.css';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
 @source '../**/*.blade.php';
 @source '../**/*.js';
 
@@ -2882,6 +2881,7 @@
 }
 
 .guest-chat-trigger {
+    position: relative;
     display: flex;
     min-height: 54px;
     align-items: center;
@@ -2897,6 +2897,29 @@
     font-size: 13px;
     font-weight: 800;
     list-style: none;
+}
+
+.chat-launcher-unread-badge {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    display: grid;
+    min-width: 22px;
+    height: 22px;
+    place-items: center;
+    padding: 0 5px;
+    border: 2px solid #fff;
+    border-radius: 999px;
+    background: #dc2626;
+    box-shadow: 0 2px 6px rgb(15 23 42 / 25%);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+}
+
+.chat-launcher-unread-badge--hidden {
+    display: none;
 }
 
 .guest-chat-trigger::-webkit-details-marker {
@@ -3159,6 +3182,11 @@
 .guest-chat-question:hover {
     border-color: var(--accent);
     background: var(--amber-50);
+}
+
+.guest-chat-question:disabled {
+    cursor: wait;
+    opacity: .6;
 }
 
 .guest-chat-question:focus-visible,

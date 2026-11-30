@@ -110,10 +110,10 @@ Route::middleware('guest')->group(function () {
         ->name('password.update');
 });
 
-Route::get('/sysadmin/login', [LoginController::class, 'createSystemAdmin'])->name('sysadmin.login');
-Route::post('/sysadmin/login', [LoginController::class, 'storeSystemAdmin'])
+Route::get('/accadmin/login', [LoginController::class, 'createAccountAdmin'])->name('accadmin.login');
+Route::post('/accadmin/login', [LoginController::class, 'storeAccountAdmin'])
     ->middleware('throttle:5,1')
-    ->name('sysadmin.login.store');
+    ->name('accadmin.login.store');
 
 Route::get('/register', [RegisterController::class, 'create'])->name('register');
 Route::post('/register', [RegisterController::class, 'store'])->name('register.store');

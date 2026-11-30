@@ -33,16 +33,16 @@ function lifecycleUser(string $role, string $email, array $attributes = []): Use
 }
 
 test('account admin can deactivate and reactivate an owner', function () {
-    $sysadmin = lifecycleUser('Account Admin', 'lifecycle-sysadmin@example.com');
+    $accountAdmin = lifecycleUser('Account Admin', 'lifecycle-account-admin@example.com');
     $owner = lifecycleUser('Owner', 'lifecycle-owner@example.com');
 
-    $this->actingAs($sysadmin)
+    $this->actingAs($accountAdmin)
         ->post(route('accadmin.owners.deactivate', $owner->user_id))
         ->assertRedirect(route('accadmin.owners.index'));
 
     expect($owner->fresh()->is_active)->toBeFalse()
         ->and($owner->fresh()->deactivated_at)->not->toBeNull()
-        ->and($owner->fresh()->deactivated_by)->toBe($sysadmin->user_id);
+        ->and($owner->fresh()->deactivated_by)->toBe($accountAdmin->user_id);
 
     $this->get(route('accadmin.owners.deactivated'))
         ->assertOk()
@@ -157,12 +157,12 @@ test('owner can deactivate and reactivate staff without changing parent restrict
 });
 
 test('owner lists reuse archive-style table and pagination controls', function () {
-    $sysadmin = lifecycleUser('Account Admin', 'paged-sysadmin@example.com');
+    $accountAdmin = lifecycleUser('Account Admin', 'paged-account-admin@example.com');
     for ($index = 1; $index <= 11; $index++) {
         lifecycleUser('Owner', "paged-owner-{$index}@example.com");
     }
 
-    $this->actingAs($sysadmin)
+    $this->actingAs($accountAdmin)
         ->get(route('accadmin.owners.index'))
         ->assertOk()
         ->assertSee('Registered after')
@@ -205,10 +205,10 @@ test('owner lists reuse archive-style table and pagination controls', function (
 });
 
 test('reactivation pages render archive-style bulk selection and pagination', function () {
-    $sysadmin = lifecycleUser('Account Admin', 'reactivation-ui-admin@example.com');
+    $accountAdmin = lifecycleUser('Account Admin', 'reactivation-ui-admin@example.com');
     $inactiveOwner = lifecycleUser('Owner', 'reactivation-ui-owner@example.com', ['is_active' => false]);
 
-    $this->actingAs($sysadmin)
+    $this->actingAs($accountAdmin)
         ->get(route('accadmin.owners.deactivated'))
         ->assertOk()
         ->assertSee('Deactivated after')

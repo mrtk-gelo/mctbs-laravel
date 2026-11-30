@@ -1,7 +1,7 @@
 <div class="downpayment-livewire-form">
     <form id="downpayment-form" class="downpayment-form" wire:submit="submit">
         <section class="card">
-            <div class="card-header">Choose payment method</div>
+            <div class="card-header required">Choose payment method</div>
             <div class="card-body">
                 <p class="form-hint">Select how you paid.</p>
                 <div class="downpayment-method-tabs">
@@ -72,7 +72,7 @@
                     </div>
                 @endif
                 <div class="form-group">
-                    <label for="downpayment-amount">Amount (₱)</label>
+                    <label class="required" for="downpayment-amount">Amount (₱)</label>
                     <input id="downpayment-amount" type="number" inputmode="decimal" wire:model="amount" min="{{ number_format($downpaymentAmount, 2, '.', '') }}" max="{{ number_format($remainingBalance, 2, '.', '') }}" step="0.01" required>
                     <small class="form-hint">Minimum downpayment: ₱{{ number_format($downpaymentAmount, 2) }}.</small>
                     @error('amount')<p class="form-hint text-danger">{{ $message }}</p>@enderror
@@ -83,7 +83,7 @@
                     @error('referenceNumber')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                 </div>
                 <div class="form-group">
-                    <label for="downpayment-proof">Payment proof (JPG, PNG, or PDF)</label>
+                    <label class="required" for="downpayment-proof">Payment proof (JPG, PNG, or PDF)</label>
                     <input id="downpayment-proof" class="downpayment-file-input" type="file" wire:model="paymentReceipt" accept="image/jpeg,image/png,application/pdf" required>
                     <small class="form-hint">Up to 5 MB.</small>
                     @error('paymentReceipt')<p class="form-hint text-danger">{{ $message }}</p>@enderror

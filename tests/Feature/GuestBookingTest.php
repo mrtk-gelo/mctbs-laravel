@@ -948,8 +948,12 @@ test('senior and PWD counts expand to separate required ID references', function
         ->call('addPwd')
         ->assertSee('Senior Citizen 1 reference ID')
         ->assertSee('PWD 1 reference ID')
+        ->assertSee('inputmode="numeric"', false)
+        ->assertSee('pattern="[0-9]{16}"', false)
+        ->assertSee('minlength="16" maxlength="16"', false)
+        ->assertSee('Enter exactly 16 digits (0-9).')
         ->set('seniorIds.0', 'SC-REFERENCE')
-        ->set('pwdIds.0', 'PWD-REFERENCE')
+        ->set('pwdIds.0', '1234567890123456')
         ->set('ackPolicy', true)
         ->call('submit')
         ->assertRedirect(route('guest.bookings.show', 1));
@@ -975,6 +979,54 @@ test('senior and PWD counts expand to separate required ID references', function
         ->assertSet('pwdCount', 1)
         ->assertSee('Senior Citizen 3 reference ID')
         ->assertSee('PWD 1 reference ID');
+});
+
+test('guest booking rejects PWD IDs that are not exactly 16 digits', function (string $pwdId) {
+    ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+
+    $this->actingAs($guest);
+    Livewire::test(BookingForm::class, ['unit' => $unit])
+        ->set('checkIn', now()->addDays(3)->toDateString())
+        ->set('checkOut', now()->addDays(5)->toDateString())
+        ->set('paxCount', 2)
+        ->call('addPwd')
+        ->set('pwdIds.0', $pwdId)
+        ->set('ackPolicy', true)
+        ->call('submit')
+        ->assertHasErrors('pwdIds.0')
+        ->assertSee('PWD ID must contain exactly 16 digits (0-9).');
+})->with([
+    'too short' => '123456789012345',
+    'too long' => '12345678901234567',
+    'contains letters' => '123456789012345a',
+    'contains whitespace' => '123456789012345 ',
+]);
+
+test('booking service rejects malformed PWD IDs', function () {
+    ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+
+    try {
+        app(BookingService::class)->createBooking($guest, $unit, [
+            'check_in' => now()->addDays(8)->toDateString(),
+            'check_out' => now()->addDays(10)->toDateString(),
+            'adult_count' => 1,
+            'child_count' => 0,
+            'senior_count' => 0,
+            'pwd_count' => 1,
+            'senior_ids' => [],
+            'pwd_ids' => ['123456789012345a'],
+            'free_child_count' => 0,
+        ]);
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toHaveKey('pwd_ids.0')
+            ->and($exception->errors()['pwd_ids.0'])->toContain('PWD ID must contain exactly 16 digits (0-9).');
+
+        $this->assertDatabaseCount('bookings', 0);
+
+        return;
+    }
+
+    $this->fail('The booking service accepted a malformed PWD ID.');
 });
 
 test('pending requests can be accepted when another booking checks out that day', function () {
@@ -2691,7 +2743,11 @@ test('notification bell refreshes new notifications and polls while visible', fu
         'created_at' => now(),
     ]);
 
-    $component->call('$refresh')->assertSee('New account update');
+    $component->call('$refresh')
+        ->assertSee('New account update')
+        ->assertSee('class="notif-item unread"', false)
+        ->assertSee('class="notif-unread-label"', false)
+        ->assertDontSee('notif-unread-dot');
 });
 
 test('notification bell reveals older notifications when view more is selected', function () {
@@ -3108,6 +3164,13 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
         ->assertSee('data-proof-amount="₱1,800.00"', false)
         ->assertSee('data-payment-reason-panel  hidden', false);
 
+    $proofPreviewResponse = $this->actingAs($owner)
+        ->get(route('payments.proof', $payment->payment_id));
+    $proofPreviewResponse
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+    expect($proofPreviewResponse->headers->get('Content-Disposition'))->toStartWith('inline;');
+
     $this->actingAs($owner)
         ->post(route('owner.payments.review', $payment->payment_id), [
             'status' => PaymentStatus::VERIFIED,
@@ -3120,6 +3183,17 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
         ->and($booking->fresh()->status)->toBe(BookingStatus::CONFIRMED)
         ->and($booking->fresh()->payment_deadline)->toBeNull()
         ->and($booking->fresh()->booking_reference)->toBe('MCTBS-'.str_pad((string) $booking->booking_id, 6, '0', STR_PAD_LEFT));
+
+    $this->actingAs($owner)
+        ->get(route('owner.bookings.index', [
+            'section' => 'calendar',
+            'unit_id' => $unit->unit_id,
+            'month' => $booking->check_in->month,
+            'year' => $booking->check_in->year,
+        ]))
+        ->assertOk()
+        ->assertSee('Booking #'.$booking->booking_id);
+
     $this->actingAs($guest)
         ->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
@@ -5290,6 +5364,9 @@ test('early checkout requires a reason and records it without changing the sched
         ->assertSee('Reason for early checkout')
         ->assertSee('form="checkout-complete-form"', false)
         ->assertSee('id="checkout-complete-form"', false)
+        ->assertSee('Complete every field marked Required. Checkout cannot continue while a required field is missing.')
+        ->assertSee('This unit has no damage or missing item policies.')
+        ->assertDontSee('>Submit</button>', false)
         ->assertSeeInOrder([
             'name="early_checkout_reason"',
             'action="'.route('owner.bookings.checkout.complete', $booking->booking_id).'"',
@@ -5298,6 +5375,9 @@ test('early checkout requires a reason and records it without changing the sched
 
     $this->post(route('owner.bookings.checkout.complete', $booking->booking_id))
         ->assertSessionHasErrors('early_checkout_reason');
+
+    $this->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertSee('Please provide a reason for checking out before the scheduled departure date.');
 
     expect($booking->fresh()->status)->toBe(BookingStatus::CHECKED_IN)
         ->and($booking->fresh()->receipt)->toBeNull();
@@ -5326,6 +5406,111 @@ test('early checkout requires a reason and records it without changing the sched
         ->assertSee('data-status-tooltip="Early Check-out: The guest needed to leave sooner than planned."', false);
     $this->get(route('owner.bookings.checkout', $booking->booking_id))
         ->assertDontSee('Early checkout recorded.');
+});
+
+test('checkout payment errors identify missing required fields', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today()->subDay(),
+        'check_out' => today(),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 100,
+        'status' => BookingStatus::CHECKED_IN,
+        'checked_in_at' => now()->subDay(),
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertOk()
+        ->assertSee('data-checkout-validation-message', false)
+        ->assertSee('Payment method')
+        ->assertSee('Amount (₱)');
+
+    $this->post(route('owner.bookings.checkout.payments', $booking->booking_id))
+        ->assertSessionHasErrors(['payment_method', 'amount']);
+
+    $this->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertSee('The payment method field is required.')
+        ->assertSee('The amount field is required.');
+});
+
+test('owners can review pending discounts from checkout after check-in', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today()->subDay(),
+        'check_out' => today(),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 100,
+        'status' => BookingStatus::CHECKED_IN,
+        'checked_in_at' => now()->subDay(),
+    ]);
+    $bookingGuest = BookingGuest::create([
+        'booking_id' => $booking->booking_id,
+        'user_id' => $guest->user_id,
+        'full_name' => 'Booking Guest',
+        'guest_type' => 'adult',
+        'share_amount' => 100,
+        'is_primary_guest' => true,
+    ]);
+    $verifiedDiscount = BookingDiscount::create([
+        'booking_id' => $booking->booking_id,
+        'booking_guest_id' => $bookingGuest->booking_guest_id,
+        'discount_type' => 'Senior Citizen',
+        'id_reference' => 'SC-CHECKOUT',
+        'verification_status' => BookingStatus::PENDING,
+        'eligible_amount' => 100,
+        'discount_rate' => 20,
+        'discount_amount' => 20,
+        'final_amount' => 80,
+        'refund_amount' => 0,
+        'refund_status' => 'None',
+    ]);
+    $declinedDiscount = BookingDiscount::create([
+        'booking_id' => $booking->booking_id,
+        'booking_guest_id' => $bookingGuest->booking_guest_id,
+        'discount_type' => 'PWD',
+        'id_reference' => 'PWD-CHECKOUT',
+        'verification_status' => BookingStatus::PENDING,
+        'eligible_amount' => 100,
+        'discount_rate' => 20,
+        'discount_amount' => 20,
+        'final_amount' => 80,
+        'refund_amount' => 0,
+        'refund_status' => 'None',
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertOk()
+        ->assertSee('Verify ID')
+        ->assertSee('Reject ID');
+
+    $this->post(route('owner.discounts.review', $verifiedDiscount->discount_id), [
+        'status' => 'Verified',
+        'return_to_checkout' => '1',
+    ])->assertRedirect(route('owner.bookings.checkout', $booking->booking_id));
+
+    $this->post(route('owner.discounts.review', $declinedDiscount->discount_id), [
+        'status' => 'Invalid',
+        'verification_note' => 'The ID details do not match.',
+        'return_to_checkout' => '1',
+    ])->assertRedirect(route('owner.bookings.checkout', $booking->booking_id));
+
+    $this->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertOk()
+        ->assertSee('Verified')
+        ->assertSee('Invalid')
+        ->assertDontSee('Verify ID')
+        ->assertDontSee('Reject ID');
+
+    expect($verifiedDiscount->fresh()->verification_status)->toBe('Verified')
+        ->and($declinedDiscount->fresh()->verification_status)->toBe('Invalid');
 });
 
 test('booking edits allow the next stay to start on the previous checkout date', function () {
@@ -5575,13 +5760,13 @@ test('Senior and PWD ID numbers may be reused', function () {
         ->set('paxCount', 2)
         ->set('seniorCount', 1)
         ->set('pwdCount', 1)
-        ->set('seniorIds.0', 'SHARED-ID-123')
-        ->set('pwdIds.0', 'SHARED-ID-123')
+        ->set('seniorIds.0', '1234567890123456')
+        ->set('pwdIds.0', '1234567890123456')
         ->set('ackPolicy', true)
         ->call('submit')
         ->assertRedirect(route('guest.bookings.show', 1));
 
-    expect(BookingDiscount::query()->where('id_reference', 'SHARED-ID-123')->count())->toBe(2);
+    expect(BookingDiscount::query()->where('id_reference', '1234567890123456')->count())->toBe(2);
 });
 
 test('booking add-on and damage prices remain unchanged when unit prices change', function () {

@@ -117,6 +117,8 @@ test('the public home footer shows the updated contact email without a staff log
         ->assertOk()
         ->assertSee('class="site-footer"', false)
         ->assertSee('Contact us')
+        ->assertSee('Baguio City, Benguet, Philippines')
+        ->assertDontSee('mailto:hello@example.com', false)
         ->assertSee('mailto:mctbs.proj@gmail.com', false)
         ->assertSee('mctbs.proj@gmail.com')
         ->assertDontSee('Owner and staff login')

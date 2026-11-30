@@ -1543,11 +1543,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 console.error('Unable to sync conversation messages.', error);
             } finally {
                 isPolling = false;
-                timer = window.setTimeout(poll, 12000);
+                timer = window.setTimeout(poll, 5000);
             }
         };
 
-        timer = window.setTimeout(poll, 12000);
+        timer = window.setTimeout(poll, 5000);
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
                 window.clearTimeout(timer);
@@ -1696,6 +1696,11 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             faqList.hidden = questions.length === 0;
         };
+        const setQuickQuestionsDisabled = (disabled) => {
+            faqList?.querySelectorAll('[data-chat-question]').forEach((button) => {
+                button.disabled = disabled;
+            });
+        };
         const setContactDetails = (question) => {
             if (!contactForm || !contactMessage || !contactPrompt) {
                 return;
@@ -1788,6 +1793,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             isSubmitting = true;
             questionForm?.querySelector('button[type="submit"]')?.setAttribute('disabled', '');
+            setQuickQuestionsDisabled(true);
             appendChatMessage(question, 'guest');
             if (questionInput) {
                 questionInput.value = '';
@@ -1805,6 +1811,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     credentials: 'same-origin',
                     body: formData,
                 });
+                if (response.status === 429) {
+                    appendChatMessage('Too many questions were sent in a short time. Please wait a moment and try again.', 'assistant');
+                    return;
+                }
                 if (!response.ok) {
                     throw new Error(`Chat answer request failed with status ${response.status}`);
                 }
@@ -1841,6 +1851,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 appendChatMessage('I could not load an answer right now. Please try again or send your question to the property team.', 'assistant');
             } finally {
                 isSubmitting = false;
+                setQuickQuestionsDisabled(false);
                 if (selectedHouseId()) {
                     questionForm?.querySelector('button[type="submit"]')?.removeAttribute('disabled');
                 }
