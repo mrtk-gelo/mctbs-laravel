@@ -19,7 +19,7 @@
 
             <h1 class="left-heading">Motal and Conteros<br>Transient Booking System</h1>
             <span class="heading-accent"></span>
-            <p class="left-subheader">A modern booking system designed for Baguio transient house services.</p>
+            <p class="left-subheader" data-typewriter aria-label="A modern booking system designed for Baguio transient house services.">A modern booking system designed for Baguio transient house services.</p>
         </div>
     </div>
 

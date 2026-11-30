@@ -46,6 +46,13 @@ test('guest registration creates an account and provides the public browsing and
 test('registration labels required fields and shows live password requirements', function () {
     $this->get(route('register'))
         ->assertOk()
+        ->assertSee('data-register-initial-step="1"', false)
+        ->assertSee('data-register-stage="1"', false)
+        ->assertSee('data-register-stage="2"', false)
+        ->assertSee('data-register-next', false)
+        ->assertSee('data-register-back', false)
+        ->assertSee('data-register-account-link', false)
+        ->assertSee('data-typewriter', false)
         ->assertSee('First Name')
         ->assertSee('Last Name')
         ->assertSee('field-requirement">Required', false)
@@ -61,7 +68,9 @@ test('registration labels required fields and shows live password requirements',
 
     $this->get(route('login'))
         ->assertOk()
-        ->assertSee('data-auth-back', false);
+        ->assertSee('data-auth-back', false)
+        ->assertSee('data-typewriter', false)
+        ->assertSee('A modern booking system designed for Baguio transient house services.');
 });
 
 test('registration rejects passwords that do not include a symbol', function () {
@@ -76,6 +85,9 @@ test('registration rejects passwords that do not include a symbol', function () 
         ])
         ->assertRedirect(route('register'))
         ->assertSessionHasErrors('password');
+
+    $this->get(route('register'))
+        ->assertSee('data-register-initial-step="2"', false);
 
     $this->assertDatabaseMissing('users', ['email' => 'weak-password@example.com']);
 });
