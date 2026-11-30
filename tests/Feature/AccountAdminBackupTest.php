@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Invitation;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\DatabaseBackupService;
@@ -38,6 +39,31 @@ it('shows registered owners on the dashboard and recent backups on the backups p
         'contact_number' => '09170000000',
         'is_active' => true,
     ]);
+    $inactiveOwner = User::create([
+        'role_id' => Role::query()->where('name', 'Owner')->value('role_id'),
+        'first_name' => 'Inactive',
+        'last_name' => 'Owner',
+        'email' => 'deactivated-owner@example.com',
+        'password' => 'OwnerPass123!',
+        'email_verified_at' => now(),
+        'is_active' => false,
+        'deactivated_at' => now(),
+    ]);
+    $ownerRoleId = Role::query()->where('name', 'Owner')->value('role_id');
+    $activeInvitation = Invitation::create([
+        'invited_by' => $this->accountAdmin->user_id,
+        'role_id' => $ownerRoleId,
+        'email' => 'active-invitation@example.com',
+        'token' => 'active-invitation-token',
+        'expires_at' => now()->addHour(),
+    ]);
+    $expiredInvitation = Invitation::create([
+        'invited_by' => $this->accountAdmin->user_id,
+        'role_id' => $ownerRoleId,
+        'email' => 'expired-invitation@example.com',
+        'token' => 'expired-invitation-token',
+        'expires_at' => now()->subMinute(),
+    ]);
 
     Storage::fake('backups');
     $filename = 'database_20261025_110000_1234abcd.sql';
@@ -54,7 +80,24 @@ it('shows registered owners on the dashboard and recent backups on the backups p
         ->assertSee('harbor@example.com')
         ->assertSee('<td>1</td>', false)
         ->assertSee('Active')
+        ->assertSee('Deactivate')
+        ->assertSee('Pending Owner Invitations')
+        ->assertSee('active-invitation@example.com')
+        ->assertSee('expired-invitation@example.com')
+        ->assertSee('disabled', false)
+        ->assertSee(route('accadmin.owners.invitations.resend', $activeInvitation), false)
+        ->assertSee(route('accadmin.owners.invitations.resend', $expiredInvitation), false)
+        ->assertSee('Deactivated Owners')
+        ->assertSee('deactivated-owner@example.com')
+        ->assertSee('Reactivate')
+        ->assertSee('Invite an Owner')
+        ->assertSee(route('accadmin.owners.index').'#invite-owner-modal', false)
+        ->assertSee(route('accadmin.backups.store'), false)
+        ->assertSee('Create Backup')
+        ->assertDontSee(route('accadmin.owners.deactivated'), false)
         ->assertDontSee('Database backups');
+
+    expect($inactiveOwner->fresh()->is_active)->toBeFalse();
 
     $this->get(route('accadmin.backups.index'))
         ->assertSee('Database backups')
