@@ -43,7 +43,7 @@ test('guest registration creates an account and provides the public browsing and
         ->assertSee('New');
 });
 
-test('registration labels required fields and describes the enforced password requirements', function () {
+test('registration labels required fields and shows live password requirements', function () {
     $this->get(route('register'))
         ->assertOk()
         ->assertSee('First Name')
@@ -51,7 +51,17 @@ test('registration labels required fields and describes the enforced password re
         ->assertSee('field-requirement">Required', false)
         ->assertSee('Phone Number')
         ->assertSee('field-requirement">Optional', false)
-        ->assertSee('At least 8 characters, with uppercase (A-Z) and lowercase letters (a-z), a number (0-9), and a symbol (!@#$%^&*()-+).', false);
+        ->assertSee('data-password-requirements', false)
+        ->assertSee('At least 8 characters')
+        ->assertSee('At least one uppercase letter')
+        ->assertSee('At least one lowercase letter')
+        ->assertSee('At least one number')
+        ->assertSee('At least one symbol')
+        ->assertSee('data-auth-back', false);
+
+    $this->get(route('login'))
+        ->assertOk()
+        ->assertSee('data-auth-back', false);
 });
 
 test('registration rejects passwords that do not include a symbol', function () {

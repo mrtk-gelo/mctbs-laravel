@@ -190,6 +190,21 @@ button, input {
     max-width: 440px;
 }
 
+.auth-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 20px;
+    color: var(--gray-500);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.auth-back-link:hover {
+    color: var(--amber-700);
+}
+
 .card-eyebrow {
     display: inline-flex;
     align-items: center;
@@ -310,6 +325,55 @@ button, input {
     margin-top: 6px;
     color: var(--gray-500);
     font-size: 12px;
+}
+
+.auth-password-requirements {
+    margin-top: 8px;
+    color: var(--gray-500);
+    font-size: 12px;
+}
+
+.auth-password-requirements p {
+    margin: 0 0 5px;
+    font-weight: 600;
+}
+
+.auth-password-requirements ul {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.auth-password-requirements li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--gray-500);
+}
+
+.auth-password-requirements li i {
+    width: 14px;
+    color: var(--gray-400);
+}
+
+.auth-password-requirements li[data-valid="true"] {
+    color: #15803d;
+}
+
+.auth-password-requirements li[data-valid="true"] i {
+    color: var(--green-500);
+}
+
+.auth-password-requirements .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
 }
 
 .input-wrap {

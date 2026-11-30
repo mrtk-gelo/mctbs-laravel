@@ -51,7 +51,7 @@
                     <div class="chat-thread-heading">
                         <span class="chat-eyebrow">{{ $conversation->house->name }}{{ $conversation->unit ? ' · '.$conversation->unit->unit_type : '' }}</span>
                         <h2>{{ $conversation->subject ?: $guestName }}</h2>
-                        <p>{{ $conversation->guest ? 'Registered guest' : 'Guest visitor' }}{{ $guestEmail ? ' · '.$guestEmail : '' }}</p>
+                        <p>{{ $conversation->guest ? 'Registered guest' : 'Visitor · no account' }}{{ $guestEmail ? ' · '.$guestEmail : '' }}</p>
                     </div>
                     @if ($conversation->booking_status)
                         <span class="chat-status chat-status--{{ \Illuminate\Support\Str::slug(\App\Support\BookingStatus::canonical($conversation->booking_status)) }}" title="{{ $conversation->booking_status === \App\Support\BookingStatus::ACCEPTED ? 'Dates are reserved while downpayment is pending.' : \App\Support\BookingStatus::canonical($conversation->booking_status) }}">

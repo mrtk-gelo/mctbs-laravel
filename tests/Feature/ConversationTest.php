@@ -285,7 +285,7 @@ test('staff replies without assigning or resolving a property conversation', fun
         ->and($conversation->messages()->where('message', 'We can help with that.')->exists())->toBeTrue();
 });
 
-test('owner inbox filters all, unread, and anonymous guest conversations', function () {
+test('owner inbox filters all, unread, and guest conversations', function () {
     Mail::fake();
     $owner = conversationUser('Owner', 'owner-inbox-filter@example.com');
     $guest = conversationUser('Guest', 'registered-inbox-guest@example.com');
@@ -321,7 +321,8 @@ test('owner inbox filters all, unread, and anonymous guest conversations', funct
     $this->actingAs($owner)
         ->get(route('owner.conversations.index', ['filter' => 'guest']))
         ->assertSee('Anonymous Visitor')
-        ->assertDontSee('Registered guest question');
+        ->assertSee('Registered guest question')
+        ->assertSee('No account');
 });
 
 test('owners can start conversations only with registered guests booked at their properties', function () {

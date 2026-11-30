@@ -72,6 +72,9 @@ class BookingWorkflowController extends Controller
             'transaction_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:transaction_from'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
+        $section = $validated['section'] ?? 'bookings';
+        abort_if($dashboardPrefix === 'staff' && $section === 'reports', 404);
+
         $rangeValidator = Validator::make($request->query(), [
             'from_date' => ['nullable', 'string', 'date_format:Y-m-d', 'required_with:to_date'],
             'to_date' => ['nullable', 'string', 'date_format:Y-m-d', 'required_with:from_date', 'after_or_equal:from_date'],
@@ -85,8 +88,6 @@ class BookingWorkflowController extends Controller
         }
 
         $validated = array_merge($validated, $rangeValidator->validated());
-        $section = $validated['section'] ?? 'bookings';
-
         if ($section === 'calendar') {
             return $this->calendar($houseIds, $dashboardPrefix, $validated);
         }
