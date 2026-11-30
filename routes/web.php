@@ -117,6 +117,9 @@ Route::post('/accadmin/login', [LoginController::class, 'storeAccountAdmin'])
 
 Route::get('/register', [RegisterController::class, 'create'])->name('register');
 Route::post('/register', [RegisterController::class, 'store'])->name('register.store');
+Route::post('/register/invitation-resend', [RegisterController::class, 'requestInvitationResend'])
+    ->middleware('throttle:5,1')
+    ->name('register.invitation-resend');
 
 Route::get('/logout', fn () => redirect()->route('home'));
 
