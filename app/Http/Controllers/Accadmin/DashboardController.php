@@ -18,7 +18,7 @@ class DashboardController extends Controller
             'ownerInvitations' => Invitation::query()
                 ->where('role_id', $ownerRole->role_id)
                 ->whereNull('used_at')
-                ->whereDoesntHave('invitee', fn ($query) => $query->where('role_id', $ownerRole->role_id))
+                ->whereDoesntHave('invitee')
                 ->orderBy('expires_at')
                 ->get(),
             'owners' => User::query()

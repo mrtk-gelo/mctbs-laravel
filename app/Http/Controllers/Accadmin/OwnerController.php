@@ -55,7 +55,7 @@ class OwnerController extends Controller
             'search' => $search,
             'invitations' => Invitation::where('role_id', $ownerRole->role_id)
                 ->whereNull('used_at')
-                ->whereDoesntHave('invitee', fn ($query) => $query->where('role_id', $ownerRole->role_id))
+                ->whereDoesntHave('invitee')
                 ->with(['role', 'invitedBy'])
                 ->orderBy('expires_at')
                 ->get(),
