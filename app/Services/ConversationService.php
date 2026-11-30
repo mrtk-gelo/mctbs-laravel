@@ -634,6 +634,11 @@ class ConversationService
             ])
             ->withCount([
                 'messages as unread_message_count' => function (Builder $messageQuery) use ($user): void {
+                    if ($user->role?->name !== 'Guest') {
+                        $messageQuery->whereHas('conversation', fn (Builder $conversationQuery) => $conversationQuery
+                            ->where('status', 'pending_staff'));
+                    }
+
                     $messageQuery
                         ->whereNotIn('sender_type', ['assistant', 'system'])
                         ->where(function (Builder $query) use ($user): void {
@@ -674,6 +679,10 @@ class ConversationService
             : Conversation::query()
                 ->whereIn('house_id', $this->accessibleHouseIds($user));
 
+        if ($user->role?->name !== 'Guest') {
+            $query->where('status', 'pending_staff');
+        }
+
         return $query
             ->whereDoesntHave('participants', function (Builder $participantQuery) use ($user): void {
                 $participantQuery
@@ -703,6 +712,10 @@ class ConversationService
             ? Conversation::query()->where('guest_user_id', $user->user_id)
             : Conversation::query()
                 ->whereIn('house_id', $this->accessibleHouseIds($user));
+
+        if ($user->role?->name !== 'Guest') {
+            $conversationQuery->where('status', 'pending_staff');
+        }
 
         $this->applyConversationFolder($conversationQuery, $user, 'inbox');
 
