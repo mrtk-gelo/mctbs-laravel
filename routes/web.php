@@ -189,6 +189,7 @@ Route::middleware(['auth', 'role:accadmin'])->prefix('accadmin')->name('accadmin
     Route::get('/owners/deactivated', [AccadminOwnerController::class, 'deactivated'])->name('owners.deactivated');
     Route::post('/owners/invite', [AccadminOwnerController::class, 'invite'])->name('owners.invite');
     Route::post('/owners/invitations/{invitation}/resend', [AccadminOwnerController::class, 'resendInvitation'])->name('owners.invitations.resend');
+    Route::delete('/owners/invitations/{invitation}', [AccadminOwnerController::class, 'cancelInvitation'])->name('owners.invitations.cancel');
     Route::post('/owners/deactivate-selected', [AccadminOwnerController::class, 'bulkDeactivate'])->name('owners.bulk-deactivate');
     Route::post('/owners/reactivate-selected', [AccadminOwnerController::class, 'bulkReactivate'])->name('owners.bulk-reactivate');
     Route::post('/owners/{ownerId}/deactivate', [AccadminOwnerController::class, 'deactivate'])->whereNumber('ownerId')->name('owners.deactivate');

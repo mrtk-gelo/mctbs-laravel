@@ -289,6 +289,27 @@ class OwnerController extends Controller
             ->with('success', "Invitation email resent to {$invitation->email}.");
     }
 
+    public function cancelInvitation(Request $request, Invitation $invitation): RedirectResponse
+    {
+        $ownerRole = Role::query()->where('name', 'Owner')->firstOrFail();
+        $email = DB::transaction(function () use ($invitation, $ownerRole): string {
+            $pendingInvitation = Invitation::query()
+                ->whereKey($invitation->invitation_id)
+                ->where('role_id', $ownerRole->role_id)
+                ->whereNull('used_at')
+                ->whereDoesntHave('invitee', fn ($query) => $query->where('role_id', $ownerRole->role_id))
+                ->lockForUpdate()
+                ->firstOrFail();
+            $email = $pendingInvitation->email;
+            $pendingInvitation->delete();
+
+            return $email;
+        });
+
+        return $this->ownerActionRedirect($request, 'accadmin.owners.index')
+            ->with('success', "Owner invitation for {$email} was cancelled.");
+    }
+
     private function ownerActionRedirect(Request $request, string $fallbackRoute): RedirectResponse
     {
         $route = $request->boolean('from_dashboard')

@@ -145,6 +145,36 @@ test('owner invitations can only be resent once expired and are renewed on resen
         && str_contains($mail->invitationUrl, $renewedInvitation->token));
 });
 
+test('an account admin can cancel a pending owner invitation from the dashboard', function () {
+    $invitation = Invitation::create([
+        'invited_by' => $this->accountAdmin->user_id,
+        'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
+        'email' => 'cancelled-owner@example.com',
+        'token' => 'cancelled-owner-invitation-token',
+        'expires_at' => now()->addHour(),
+    ]);
+
+    $this->actingAs($this->accountAdmin)
+        ->delete(route('accadmin.owners.invitations.cancel', $invitation), ['from_dashboard' => '1'])
+        ->assertRedirect(route('accadmin.dashboard'))
+        ->assertSessionHas('success', 'Owner invitation for cancelled-owner@example.com was cancelled.');
+
+    $this->assertDatabaseMissing('invitations', ['invitation_id' => $invitation->invitation_id]);
+
+    $this->post(route('register.store'), [
+        'token' => 'cancelled-owner-invitation-token',
+        'first_name' => 'Cancelled',
+        'last_name' => 'Owner',
+        'password' => 'OwnerPass123!',
+        'password_confirmation' => 'OwnerPass123!',
+        'terms_accepted' => '1',
+    ])->assertSessionHasErrors([
+        'token' => 'This invitation link is invalid or has expired.',
+    ]);
+
+    $this->assertDatabaseMissing('users', ['email' => 'cancelled-owner@example.com']);
+});
+
 test('a failed owner invitation email keeps the invitation available for a safe retry', function () {
     config([
         'mail.default' => 'brevo',
@@ -438,6 +468,9 @@ test('expired and used invitations cannot register an account', function () {
     ]);
 
     foreach ([$expiredInvitation, $usedInvitation] as $invitation) {
+        $this->get(route('register', ['token' => $invitation->token]))
+            ->assertStatus(410);
+
         $this->post(route('register.store'), [
             'token' => $invitation->token,
             'first_name' => 'Invited',
