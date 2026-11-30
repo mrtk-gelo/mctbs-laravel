@@ -1764,6 +1764,8 @@ test('a ticket is emailed only after payment verification confirms the reserved 
         ->assertSee('downpayment-layout', false)
         ->assertSee('GCash')
         ->assertSee('Bank Transfer')
+        ->assertSee('type="button" class="downpayment-method-tab downpayment-method-paymongo"', false)
+        ->assertSee('PayMongo (Coming soon)')
         ->assertSee('Bill breakdown')
         ->assertSee('booking-price-line', false)
         ->assertSee('Estimated balance after downpayment');
@@ -1995,7 +1997,8 @@ test('owner can record a categorized refund for a cancelled booking', function (
         ->and($refund->processedBy->is($owner))->toBeTrue();
 
     $this->get(route('owner.bookings.show', $booking->booking_id))
-        ->assertSee('Refund issued: ₱1,200.00');
+        ->assertSee('Refund issued: ₱1,200.00')
+        ->assertDontSee('value="Senior/PWD Discount"', false);
 });
 
 test('guest feedback saves a review and notifies the owner and assigned staff', function () {
@@ -4963,6 +4966,10 @@ test('refunds for checked-in guests cannot exceed payments after previous refund
     ]);
 
     $this->actingAs($owner)
+        ->get(route('owner.guests.check-in', $booking->booking_id))
+        ->assertDontSee('value="Senior/PWD Discount"', false);
+
+    $this->actingAs($owner)
         ->post(route('owner.guests.refunds.store', $booking->booking_id), [
             'amount' => '1000.00',
             'category' => 'Early Departure',
@@ -6524,6 +6531,7 @@ test('verified checkout discount refunds the excess from a full downpayment paym
         'booking_id' => $booking->booking_id,
         'payment_id' => Payment::where('booking_id', $booking->booking_id)->value('payment_id'),
         'amount' => '720.00',
+        'refund_category' => 'Senior/PWD Discount',
         'refund_status' => 'Pending',
     ]);
 
