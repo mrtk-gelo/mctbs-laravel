@@ -37,6 +37,111 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.querySelectorAll('[data-typewriter]').forEach((element) => {
+            const text = element.textContent.trim();
+            let position = 0;
+
+            element.setAttribute('aria-label', text);
+            element.textContent = '';
+            element.classList.add('is-typing');
+
+            const typeNextCharacter = () => {
+                if (position >= text.length) {
+                    element.classList.remove('is-typing');
+                    return;
+                }
+
+                element.textContent += text.charAt(position);
+                position += 1;
+                window.setTimeout(typeNextCharacter, 28);
+            };
+
+            typeNextCharacter();
+        });
+    }
+
+    document.querySelectorAll('[data-register-form]').forEach((form) => {
+        const stages = [...form.querySelectorAll('[data-register-stage]')];
+        const progress = form.querySelector('[data-register-progress]');
+        const progressBar = form.querySelector('[data-register-progress-bar]');
+        const stepStatus = form.querySelector('[data-register-step-status]');
+        const initialStep = Number(form.dataset.registerInitialStep) === 2 ? 2 : 1;
+
+        const showStep = (step, focusFirstField = false) => {
+            form.classList.add('is-enhanced');
+            form.noValidate = true;
+
+            stages.forEach((stage) => {
+                stage.hidden = Number(stage.dataset.registerStage) !== step;
+            });
+
+            form.querySelectorAll('[data-register-progress-step]').forEach((item) => {
+                const itemStep = Number(item.dataset.registerProgressStep);
+                item.classList.toggle('is-current', itemStep === step);
+                item.classList.toggle('is-complete', itemStep < step);
+
+                if (itemStep === step) {
+                    item.setAttribute('aria-current', 'step');
+                } else {
+                    item.removeAttribute('aria-current');
+                }
+            });
+
+            progress?.querySelector('[role="progressbar"]')?.setAttribute('aria-valuenow', String(step));
+
+            if (progressBar) {
+                progressBar.style.width = `${step * 50}%`;
+            }
+
+            if (stepStatus) {
+                stepStatus.textContent = step === 1
+                    ? 'Step 1 of 2: Personal details'
+                    : 'Step 2 of 2: Secure account';
+            }
+
+            if (focusFirstField) {
+                stages.find((stage) => Number(stage.dataset.registerStage) === step)
+                    ?.querySelector('input:not([type="hidden"])')
+                    ?.focus();
+            }
+        };
+
+        const findInvalidField = (stage) => [...stage.querySelectorAll('input, select, textarea')]
+            .find((field) => !field.checkValidity());
+
+        form.querySelector('[data-register-next]')?.addEventListener('click', () => {
+            const firstStage = stages.find((stage) => Number(stage.dataset.registerStage) === 1);
+            const invalidField = firstStage && findInvalidField(firstStage);
+
+            if (invalidField) {
+                invalidField.reportValidity();
+                return;
+            }
+
+            showStep(2, true);
+        });
+
+        form.querySelector('[data-register-back]')?.addEventListener('click', () => {
+            showStep(1, true);
+        });
+
+        form.addEventListener('submit', (event) => {
+            const invalidStage = stages.find((stage) => findInvalidField(stage));
+
+            if (!invalidStage) {
+                return;
+            }
+
+            event.preventDefault();
+            const invalidField = findInvalidField(invalidStage);
+            showStep(Number(invalidStage.dataset.registerStage));
+            invalidField?.reportValidity();
+        });
+
+        showStep(initialStep);
+    });
+
     document.querySelectorAll('[data-password-requirements]').forEach((requirements) => {
         const passwordInput = requirements.closest('form')?.querySelector('[data-password-input]');
         if (!passwordInput) {
