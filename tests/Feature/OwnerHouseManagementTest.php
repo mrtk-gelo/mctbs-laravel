@@ -887,19 +887,25 @@ test('staff can manage only houses assigned by a redeemed staff invitation', fun
         ->get(route('staff.houses.index'))
         ->assertSee('Assigned House')
         ->assertSee('Transient Houses')
-        ->assertDontSee('Unassigned House');
+        ->assertDontSee('Unassigned House')
+        ->assertDontSee('Reports');
     $this->get(route('staff.houses.units', $assignedHouse))->assertOk();
     $this->get(route('staff.houses.units', $unassignedHouse))->assertNotFound();
     $this->get(route('staff.houses.edit', $unassignedHouse))->assertNotFound();
     $this->get(route('staff.houses.units.edit', [$assignedHouse, $unassignedUnit]))->assertNotFound();
-    $this->post(route('staff.houses.units.store', $assignedHouse), [
+    $this->get('/staff/houses/create')->assertMethodNotAllowed();
+    $this->post('/staff/houses', [])->assertMethodNotAllowed();
+    $this->get('/staff/houses/'.$assignedHouse->house_id.'/units/create')->assertMethodNotAllowed();
+    $this->post('/staff/houses/'.$assignedHouse->house_id.'/units', [
         'unit_type' => 'Assigned Staff Unit',
         'capacity' => 2,
         'price' => 900,
         'status' => 'Available',
-    ])->assertRedirect(route('staff.houses.units', $assignedHouse));
+    ])->assertMethodNotAllowed();
+    $this->get(route('staff.bookings.index', ['section' => 'reports']))->assertNotFound();
+    $this->get('/staff/reports/excel')->assertNotFound();
 
-    $this->assertDatabaseHas('units', [
+    $this->assertDatabaseMissing('units', [
         'house_id' => $assignedHouse->house_id,
         'unit_type' => 'Assigned Staff Unit',
     ]);

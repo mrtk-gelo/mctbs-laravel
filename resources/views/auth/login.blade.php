@@ -19,12 +19,16 @@
 
             <h1 class="left-heading">Motal and Conteros<br>Transient Booking System</h1>
             <span class="heading-accent"></span>
-            <p class="left-subheader">A modern booking system designed for Baguio transient house services.</p>
+            <p class="left-subheader" data-typewriter aria-label="A modern booking system designed for Baguio transient house services.">A modern booking system designed for Baguio transient house services.</p>
         </div>
     </div>
 
     <div class="auth-right">
         <div class="auth-card">
+            <a class="auth-back-link" href="{{ route('home') }}" data-auth-back>
+                <i class="fa fa-arrow-left" aria-hidden="true"></i> Go back
+            </a>
+
             <div class="card-eyebrow">
                 <span class="card-eyebrow-dot"></span>
                 {{ $accountAdminLogin ? 'Welcome back, Admin' : 'Welcome back' }}

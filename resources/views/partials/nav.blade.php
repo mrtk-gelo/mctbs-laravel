@@ -32,7 +32,6 @@
                     <a href="{{ route('staff.houses.index') }}" class="{{ in_array($activePage ?? '', ['houses', 'units'], true) ? 'active' : '' }}"><i class="fa fa-building"></i> Properties</a>
                     <a href="{{ route('staff.bookings.index') }}" class="{{ ($activePage ?? '') === 'bookings' ? 'active' : '' }}"><i class="fa fa-calendar-check"></i> Bookings</a>
                     <a href="{{ route('staff.bookings.index', ['section' => 'calendar']) }}" class="{{ ($activePage ?? '') === 'calendar' ? 'active' : '' }}"><i class="fa fa-calendar"></i> Calendar</a>
-                    <a href="{{ route('staff.bookings.index', ['section' => 'reports']) }}" class="{{ ($activePage ?? '') === 'reports' ? 'active' : '' }}"><i class="fa fa-chart-bar"></i> Reports</a>
                     @break
 
                 @case('Guest')

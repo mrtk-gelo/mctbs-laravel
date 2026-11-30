@@ -15,6 +15,7 @@
 
 
 
+        <div class="property-edit-sections">
         <div class="card">
             <div class="card-header">House Details</div>
             <div class="card-body">
@@ -72,7 +73,7 @@
                 </form>
             </div>
         </div>
-        <div class="card mt-4 border-danger">
+        <div class="card border-danger">
             <div class="card-header text-danger">Danger Zone</div>
             <div class="card-body">
                 <p>Archiving removes this house and its units from public listings and new bookings. Existing bookings and history are preserved. You can restore the house from Archived Properties.</p>
@@ -86,6 +87,7 @@
                     <button type="submit" class="btn btn-danger"><i class="fa fa-box-archive"></i> Archive House</button>
                 </form>
             </div>
+        </div>
         </div>
     </div>
 </x-shell>

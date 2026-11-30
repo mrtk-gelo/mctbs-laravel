@@ -46,11 +46,18 @@ test('anonymous conversations are scoped to their visitor session and can be reo
     $this->get(route('public.visitor-conversations.show', $conversation->conversation_id))
         ->assertOk()
         ->assertSee('Can someone help me?')
+        ->assertSee('Thank you for reaching out. Our staff will respond as soon as possible.')
         ->assertSee('Visitor (no account)')
         ->assertSee('Property owner')
         ->assertSee($owner->email)
         ->assertSee('data-chat-poll-url', false)
         ->assertDontSee('guest-chat-launcher');
+    $this->assertDatabaseHas('notifications', [
+        'user_id' => $owner->user_id,
+        'conversation_id' => $conversation->conversation_id,
+        'type' => 'conversation_message',
+        'is_read' => false,
+    ]);
 
     $this->flushSession();
     $this->get(route('public.visitor-conversations.show', $conversation->conversation_id))

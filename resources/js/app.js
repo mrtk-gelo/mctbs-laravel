@@ -2,18 +2,172 @@ import './bootstrap';
 
 document.addEventListener('DOMContentLoaded', () => {
     const navigationEntry = performance.getEntriesByType('navigation')[0];
-    const scrollPositionKey = `mctbs-scroll:${window.location.pathname}${window.location.search}`;
+    const scrollPositionKey = () => `mctbs-scroll:${window.location.pathname}${window.location.search}`;
 
     if (navigationEntry?.type === 'reload' && !window.location.hash) {
-        const savedPosition = sessionStorage.getItem(scrollPositionKey);
-        if (savedPosition) {
+        const restoreScrollPosition = () => {
+            const savedPosition = sessionStorage.getItem(scrollPositionKey());
+            if (!savedPosition) {
+                return;
+            }
+
             const [x, y] = savedPosition.split(',').map(Number);
-            window.requestAnimationFrame(() => window.scrollTo(x, y));
+            window.requestAnimationFrame(() => {
+                window.requestAnimationFrame(() => window.scrollTo(x, y));
+            });
+        };
+
+        if (document.readyState === 'complete') {
+            restoreScrollPosition();
+        } else {
+            window.addEventListener('load', restoreScrollPosition, { once: true });
         }
     }
 
     window.addEventListener('pagehide', () => {
-        sessionStorage.setItem(scrollPositionKey, `${window.scrollX},${window.scrollY}`);
+        sessionStorage.setItem(scrollPositionKey(), `${window.scrollX},${window.scrollY}`);
+    });
+
+    document.querySelectorAll('[data-auth-back]').forEach((link) => {
+        link.addEventListener('click', (event) => {
+            if (document.referrer && new URL(document.referrer).origin === window.location.origin) {
+                event.preventDefault();
+                window.history.back();
+            }
+        });
+    });
+
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.querySelectorAll('[data-typewriter]').forEach((element) => {
+            const text = element.textContent.trim();
+            let position = 0;
+
+            element.setAttribute('aria-label', text);
+            element.textContent = '';
+            element.classList.add('is-typing');
+
+            const typeNextCharacter = () => {
+                if (position >= text.length) {
+                    element.classList.remove('is-typing');
+                    return;
+                }
+
+                element.textContent += text.charAt(position);
+                position += 1;
+                window.setTimeout(typeNextCharacter, 28);
+            };
+
+            typeNextCharacter();
+        });
+    }
+
+    document.querySelectorAll('[data-register-form]').forEach((form) => {
+        const stages = [...form.querySelectorAll('[data-register-stage]')];
+        const progress = form.querySelector('[data-register-progress]');
+        const progressBar = form.querySelector('[data-register-progress-bar]');
+        const stepStatus = form.querySelector('[data-register-step-status]');
+        const initialStep = Number(form.dataset.registerInitialStep) === 2 ? 2 : 1;
+
+        const showStep = (step, focusFirstField = false) => {
+            form.classList.add('is-enhanced');
+            form.noValidate = true;
+
+            stages.forEach((stage) => {
+                stage.hidden = Number(stage.dataset.registerStage) !== step;
+            });
+
+            form.querySelectorAll('[data-register-progress-step]').forEach((item) => {
+                const itemStep = Number(item.dataset.registerProgressStep);
+                item.classList.toggle('is-current', itemStep === step);
+                item.classList.toggle('is-complete', itemStep < step);
+
+                if (itemStep === step) {
+                    item.setAttribute('aria-current', 'step');
+                } else {
+                    item.removeAttribute('aria-current');
+                }
+            });
+
+            progress?.querySelector('[role="progressbar"]')?.setAttribute('aria-valuenow', String(step));
+
+            if (progressBar) {
+                progressBar.style.width = `${step * 50}%`;
+            }
+
+            if (stepStatus) {
+                stepStatus.textContent = step === 1
+                    ? 'Step 1 of 2: Personal details'
+                    : 'Step 2 of 2: Secure account';
+            }
+
+            if (focusFirstField) {
+                stages.find((stage) => Number(stage.dataset.registerStage) === step)
+                    ?.querySelector('input:not([type="hidden"])')
+                    ?.focus();
+            }
+        };
+
+        const findInvalidField = (stage) => [...stage.querySelectorAll('input, select, textarea')]
+            .find((field) => !field.checkValidity());
+
+        form.querySelector('[data-register-next]')?.addEventListener('click', () => {
+            const firstStage = stages.find((stage) => Number(stage.dataset.registerStage) === 1);
+            const invalidField = firstStage && findInvalidField(firstStage);
+
+            if (invalidField) {
+                invalidField.reportValidity();
+                return;
+            }
+
+            showStep(2, true);
+        });
+
+        form.querySelector('[data-register-back]')?.addEventListener('click', () => {
+            showStep(1, true);
+        });
+
+        form.addEventListener('submit', (event) => {
+            const invalidStage = stages.find((stage) => findInvalidField(stage));
+
+            if (!invalidStage) {
+                return;
+            }
+
+            event.preventDefault();
+            const invalidField = findInvalidField(invalidStage);
+            showStep(Number(invalidStage.dataset.registerStage));
+            invalidField?.reportValidity();
+        });
+
+        showStep(initialStep);
+    });
+
+    document.querySelectorAll('[data-password-requirements]').forEach((requirements) => {
+        const passwordInput = requirements.closest('form')?.querySelector('[data-password-input]');
+        if (!passwordInput) {
+            return;
+        }
+
+        const updateRequirements = () => {
+            const password = passwordInput.value;
+            const satisfiedRules = {
+                length: password.length >= 8,
+                uppercase: /[A-Z]/.test(password),
+                lowercase: /[a-z]/.test(password),
+                number: /[0-9]/.test(password),
+                symbol: /[^A-Za-z0-9]/.test(password),
+            };
+
+            requirements.querySelectorAll('[data-password-rule]').forEach((item) => {
+                const isSatisfied = satisfiedRules[item.dataset.passwordRule];
+                item.dataset.valid = String(isSatisfied);
+                item.querySelector('i').className = `fa ${isSatisfied ? 'fa-circle-check' : 'fa-circle'}`;
+                item.querySelector('[data-password-rule-status]').textContent = isSatisfied ? 'Met' : 'Not met';
+            });
+        };
+
+        passwordInput.addEventListener('input', updateRequirements);
+        updateRequirements();
     });
 
     const noticeSelector = '.system-message-toast, .system-message-modal, .alert';
@@ -264,6 +418,30 @@ document.addEventListener('DOMContentLoaded', () => {
         const toDateInput = filters.querySelector('[data-booking-to]');
         const sortButton = filters.querySelector('[data-booking-sort]');
         const panels = root.querySelectorAll('[data-booking-filter-panel]');
+        const storageKey = `mctbs-booking-filters:${window.location.pathname}`;
+        const savedFilters = JSON.parse(sessionStorage.getItem(storageKey) || '{}');
+
+        if (searchInput && typeof savedFilters.search === 'string') {
+            searchInput.value = savedFilters.search;
+        }
+        if (fromDateInput && typeof savedFilters.fromDate === 'string') {
+            fromDateInput.value = savedFilters.fromDate;
+        }
+        if (toDateInput && typeof savedFilters.toDate === 'string') {
+            toDateInput.value = savedFilters.toDate;
+        }
+        if (sortButton && ['newest', 'oldest'].includes(savedFilters.direction)) {
+            sortButton.dataset.direction = savedFilters.direction;
+        }
+
+        const persistFilters = () => {
+            sessionStorage.setItem(storageKey, JSON.stringify({
+                search: searchInput?.value ?? '',
+                fromDate: fromDateInput?.value ?? '',
+                toDate: toDateInput?.value ?? '',
+                direction: sortButton?.dataset.direction ?? 'newest',
+            }));
+        };
 
         const updateSortButton = () => {
             if (!sortButton) {
@@ -337,15 +515,31 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         filters.addEventListener('submit', (event) => event.preventDefault());
-        searchInput?.addEventListener('input', applyFilters);
-        fromDateInput?.addEventListener('input', applyFilters);
-        fromDateInput?.addEventListener('change', applyFilters);
-        toDateInput?.addEventListener('input', applyFilters);
-        toDateInput?.addEventListener('change', applyFilters);
+        searchInput?.addEventListener('input', () => {
+            applyFilters();
+            persistFilters();
+        });
+        fromDateInput?.addEventListener('input', () => {
+            applyFilters();
+            persistFilters();
+        });
+        fromDateInput?.addEventListener('change', () => {
+            applyFilters();
+            persistFilters();
+        });
+        toDateInput?.addEventListener('input', () => {
+            applyFilters();
+            persistFilters();
+        });
+        toDateInput?.addEventListener('change', () => {
+            applyFilters();
+            persistFilters();
+        });
         sortButton?.addEventListener('click', () => {
             sortButton.dataset.direction = sortButton.dataset.direction === 'oldest' ? 'newest' : 'oldest';
             updateSortButton();
             applyFilters();
+            persistFilters();
         });
         filters.addEventListener('reset', () => {
             window.setTimeout(() => {
@@ -354,6 +548,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     updateSortButton();
                 }
                 applyFilters();
+                persistFilters();
             }, 0);
         });
 
@@ -632,6 +827,19 @@ document.addEventListener('DOMContentLoaded', () => {
             panes.forEach((pane) => pane.classList.remove('active'));
             button.classList.add('active');
             document.getElementById(button.dataset.tab)?.classList.add('active');
+
+            if (tabs.closest('[data-booking-filter-root]')) {
+                const selectedTab = button.dataset.tab.replace('-bookings', '');
+                const url = new URL(window.location.href);
+
+                if (selectedTab === 'pending') {
+                    url.searchParams.delete('tab');
+                } else {
+                    url.searchParams.set('tab', selectedTab);
+                }
+
+                window.history.replaceState({}, '', url);
+            }
         }
     });
 });
@@ -1360,6 +1568,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         const items = [...list.querySelectorAll('[data-chat-inbox-item]')];
+        const storageKey = `mctbs-chat-search:${window.location.pathname}${window.location.search}`;
+        input.value = sessionStorage.getItem(storageKey) ?? '';
         const applySearch = () => {
             const searchTerm = input.value.trim().toLocaleLowerCase();
             let visibleCount = 0;
@@ -1381,9 +1591,13 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         form.addEventListener('submit', (event) => event.preventDefault());
-        input.addEventListener('input', applySearch);
+        input.addEventListener('input', () => {
+            sessionStorage.setItem(storageKey, input.value);
+            applySearch();
+        });
         clearButton?.addEventListener('click', () => {
             input.value = '';
+            sessionStorage.removeItem(storageKey);
             applySearch();
             input.focus();
         });

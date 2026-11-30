@@ -20,16 +20,25 @@ use App\Http\Controllers\Owner\HouseController as OwnerHouseController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\PublicVisitorConversationController;
 use App\Http\Controllers\Staff\DashboardController as StaffDashboardController;
+use App\Http\Middleware\RedirectStaffFromPublicBrowsing;
 use App\Livewire\Guest\BookingForm;
 use App\Livewire\Owner\WalkInBookingForm;
 use Illuminate\Support\Facades\Route;
 
 // Public browsing — no auth required
-Route::get('/', [PublicController::class, 'home'])->name('home');
-Route::get('/transients', [PublicController::class, 'transients'])->name('public.transients');
-Route::get('/houses/{house}', [PublicController::class, 'house'])->name('public.house');
+Route::get('/', [PublicController::class, 'home'])
+    ->middleware(RedirectStaffFromPublicBrowsing::class)
+    ->name('home');
+Route::get('/transients', [PublicController::class, 'transients'])
+    ->middleware(RedirectStaffFromPublicBrowsing::class)
+    ->name('public.transients');
+Route::get('/houses/{house}', [PublicController::class, 'house'])
+    ->middleware(RedirectStaffFromPublicBrowsing::class)
+    ->name('public.house');
 Route::post('/houses/{house}/inquiries', [PublicController::class, 'sendHouseInquiry'])->middleware('throttle:5,1')->name('public.houses.inquiries.store');
-Route::get('/units/{unit}', [PublicController::class, 'unit'])->name('public.unit');
+Route::get('/units/{unit}', [PublicController::class, 'unit'])
+    ->middleware(RedirectStaffFromPublicBrowsing::class)
+    ->name('public.unit');
 Route::post('/units/{unit}/questions', [PublicController::class, 'unitQuestion'])
     ->middleware('throttle:10,1')
     ->name('public.units.questions.store');
@@ -326,16 +335,12 @@ Route::middleware(['auth', 'role:staff'])->prefix('staff')->name('staff.')->grou
     Route::put('/houses/{house}', [OwnerHouseController::class, 'update'])->name('houses.update');
     Route::put('/houses/{house}/availability', [OwnerHouseController::class, 'updateHouseAvailability'])->name('houses.availability');
     Route::get('/houses/{house}/units', [OwnerHouseController::class, 'units'])->name('houses.units');
-    Route::get('/houses/{house}/units/create', [OwnerHouseController::class, 'createUnit'])->name('houses.units.create');
-    Route::post('/houses/{house}/units', [OwnerHouseController::class, 'storeUnit'])->name('houses.units.store');
     Route::post('/houses/{house}/units/{unit}/archive', [OwnerHouseController::class, 'archiveUnit'])->name('houses.units.archive');
     Route::post('/houses/{house}/units/{unit}/restore', [OwnerHouseController::class, 'restoreUnit'])->name('houses.units.restore');
     Route::delete('/houses/{house}/units/{unit}/permanently', [OwnerHouseController::class, 'permanentlyDeleteUnit'])->name('houses.units.permanently-delete');
     Route::get('/houses/{house}/units/{unit}/edit', [OwnerHouseController::class, 'editUnit'])->name('houses.units.edit');
     Route::put('/houses/{house}/units/{unit}', [OwnerHouseController::class, 'updateUnit'])->name('houses.units.update');
     Route::put('/houses/{house}/units/{unit}/availability', [OwnerHouseController::class, 'updateUnitAvailability'])->name('houses.units.availability');
-    Route::get('/reports/excel', [BookingWorkflowController::class, 'downloadExcel'])->name('reports.excel');
-    Route::get('/reports/pdf', [BookingWorkflowController::class, 'downloadPdf'])->name('reports.pdf');
     Route::get('/bookings', [BookingWorkflowController::class, 'index'])->name('bookings.index');
     Route::get('/bookings/create', WalkInBookingForm::class)->name('bookings.create');
     Route::get('/bookings/{bookingId}', [BookingWorkflowController::class, 'show'])->name('bookings.show');

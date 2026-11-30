@@ -45,15 +45,34 @@ test('guest registration creates an account and provides the public browsing and
         ->assertSee('New');
 });
 
-test('registration labels required fields and describes the enforced password requirements', function () {
+test('registration labels required fields and shows live password requirements', function () {
     $this->get(route('register'))
         ->assertOk()
+        ->assertSee('data-register-initial-step="1"', false)
+        ->assertSee('data-register-stage="1"', false)
+        ->assertSee('data-register-stage="2"', false)
+        ->assertSee('data-register-next', false)
+        ->assertSee('data-register-back', false)
+        ->assertSee('data-register-account-link', false)
+        ->assertSee('data-typewriter', false)
         ->assertSee('First Name')
         ->assertSee('Last Name')
         ->assertSee('field-requirement">Required', false)
         ->assertSee('Phone Number')
         ->assertSee('field-requirement">Optional', false)
-        ->assertSee('At least 8 characters, with uppercase (A-Z) and lowercase letters (a-z), a number (0-9), and a symbol (!@#$%^&*()-+).', false);
+        ->assertSee('data-password-requirements', false)
+        ->assertSee('At least 8 characters')
+        ->assertSee('At least one uppercase letter')
+        ->assertSee('At least one lowercase letter')
+        ->assertSee('At least one number')
+        ->assertSee('At least one symbol')
+        ->assertSee('data-auth-back', false);
+
+    $this->get(route('login'))
+        ->assertOk()
+        ->assertSee('data-auth-back', false)
+        ->assertSee('data-typewriter', false)
+        ->assertSee('A modern booking system designed for Baguio transient house services.');
 });
 
 test('registration rejects passwords that do not include a symbol', function () {
@@ -68,6 +87,9 @@ test('registration rejects passwords that do not include a symbol', function () 
         ])
         ->assertRedirect(route('register'))
         ->assertSessionHasErrors('password');
+
+    $this->get(route('register'))
+        ->assertSee('data-register-initial-step="2"', false);
 
     $this->assertDatabaseMissing('users', ['email' => 'weak-password@example.com']);
 });

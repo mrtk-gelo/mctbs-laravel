@@ -49,7 +49,7 @@ class AssistanceService
             ['house_id' => $houseId],
             [
                 'welcome_message' => 'Hello! Welcome to MCTBS. How can we help you today?',
-                'handoff_message' => 'Your message has been received. A member of our team will assist you as soon as possible.',
+                'handoff_message' => 'Thank you for reaching out. Our staff will respond as soon as possible.',
             ]
         );
     }
@@ -306,7 +306,7 @@ class AssistanceService
     public function handoff(Conversation $conversation): void
     {
         $message = $conversation->messages()->create([
-            'message' => 'Your message has been received. A member of our team will assist you as soon as possible.',
+            'message' => 'Thank you for reaching out. Our staff will respond as soon as possible.',
             'message_type' => 'system',
             'sender_type' => 'system',
             'sent_at' => now(),
