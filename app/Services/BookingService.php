@@ -89,7 +89,22 @@ class BookingService
             ? max(0, $payingGuestCount - $standardCapacity)
             : 0;
         $extraGuestFee = (float) ($unit->extra_guest_fee ?? 0);
-        $roomSubtotal = $pricingMode === 'Per Head'
+        $pricingTierType = null;
+        $pricingTiers = null;
+
+        if ($pricingMode === 'Mixed') {
+            $pricingTiers = $unit->pricing_tiers ?? [];
+            $selectedTier = collect($pricingTiers)
+                ->filter(fn (array $tier): bool => (int) $tier['min_guest_count'] <= $payingGuestCount)
+                ->sortByDesc('min_guest_count')
+                ->first() ?? $pricingTiers[0];
+            $pricingTierType = $selectedTier['pricing_type'];
+            $nightlyRate = (float) $selectedTier['price'];
+        }
+
+        $chargesPerHead = $pricingMode === 'Per Head'
+            || ($pricingMode === 'Mixed' && $pricingTierType === 'per_head');
+        $roomSubtotal = $chargesPerHead
             ? round($nights * $nightlyRate * $payingGuestCount, 2)
             : round($nights * $nightlyRate, 2);
         $extraGuestTotal = round($extraGuestCount * $extraGuestFee * $nights, 2);
@@ -98,6 +113,8 @@ class BookingService
         return [
             'nights' => $nights,
             'pricing_mode' => $pricingMode,
+            'pricing_tiers' => $pricingTiers,
+            'pricing_tier_type' => $pricingTierType,
             'nightly_rate' => $nightlyRate,
             'room_subtotal' => $roomSubtotal,
             'extra_guest_count' => $extraGuestCount,
@@ -117,7 +134,8 @@ class BookingService
             return [];
         }
 
-        if ($pricing['pricing_mode'] === 'Per Head') {
+        if ($pricing['pricing_mode'] === 'Per Head'
+            || ($pricing['pricing_mode'] === 'Mixed' && $pricing['pricing_tier_type'] === 'per_head')) {
             $shareCents = (int) round((float) $pricing['nightly_rate'] * (int) $pricing['nights'] * 100);
 
             return array_fill(0, $payingGuestCount, number_format($shareCents / 100, 2, '.', ''));
@@ -256,6 +274,8 @@ class BookingService
                 'child_count' => $data['child_count'],
                 'total_price' => $pricing['total'],
                 'pricing_mode' => $pricing['pricing_mode'],
+                'pricing_tiers' => $pricing['pricing_tiers'],
+                'pricing_tier_type' => $pricing['pricing_tier_type'],
                 'nightly_rate' => $pricing['nightly_rate'],
                 'room_subtotal' => $pricing['room_subtotal'],
                 'extra_guest_count' => $pricing['extra_guest_count'],
@@ -376,6 +396,14 @@ class BookingService
             if (! is_string($idReference) || trim($idReference) === '' || mb_strlen($idReference) > 100) {
                 throw ValidationException::withMessages([
                     'senior_ids' => 'Each Senior Citizen or PWD ID reference is required and must not exceed 100 characters.',
+                ]);
+            }
+        }
+
+        foreach ($pwdIds as $index => $pwdId) {
+            if (! is_string($pwdId) || preg_match('/\A[0-9]{16}\z/', $pwdId) !== 1) {
+                throw ValidationException::withMessages([
+                    "pwd_ids.{$index}" => 'PWD ID must contain exactly 16 digits (0-9).',
                 ]);
             }
         }

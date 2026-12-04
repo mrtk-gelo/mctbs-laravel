@@ -1,5 +1,6 @@
 <?php
 
+use App\Mail\AccountInvitation;
 use App\Models\Invitation;
 use App\Models\Role;
 use App\Models\TransientHouse;
@@ -9,6 +10,7 @@ use App\Services\BookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
@@ -33,16 +35,16 @@ function lifecycleUser(string $role, string $email, array $attributes = []): Use
 }
 
 test('account admin can deactivate and reactivate an owner', function () {
-    $sysadmin = lifecycleUser('Account Admin', 'lifecycle-sysadmin@example.com');
+    $accountAdmin = lifecycleUser('Account Admin', 'lifecycle-account-admin@example.com');
     $owner = lifecycleUser('Owner', 'lifecycle-owner@example.com');
 
-    $this->actingAs($sysadmin)
+    $this->actingAs($accountAdmin)
         ->post(route('accadmin.owners.deactivate', $owner->user_id))
         ->assertRedirect(route('accadmin.owners.index'));
 
     expect($owner->fresh()->is_active)->toBeFalse()
         ->and($owner->fresh()->deactivated_at)->not->toBeNull()
-        ->and($owner->fresh()->deactivated_by)->toBe($sysadmin->user_id);
+        ->and($owner->fresh()->deactivated_by)->toBe($accountAdmin->user_id);
 
     $this->get(route('accadmin.owners.deactivated'))
         ->assertOk()
@@ -53,6 +55,39 @@ test('account admin can deactivate and reactivate an owner', function () {
 
     expect($owner->fresh()->is_active)->toBeTrue()
         ->and($owner->fresh()->deactivated_at)->toBeNull();
+});
+
+test('dashboard owner actions return to the dashboard', function () {
+    Mail::fake();
+    $accountAdmin = lifecycleUser('Account Admin', 'dashboard-actions-admin@example.com');
+    $owner = lifecycleUser('Owner', 'dashboard-actions-owner@example.com');
+    $deactivatedOwner = lifecycleUser('Owner', 'dashboard-reactivate-owner@example.com', ['is_active' => false]);
+    $invitation = Invitation::create([
+        'invited_by' => $accountAdmin->user_id,
+        'role_id' => lifecycleRole('Owner')->role_id,
+        'email' => 'dashboard-resend-owner@example.com',
+        'token' => 'dashboard-expired-invitation-token',
+        'expires_at' => now()->subMinute(),
+    ]);
+
+    $this->actingAs($accountAdmin)
+        ->post(route('accadmin.owners.deactivate', $owner->user_id), ['from_dashboard' => '1'])
+        ->assertRedirect(route('accadmin.dashboard'));
+
+    expect($owner->fresh()->is_active)->toBeFalse();
+
+    $this->post(route('accadmin.owners.reactivate', $deactivatedOwner->user_id), ['from_dashboard' => '1'])
+        ->assertRedirect(route('accadmin.dashboard'));
+
+    expect($deactivatedOwner->fresh()->is_active)->toBeTrue();
+
+    $this->post(route('accadmin.owners.invitations.resend', $invitation), ['from_dashboard' => '1'])
+        ->assertRedirect(route('accadmin.dashboard'));
+
+    expect($invitation->fresh()->token)->not->toBe('dashboard-expired-invitation-token')
+        ->and($invitation->fresh()->expires_at->isFuture())->toBeTrue();
+
+    Mail::assertSent(AccountInvitation::class, fn (AccountInvitation $mail): bool => $mail->hasTo('dashboard-resend-owner@example.com'));
 });
 
 test('deactivated owner login is denied with an account notice', function () {
@@ -157,12 +192,12 @@ test('owner can deactivate and reactivate staff without changing parent restrict
 });
 
 test('owner lists reuse archive-style table and pagination controls', function () {
-    $sysadmin = lifecycleUser('Account Admin', 'paged-sysadmin@example.com');
+    $accountAdmin = lifecycleUser('Account Admin', 'paged-account-admin@example.com');
     for ($index = 1; $index <= 11; $index++) {
         lifecycleUser('Owner', "paged-owner-{$index}@example.com");
     }
 
-    $this->actingAs($sysadmin)
+    $this->actingAs($accountAdmin)
         ->get(route('accadmin.owners.index'))
         ->assertOk()
         ->assertSee('Registered after')
@@ -205,10 +240,10 @@ test('owner lists reuse archive-style table and pagination controls', function (
 });
 
 test('reactivation pages render archive-style bulk selection and pagination', function () {
-    $sysadmin = lifecycleUser('Account Admin', 'reactivation-ui-admin@example.com');
+    $accountAdmin = lifecycleUser('Account Admin', 'reactivation-ui-admin@example.com');
     $inactiveOwner = lifecycleUser('Owner', 'reactivation-ui-owner@example.com', ['is_active' => false]);
 
-    $this->actingAs($sysadmin)
+    $this->actingAs($accountAdmin)
         ->get(route('accadmin.owners.deactivated'))
         ->assertOk()
         ->assertSee('Deactivated after')

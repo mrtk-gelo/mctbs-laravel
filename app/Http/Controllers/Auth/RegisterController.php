@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\Invitation;
+use App\Models\Notification;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\ConversationService;
@@ -23,6 +24,18 @@ class RegisterController extends Controller
     {
         $token = $request->query('token');
         $invite = $this->validInvite($token);
+        $expiredInvitation = $this->expiredOwnerInvitation($token);
+
+        if ($expiredInvitation) {
+            return view('auth.invitation-expired', [
+                'expiredInvitation' => $expiredInvitation,
+                'resendRequestPending' => $expiredInvitation->reminder_sent_at?->isAfter(now()->subMinutes(5)) ?? false,
+            ]);
+        }
+
+        if ($token && ! $invite) {
+            abort(410, 'This invitation link is invalid or has expired.');
+        }
 
         if (Auth::check() && ! $invite && ! $token) {
             return redirect(Auth::user()->dashboardPath());
@@ -48,7 +61,7 @@ class RegisterController extends Controller
             'email' => $request->filled('token')
                 ? []
                 : ['required', 'email', Rule::unique('users', 'email')],
-            'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()->symbols()],
+            'password' => ['required', 'confirmed', Password::min(8)->max(15)->mixedCase()->numbers()->symbols()],
             'token' => ['nullable', 'string'],
         ], [
             'terms_accepted.accepted' => 'You must accept the Terms and Conditions to create an account.',
@@ -58,6 +71,7 @@ class RegisterController extends Controller
             $invite = null;
             if (! empty($data['token'])) {
                 $invite = Invitation::where('token', $data['token'])
+                    ->whereDoesntHave('invitee')
                     ->lockForUpdate()
                     ->first();
 
@@ -122,6 +136,54 @@ class RegisterController extends Controller
         return redirect($user->dashboardPath());
     }
 
+    public function requestInvitationResend(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'token' => ['required', 'string'],
+        ]);
+
+        $adminWasRecentlyNotified = DB::transaction(function () use ($data): bool {
+            $invitation = Invitation::query()
+                ->where('token', $data['token'])
+                ->whereNull('used_at')
+                ->where('expires_at', '<=', now())
+                ->whereHas('role', fn ($query) => $query->where('name', 'Owner'))
+                ->whereDoesntHave('invitee')
+                ->whereHas('invitedBy', fn ($query) => $query
+                    ->where('is_active', true)
+                    ->whereHas('role', fn ($roleQuery) => $roleQuery->where('name', 'Account Admin')))
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($invitation->reminder_sent_at?->isAfter(now()->subMinutes(5))) {
+                return true;
+            }
+
+            Notification::create([
+                'user_id' => $invitation->invited_by,
+                'booking_id' => null,
+                'type' => 'invitation_resend_requested',
+                'title' => 'Owner requested a new invitation link',
+                'message' => "The owner invitation for {$invitation->email} has expired. The invitee requested a new link. Review it on the Account Admin dashboard.",
+                'is_read' => false,
+                'created_at' => now(),
+            ]);
+
+            $invitation->reminder_sent_at = now();
+            $invitation->save();
+
+            return false;
+        });
+
+        $message = $adminWasRecentlyNotified
+            ? 'The Account Admin was notified recently. Please allow time for them to respond.'
+            : 'Your request was sent to the Account Admin. They will review it and resend the link if appropriate.';
+
+        return redirect()
+            ->route('register', ['token' => $data['token']])
+            ->with('success', $message);
+    }
+
     protected function validInvite(mixed $token): ?Invitation
     {
         if (! is_string($token) || $token === '') {
@@ -131,7 +193,26 @@ class RegisterController extends Controller
         return Invitation::where('token', $token)
             ->whereNull('used_at')
             ->where('expires_at', '>', now())
+            ->whereDoesntHave('invitee')
             ->with('role')
+            ->first();
+    }
+
+    protected function expiredOwnerInvitation(mixed $token): ?Invitation
+    {
+        if (! is_string($token) || $token === '') {
+            return null;
+        }
+
+        return Invitation::query()
+            ->where('token', $token)
+            ->whereNull('used_at')
+            ->where('expires_at', '<=', now())
+            ->whereHas('role', fn ($query) => $query->where('name', 'Owner'))
+            ->whereDoesntHave('invitee')
+            ->whereHas('invitedBy', fn ($query) => $query
+                ->where('is_active', true)
+                ->whereHas('role', fn ($roleQuery) => $roleQuery->where('name', 'Account Admin')))
             ->first();
     }
 }

@@ -33,8 +33,13 @@
             border-radius: var(--radius);
             background: var(--card);
             cursor: pointer;
+            font: inherit;
             font-weight: 600;
             text-align: center;
+        }
+        .downpayment-method-paymongo {
+            border-style: dashed;
+            color: var(--text-muted);
         }
         .downpayment-method-input:checked + .downpayment-method-tab {
             border-color: var(--accent);
@@ -45,12 +50,73 @@
             outline: 2px solid var(--accent);
             outline-offset: 2px;
         }
-        .downpayment-method-instructions { display: none; }
+        .downpayment-method-instructions {
+            display: none;
+            grid-column: 1 / -1;
+            margin: 0;
+            padding: 16px;
+            border-color: var(--border);
+            background: var(--surface, var(--card));
+            color: var(--text);
+        }
         .downpayment-method-instructions-default { display: block; }
         #downpayment-gcash:checked ~ .downpayment-method-instructions-gcash,
         #downpayment-bank:checked ~ .downpayment-method-instructions-bank { display: block; }
         #downpayment-gcash:checked ~ .downpayment-method-instructions-default,
         #downpayment-bank:checked ~ .downpayment-method-instructions-default { display: none; }
+        .downpayment-qr-placeholder {
+            display: grid;
+            width: 132px;
+            min-height: 132px;
+            align-content: center;
+            justify-items: center;
+            gap: 8px;
+            padding: 12px;
+            border: 1px dashed var(--border);
+            border-radius: 10px;
+            background: var(--card);
+            color: var(--text-muted);
+            font-size: 11px;
+            text-align: center;
+        }
+        .downpayment-qr-placeholder i { color: var(--accent); font-size: 36px; }
+        .downpayment-instruction-content { min-width: 0; }
+        .downpayment-gcash-details {
+            display: grid;
+            justify-items: center;
+            gap: 7px;
+            text-align: center;
+        }
+        .downpayment-gcash-label { color: var(--text-muted); font-size: 11px; }
+        .downpayment-payment-detail {
+            display: block;
+            color: var(--heading-color);
+            font-size: 18px;
+            letter-spacing: .02em;
+        }
+        .downpayment-steps {
+            display: grid;
+            gap: 5px;
+            width: 100%;
+            margin: 8px 0 0;
+            padding-left: 18px;
+            color: var(--text-muted);
+            font-size: 12px;
+            line-height: 1.45;
+            text-align: left;
+        }
+        .downpayment-steps strong { color: var(--heading-color); font-size: 10px; letter-spacing: .03em; }
+        .downpayment-bank-detail {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 4px 12px;
+            padding: 6px 0;
+            border-bottom: 1px solid var(--border);
+            font-size: 12px;
+        }
+        .downpayment-bank-detail span { color: var(--text-muted); }
+        .downpayment-bank-detail strong { color: var(--heading-color); }
         .downpayment-breakdown-total {
             border-top: 1px solid var(--border);
             padding-top: 12px;
@@ -87,6 +153,7 @@
         @media (max-width: 640px) {
             .downpayment-layout { grid-template-columns: minmax(0, 1fr); }
             .downpayment-breakdown-column { grid-column: auto; }
+            .downpayment-qr-placeholder { width: 112px; min-height: 112px; }
         }
     </style>
 
@@ -110,11 +177,11 @@
                 ? $activeGuests->where('is_free_child', false)->count()
                 : null;
             $nightlyRate = (float) ($booking->nightly_rate ?? $booking->unit->price);
-            $roomQuantity = ($booking->pricing_mode ?? 'Per Unit') === 'Per Head'
+            $roomQuantity = $booking->usesPerHeadPricing()
                 ? ($payingGuestCount === null ? 'Paying guests as booked' : $payingGuestCount.' paying guests').' × '.$nights.' nights'
                 : $nights.' nights';
             $roomPrice = '₱'.number_format($nightlyRate, 2)
-                .(($booking->pricing_mode ?? 'Per Unit') === 'Per Head' ? ' / guest / night' : ' / unit / night');
+                .($booking->usesPerHeadPricing() ? ' / guest / night' : ' / unit / night');
         @endphp
 
         <div class="downpayment-layout">

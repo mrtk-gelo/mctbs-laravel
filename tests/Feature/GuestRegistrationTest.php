@@ -32,6 +32,8 @@ test('guest registration creates an account and provides the public browsing and
     $this->get(route('home'))
         ->assertSee('Bookings')
         ->assertSee('data-scroll-nav="transients"', false)
+        ->assertSee(asset('img/hero-bg.png'), false)
+        ->assertSee(asset('img/mctbs-mark.png'), false)
         ->assertSee('Home')
         ->assertSee('Transients')
         ->assertSee('class="profile-btn"', false)
@@ -43,15 +45,35 @@ test('guest registration creates an account and provides the public browsing and
         ->assertSee('New');
 });
 
-test('registration labels required fields and describes the enforced password requirements', function () {
+test('registration labels required fields and shows live password requirements', function () {
     $this->get(route('register'))
         ->assertOk()
+        ->assertSee('data-register-initial-step="1"', false)
+        ->assertSee('data-register-stage="1"', false)
+        ->assertSee('data-register-stage="2"', false)
+        ->assertSee('data-register-next', false)
+        ->assertSee('data-register-back', false)
+        ->assertSee('data-register-account-link', false)
+        ->assertSee('data-typewriter', false)
         ->assertSee('First Name')
         ->assertSee('Last Name')
         ->assertSee('field-requirement">Required', false)
         ->assertSee('Phone Number')
         ->assertSee('field-requirement">Optional', false)
-        ->assertSee('At least 8 characters, with uppercase (A-Z) and lowercase letters (a-z), a number (0-9), and a symbol (!@#$%^&*()-+).', false);
+        ->assertSee('data-password-requirements', false)
+        ->assertSee('minlength="8" maxlength="15"', false)
+        ->assertSee('8 to 15 characters')
+        ->assertSee('At least one uppercase letter')
+        ->assertSee('At least one lowercase letter')
+        ->assertSee('At least one number')
+        ->assertSee('At least one symbol')
+        ->assertSee('data-auth-back', false);
+
+    $this->get(route('login'))
+        ->assertOk()
+        ->assertSee('data-auth-back', false)
+        ->assertSee('data-typewriter', false)
+        ->assertSee('A modern booking system designed for Baguio transient house services.');
 });
 
 test('registration rejects passwords that do not include a symbol', function () {
@@ -60,15 +82,47 @@ test('registration rejects passwords that do not include a symbol', function () 
             'first_name' => 'New',
             'last_name' => 'Guest',
             'email' => 'weak-password@example.com',
-            'password' => 'GuestPassword123',
-            'password_confirmation' => 'GuestPassword123',
+            'password' => 'GuestPass123',
+            'password_confirmation' => 'GuestPass123',
             'terms_accepted' => '1',
         ])
         ->assertRedirect(route('register'))
         ->assertSessionHasErrors('password');
 
+    $this->get(route('register'))
+        ->assertSee('data-register-initial-step="2"', false);
+
     $this->assertDatabaseMissing('users', ['email' => 'weak-password@example.com']);
 });
+
+test('registration accepts passwords from 8 to 15 characters only', function (string $password, bool $isAccepted) {
+    $email = 'password-length-'.strlen($password).'@example.com';
+
+    $response = $this->from(route('register'))
+        ->post(route('register.store'), [
+            'first_name' => 'New',
+            'last_name' => 'Guest',
+            'email' => $email,
+            'password' => $password,
+            'password_confirmation' => $password,
+            'terms_accepted' => '1',
+        ]);
+
+    if ($isAccepted) {
+        $response->assertRedirect(route('home'));
+
+        $user = User::where('email', $email)->firstOrFail();
+        expect(Hash::check($password, $user->password))->toBeTrue();
+    } else {
+        $response->assertRedirect(route('register'))->assertSessionHasErrors('password');
+        $this->assertDatabaseMissing('users', ['email' => $email]);
+    }
+})->with([
+    '7 characters' => ['Abcde1!', false],
+    '8 characters' => ['Abcdef1!', true],
+    '15 characters' => ['Abcdefghijk1!XY', true],
+    '16 characters' => ['Abcdefghijk1!XYZ', false],
+]);
 
 test('an existing guest can log in and see their bookings from the finalized schema', function () {
     $guest = User::create([

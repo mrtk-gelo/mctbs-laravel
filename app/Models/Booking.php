@@ -27,6 +27,8 @@ class Booking extends Model
         'total_price',
         'booking_reference',
         'pricing_mode',
+        'pricing_tiers',
+        'pricing_tier_type',
         'nightly_rate',
         'room_subtotal',
         'extra_guest_count',
@@ -60,6 +62,7 @@ class Booking extends Model
         'adult_count' => 'integer',
         'child_count' => 'integer',
         'child_free_through_age' => 'integer',
+        'pricing_tiers' => 'array',
         'total_price' => 'decimal:2',
         'nightly_rate' => 'decimal:2',
         'room_subtotal' => 'decimal:2',
@@ -110,6 +113,12 @@ class Booking extends Model
     public function displayGuestEmail(): ?string
     {
         return $this->guest?->email ?? $this->walk_in_email;
+    }
+
+    public function usesPerHeadPricing(): bool
+    {
+        return $this->pricing_mode === 'Per Head'
+            || ($this->pricing_mode === 'Mixed' && $this->pricing_tier_type === 'per_head');
     }
 
     public function displayGuestPhone(): ?string

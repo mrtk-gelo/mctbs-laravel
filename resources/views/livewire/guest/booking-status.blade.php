@@ -10,14 +10,18 @@
     };
     $paymentBadge = $canonicalStatus === \App\Support\BookingStatus::ACCEPTED
         ? ($hasUnderReviewPayment ? 'badge-pending' : 'badge-unpaid')
-        : ($verifiedPaymentTotal >= $checkoutTotal
+        : ($netBalance < 0
+            ? 'badge-verified'
+            : ($netBalance === 0.0
             ? 'badge-paid'
-            : ($verifiedPaymentTotal > 0 ? 'badge-downpaid' : 'badge-pending'));
+            : ($verifiedPaymentTotal > 0 ? 'badge-downpaid' : 'badge-pending')));
     $paymentLabel = $canonicalStatus === \App\Support\BookingStatus::ACCEPTED
         ? ($hasUnderReviewPayment ? 'Downpayment under review' : 'Downpayment due')
-        : ($verifiedPaymentTotal >= $checkoutTotal
+        : ($netBalance < 0
+            ? 'Refunded'
+            : ($netBalance === 0.0
             ? 'Paid'
-            : ($verifiedPaymentTotal > 0 ? 'Balance due at checkout' : 'Due at checkout'));
+            : ($verifiedPaymentTotal > 0 ? 'Balance due at checkout' : 'Due at checkout')));
     $progressStep = match ($canonicalStatus) {
         \App\Support\BookingStatus::PENDING => 2,
         \App\Support\BookingStatus::ACCEPTED => 3,
@@ -43,14 +47,28 @@
     </div>
 
     @if ($booking->status === \App\Support\BookingStatus::ACCEPTED)
-        <div class="alert alert-info mb-3" role="status">
-            <i class="fa fa-clock"></i>
-            <span>Booking accepted. Pay ₱{{ number_format($downpaymentAmount, 2) }} to confirm.</span>
-        </div>
-    @elseif (in_array($booking->status, [\App\Support\BookingStatus::CONFIRMED, \App\Support\BookingStatus::CHECKED_IN], true))
+        @unless ($hasUnderReviewPayment)
+            <div class="alert alert-info mb-3" role="status">
+                <i class="fa fa-clock"></i>
+                <span>Booking accepted. Pay ₱{{ number_format($downpaymentAmount, 2) }} to confirm.</span>
+            </div>
+        @endunless
+    @elseif (in_array($booking->status, [
+        \App\Support\BookingStatus::CONFIRMED,
+        \App\Support\BookingStatus::CHECKED_IN,
+        \App\Support\BookingStatus::COMPLETED,
+    ], true))
         <div class="alert alert-success mb-3" role="status">
             <i class="fa fa-check-circle"></i>
-            <span>Downpayment verified. Pay any remaining balance at checkout.</span>
+            <span>
+                @if ($netBalance < 0)
+                    Refund recorded: ₱{{ number_format(abs($netBalance), 2) }}.
+                @elseif ($netBalance === 0.0)
+                    Payment complete.
+                @else
+                    Downpayment verified. Pay any remaining balance at checkout.
+                @endif
+            </span>
         </div>
     @elseif ($booking->status === \App\Support\BookingStatus::REJECTED && $booking->rejection_reason)
         <div class="alert alert-danger mb-3" role="alert">
@@ -81,14 +99,6 @@
     @if ($booking->status === \App\Support\BookingStatus::PENDING)
         <div class="mb-3">
             <p class="text-muted mb-0">Waiting for review.</p>
-        </div>
-    @elseif ($verifiedPaymentTotal >= $checkoutTotal)
-        <div class="mb-3">
-            <p class="text-muted mb-0">Payment complete.</p>
-        </div>
-    @elseif ($hasUnderReviewPayment)
-        <div class="mb-3">
-            <p class="alert alert-info mb-0" role="status">Payment under review.</p>
         </div>
     @endif
 </div>

@@ -116,7 +116,7 @@
                                 data-open-arrival-review="{{ $booking->booking_id }}"
                                 aria-haspopup="dialog"
                                 aria-controls="arrival-review-{{ $booking->booking_id }}"
-                            >Review &amp; Check-in</button>
+                            >Review</button>
                         </article>
                         @include('partials.arrival-review-dialog', [
                             'booking' => $booking,

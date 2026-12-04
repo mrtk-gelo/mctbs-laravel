@@ -22,7 +22,7 @@ class BookingFinancialContract
         $verifiedPayments = self::verifiedPayments($booking);
         $completedRefunds = self::completedRefunds($booking);
 
-        return round(max(0.0, $finalAmountDue - $verifiedPayments + $completedRefunds), 2);
+        return round($finalAmountDue - $verifiedPayments - $completedRefunds, 2);
     }
 
     public static function refundableOverpayment(Booking $booking): float

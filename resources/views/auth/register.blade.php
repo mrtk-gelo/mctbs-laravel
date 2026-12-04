@@ -4,7 +4,7 @@
 
 @section('content')
 <div class="auth-wrapper">
-    <div class="auth-left">
+    <div class="auth-left auth-left--register">
         <div class="auth-left-noise"></div>
         <div class="deco-ring deco-ring-1"></div>
         <div class="deco-ring deco-ring-2"></div>
@@ -17,12 +17,16 @@
 
             <h1 class="left-heading">Motal and Contero's<br>Transient Booking System</h1>
             <span class="heading-accent"></span>
-            <p class="left-subheader">A modern booking system designed for Baguio transient house services.</p>
+            <p class="left-subheader" data-typewriter aria-label="A modern booking system designed for Baguio transient house services.">A modern booking system designed for Baguio transient house services.</p>
         </div>
     </div>
 
-    <div class="auth-right">
-        <div class="auth-card">
+    <div class="auth-right auth-right--register">
+        <div class="auth-card auth-card--register">
+            <a class="auth-back-link" href="{{ route('home') }}" data-auth-back>
+                <i class="fa fa-arrow-left" aria-hidden="true"></i> Go back
+            </a>
+
             @if ($invite)
                 <div class="card-eyebrow">
                     <span class="card-eyebrow-dot"></span>
@@ -40,104 +44,152 @@
             <h2 class="card-title">
                 {{ $invite ? 'Complete your account setup' : 'Create your account' }}
             </h2>
-            <p class="card-subtitle">Fill in your details to get started.</p>
+            <p class="card-subtitle">Create your account in two quick steps.</p>
 
-            <form method="POST" action="{{ route('register') }}" autocomplete="on">
+            @php($registrationStartsAtPassword = ! ($errors->has('first_name') || $errors->has('last_name') || $errors->has('email') || $errors->has('phone')) && ($errors->has('password') || $errors->has('password_confirmation') || $errors->has('terms_accepted')))
+
+            <form method="POST" action="{{ route('register') }}" autocomplete="on" class="auth-register-form" data-register-form data-register-initial-step="{{ $registrationStartsAtPassword ? 2 : 1 }}">
                 @csrf
                 @if ($token)
                     <input type="hidden" name="token" value="{{ $token }}">
                 @endif
 
-                <div class="form-row">
-                    <div class="form-field">
-                        <label for="first_name">First Name <span class="field-requirement">Required</span></label>
-                        <div class="input-wrap">
-                            <i class="fa fa-user input-icon"></i>
-                            <input id="first_name" type="text" name="first_name" value="{{ old('first_name') }}" placeholder="Juan" required>
+                <div class="register-progress" data-register-progress aria-label="Registration progress">
+                    <div class="register-progress-track" role="progressbar" aria-label="Registration steps" aria-valuemin="0" aria-valuemax="2" aria-valuenow="{{ $registrationStartsAtPassword ? 2 : 1 }}">
+                        <span data-register-progress-bar style="width: {{ $registrationStartsAtPassword ? '100%' : '50%' }}"></span>
+                    </div>
+                    <ol class="register-progress-steps">
+                        <li data-register-progress-step="1" @if (! $registrationStartsAtPassword) aria-current="step" @endif>
+                            <span class="register-progress-number">1</span>
+                            <span>Personal details</span>
+                        </li>
+                        <li data-register-progress-step="2" @if ($registrationStartsAtPassword) aria-current="step" @endif>
+                            <span class="register-progress-number">2</span>
+                            <span>Secure account</span>
+                        </li>
+                    </ol>
+                    <p class="register-progress-status" data-register-step-status aria-live="polite">
+                        Step {{ $registrationStartsAtPassword ? 2 : 1 }} of 2: {{ $registrationStartsAtPassword ? 'Secure account' : 'Personal details' }}
+                    </p>
+                </div>
+
+                <section class="register-step" data-register-stage="1" aria-labelledby="registration-stage-one-title">
+                    <h3 class="register-step-title" id="registration-stage-one-title">Your personal details</h3>
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="first_name">First Name <span class="field-requirement">Required</span></label>
+                            <div class="input-wrap">
+                                <i class="fa fa-user input-icon"></i>
+                                <input id="first_name" type="text" name="first_name" value="{{ old('first_name') }}" placeholder="Juan" autocomplete="given-name" required>
+                            </div>
+                            @error('first_name')
+                                <div class="field-error">{{ $message }}</div>
+                            @enderror
                         </div>
-                        @error('first_name')
+
+                        <div class="form-field">
+                            <label for="last_name">Last Name <span class="field-requirement">Required</span></label>
+                            <div class="input-wrap">
+                                <i class="fa fa-user input-icon"></i>
+                                <input id="last_name" type="text" name="last_name" value="{{ old('last_name') }}" placeholder="Dela Cruz" autocomplete="family-name" required>
+                            </div>
+                            @error('last_name')
+                                <div class="field-error">{{ $message }}</div>
+                            @enderror
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-field">
+                            <label for="email">Email Address <span class="field-requirement">Required</span></label>
+                            <div class="input-wrap">
+                                <i class="fa fa-envelope input-icon"></i>
+                                <input id="email" type="email" name="email" value="{{ $invite ? $invite->email : old('email') }}" placeholder="you@email.com" autocomplete="email" {{ $invite ? 'readonly' : '' }} required>
+                            </div>
+                            @error('email')
+                                <div class="field-error">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="form-field">
+                            <label for="phone">Phone Number <span class="field-requirement">Optional</span></label>
+                            <div class="input-wrap">
+                                <i class="fa fa-phone input-icon"></i>
+                                <input id="phone" type="tel" name="phone" value="{{ old('phone') }}" placeholder="+63 912 345 6789" autocomplete="tel">
+                            </div>
+                            @error('phone')
+                                <div class="field-error">{{ $message }}</div>
+                            @enderror
+                        </div>
+                    </div>
+
+                    <button type="button" class="btn-signin register-next-button" data-register-next>
+                        Continue to password <i class="fa fa-arrow-right" aria-hidden="true"></i>
+                    </button>
+                </section>
+
+                <section class="register-step" data-register-stage="2" aria-labelledby="registration-stage-two-title">
+                    <h3 class="register-step-title" id="registration-stage-two-title">Secure your account</h3>
+                    <div class="form-field">
+                        <label for="password">Password <span class="field-requirement">Required</span></label>
+                        <div class="input-wrap">
+                            <i class="fa fa-lock input-icon"></i>
+                            <input id="password" type="password" name="password" placeholder="••••••••" autocomplete="new-password" minlength="8" maxlength="15" data-password-input required>
+                            <button type="button" class="password-toggle" aria-label="Toggle password visibility" onclick="const input = document.getElementById('password'); const value = input.type === 'password'; input.type = value ? 'text' : 'password'; this.innerHTML = value ? '<i class=\'fa fa-eye-slash\'></i>' : '<i class=\'fa fa-eye\'></i>';">
+                                <i class="fa fa-eye"></i>
+                            </button>
+                        </div>
+                        <div class="auth-password-requirements" data-password-requirements>
+                            <p>Password must contain:</p>
+                            <ul>
+                                <li data-password-rule="length"><i class="fa fa-circle" aria-hidden="true"></i><span>8 to 15 characters</span><span class="sr-only" data-password-rule-status>Not met</span></li>
+                                <li data-password-rule="uppercase"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one uppercase letter</span><span class="sr-only" data-password-rule-status>Not met</span></li>
+                                <li data-password-rule="lowercase"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one lowercase letter</span><span class="sr-only" data-password-rule-status>Not met</span></li>
+                                <li data-password-rule="number"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one number</span><span class="sr-only" data-password-rule-status>Not met</span></li>
+                                <li data-password-rule="symbol"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one symbol</span><span class="sr-only" data-password-rule-status>Not met</span></li>
+                            </ul>
+                        </div>
+                        @error('password')
                             <div class="field-error">{{ $message }}</div>
                         @enderror
                     </div>
 
                     <div class="form-field">
-                        <label for="last_name">Last Name <span class="field-requirement">Required</span></label>
+                        <label for="password_confirmation">Confirm Password <span class="field-requirement">Required</span></label>
                         <div class="input-wrap">
-                            <i class="fa fa-user input-icon"></i>
-                            <input id="last_name" type="text" name="last_name" value="{{ old('last_name') }}" placeholder="Dela Cruz" required>
+                            <i class="fa fa-lock input-icon"></i>
+                            <input id="password_confirmation" type="password" name="password_confirmation" placeholder="••••••••" autocomplete="new-password" minlength="8" maxlength="15" required>
                         </div>
-                        @error('last_name')
+                        @error('password_confirmation')
                             <div class="field-error">{{ $message }}</div>
                         @enderror
                     </div>
-                </div>
 
-                <div class="form-field">
-                    <label for="email">Email Address <span class="field-requirement">Required</span></label>
-                    <div class="input-wrap">
-                        <i class="fa fa-envelope input-icon"></i>
-                        <input id="email" type="email" name="email" value="{{ $invite ? $invite->email : old('email') }}" placeholder="you@email.com" {{ $invite ? 'readonly' : '' }} required>
+                    <div class="terms-consent">
+                        <input id="terms_accepted" type="checkbox" name="terms_accepted" value="1" @checked(old('terms_accepted')) required>
+                        <label for="terms_accepted">I have read and accept the</label>
+                        <a href="#registration-terms" data-terms-open>Terms and Conditions</a>
+                        <span class="field-requirement">Required</span>
                     </div>
-                    @error('email')
-                        <div class="field-error">{{ $message }}</div>
+                    @error('terms_accepted')
+                        <div class="field-error terms-error">{{ $message }}</div>
                     @enderror
-                </div>
 
-                <div class="form-field">
-                    <label for="phone">Phone Number <span class="field-requirement">Optional</span></label>
-                    <div class="input-wrap">
-                        <i class="fa fa-phone input-icon"></i>
-                        <input id="phone" type="text" name="phone" value="{{ old('phone') }}" placeholder="+63 912 345 6789">
-                    </div>
-                    @error('phone')
-                        <div class="field-error">{{ $message }}</div>
-                    @enderror
-                </div>
-
-                <div class="form-field">
-                    <label for="password">Password <span class="field-requirement">Required</span></label>
-                    <div class="input-wrap">
-                        <i class="fa fa-lock input-icon"></i>
-                        <input id="password" type="password" name="password" placeholder="••••••••" required>
-                        <button type="button" class="password-toggle" aria-label="Toggle password visibility" onclick="const input = document.getElementById('password'); const value = input.type === 'password'; input.type = value ? 'text' : 'password'; this.innerHTML = value ? '<i class=\'fa fa-eye-slash\'></i>' : '<i class=\'fa fa-eye\'></i>';">
-                            <i class="fa fa-eye"></i>
+                    <div class="register-step-actions">
+                        <button type="button" class="btn-register-back" data-register-back>
+                            <i class="fa fa-arrow-left" aria-hidden="true"></i> Back
+                        </button>
+                        <button type="submit" class="btn-signin">
+                            <i class="fa fa-user-plus" aria-hidden="true"></i>
+                            Create Account
                         </button>
                     </div>
-                    <p class="field-hint">At least 8 characters, with uppercase (A-Z) and lowercase letters (a-z), a number (0-9), and a symbol (!@#$%^&*()-+).</p>
-                    @error('password')
-                        <div class="field-error">{{ $message }}</div>
-                    @enderror
-                </div>
-
-                <div class="form-field">
-                    <label for="password_confirmation">Confirm Password <span class="field-requirement">Required</span></label>
-                    <div class="input-wrap">
-                        <i class="fa fa-lock input-icon"></i>
-                        <input id="password_confirmation" type="password" name="password_confirmation" placeholder="••••••••" required>
-                    </div>
-                    @error('password_confirmation')
-                        <div class="field-error">{{ $message }}</div>
-                    @enderror
-                </div>
-
-                <div class="terms-consent">
-                    <input id="terms_accepted" type="checkbox" name="terms_accepted" value="1" @checked(old('terms_accepted')) required>
-                    <label for="terms_accepted">I have read and accept the <span class="field-requirement">Required</span></label>
-                    <a href="#registration-terms" data-terms-open>Terms and Conditions</a>
-                </div>
-                @error('terms_accepted')
-                    <div class="field-error terms-error">{{ $message }}</div>
-                @enderror
-
-                <button type="submit" class="btn-signin">
-                    <i class="fa fa-user-plus"></i>
-                    Create Account
-                </button>
+                </section>
             </form>
 
             <div class="divider">or</div>
 
-            <p class="auth-link">
+            <p class="auth-link" data-register-account-link>
                 Already have an account?&nbsp;
                 <a href="{{ route('login') }}">Sign In</a>
             </p>

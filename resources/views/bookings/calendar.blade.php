@@ -19,11 +19,17 @@
             <aside class="calendar-sidebar">
                 <div class="card">
                     <div class="card-header"><span><i class="fa fa-door-open"></i> Select a unit</span></div>
-                    <div class="calendar-unit-list">
-                        @forelse ($calendarUnits as $unit)
+                    @php
+                        $orderedCalendarUnits = $calendarUnits
+                            ->sortBy(fn ($unit) => $unit->unit_id === $selectedUnit?->unit_id ? 0 : 1)
+                            ->values();
+                    @endphp
+                    <div class="calendar-unit-list" id="calendar-unit-list" data-calendar-unit-list>
+                        @forelse ($orderedCalendarUnits as $unit)
                             <a
                                 class="calendar-unit-option {{ $selectedUnit?->unit_id === $unit->unit_id ? 'active' : '' }}"
                                 href="{{ route($dashboardPrefix.'.bookings.index', ['section' => 'calendar', 'unit_id' => $unit->unit_id, 'month' => $calendarMonth->month, 'year' => $calendarMonth->year]) }}"
+                                @if ($loop->iteration > 5) hidden @endif
                             >
                                 <span class="calendar-unit-icon"><i class="fa fa-bed"></i></span>
                                 <span><strong>{{ $unit->unit_type }}</strong><small>{{ $unit->house->name }}</small></span>
@@ -37,6 +43,15 @@
                             </div>
                         @endforelse
                     </div>
+                    @if ($calendarUnits->count() > 5)
+                        <button
+                            class="calendar-unit-list-toggle"
+                            type="button"
+                            data-calendar-unit-list-toggle
+                            aria-controls="calendar-unit-list"
+                            aria-expanded="false"
+                        >View all {{ $calendarUnits->count() }} units</button>
+                    @endif
                 </div>
 
                 @if ($selectedUnit)

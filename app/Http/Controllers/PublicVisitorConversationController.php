@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Conversation;
+use App\Models\ConversationAttachment;
 use App\Models\Message;
 use App\Models\TransientHouse;
 use App\Models\Unit;
@@ -11,7 +12,9 @@ use App\Services\ConversationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PublicVisitorConversationController extends Controller
 {
@@ -46,7 +49,8 @@ class PublicVisitorConversationController extends Controller
             'email' => ['required', 'email', 'max:255'],
             'subject' => ['nullable', 'string', 'max:255'],
             'message' => ['required', 'string', 'max:5000'],
-            'attachments' => ['prohibited'],
+            'attachments' => ['nullable', 'array', 'max:3'],
+            'attachments.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
         ]);
 
         if ($this->conversations->visitorQuestionRequiresSignIn($data['message'])) {
@@ -75,14 +79,19 @@ class PublicVisitorConversationController extends Controller
         }
 
         $conversation = $this->conversations->createForVisitor(
+            $request,
             $house,
             $unit,
             $data['name'],
             $data['email'],
-            $this->conversations->visitorSessionHash($request),
             $data['subject'] ?? null
         );
-        $this->conversations->sendVisitorMessage($request, $conversation, $data['message']);
+        $this->conversations->sendVisitorMessage(
+            $request,
+            $conversation,
+            $data['message'],
+            attachments: $data['attachments'] ?? []
+        );
 
         return redirect()->route('public.visitor-conversations.show', $conversation->conversation_id)
             ->with('success', 'Your message has been sent.');
@@ -163,7 +172,7 @@ class PublicVisitorConversationController extends Controller
         abort_if(in_array($request->user()?->role?->name, ['Owner', 'Staff'], true), 404);
         abort_unless($this->conversations->canAccessVisitor($request, $conversation), 404);
 
-        $conversation->load(['house.owner', 'unit', 'messages.sender', 'messages.replyToMessage.sender']);
+        $conversation->load(['house.owner', 'unit', 'messages.sender', 'messages.attachments', 'messages.replyToMessage.sender']);
         $actorKey = $this->conversations->interactionActorKey(null, $conversation);
         $folder = $request->query->has('folder')
             ? $this->conversationFolder($request)
@@ -177,6 +186,7 @@ class PublicVisitorConversationController extends Controller
             'interactionActorKey' => $actorKey,
             'pinRoute' => 'public.visitor-conversations.pins',
             'unsendRoute' => 'public.visitor-conversations.unsend',
+            'attachmentRoute' => 'public.visitor-conversations.attachments.show',
             'settings' => $this->assistance->settingsFor($conversation->house_id),
             'faqPrompts' => $conversation->unit
                 ? $this->assistance->quickQuestionsForUnit()
@@ -191,7 +201,8 @@ class PublicVisitorConversationController extends Controller
         $data = $request->validate([
             'message' => ['required', 'string', 'max:5000'],
             'reply_to_message_id' => ['nullable', 'integer', 'min:1'],
-            'attachments' => ['prohibited'],
+            'attachments' => ['nullable', 'array', 'max:3'],
+            'attachments.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
         ]);
         $conversation = Conversation::query()->findOrFail($conversationId);
 
@@ -207,7 +218,8 @@ class PublicVisitorConversationController extends Controller
             $request,
             $conversation,
             $data['message'],
-            isset($data['reply_to_message_id']) ? (int) $data['reply_to_message_id'] : null
+            isset($data['reply_to_message_id']) ? (int) $data['reply_to_message_id'] : null,
+            $data['attachments'] ?? []
         );
 
         return redirect()->route('public.visitor-conversations.show', [
@@ -227,16 +239,52 @@ class PublicVisitorConversationController extends Controller
         $messages = $this->conversations->messagesAfter($conversation, $after);
         $actorKey = $this->conversations->interactionActorKey(null, $conversation);
         $pinnedMessages = $this->conversations->pinnedMessagePayloadsFor($conversation, $actorKey);
+        $attachmentRoute = 'public.visitor-conversations.attachments.show';
 
         return response()->json([
             'messages' => $messages
-                ->map(fn (Message $message): array => $this->conversations->messageUpdatePayload($message, $conversation))
+                ->map(function (Message $message) use ($conversation, $attachmentRoute): array {
+                    $message->loadMissing('attachments');
+                    $payload = $this->conversations->messageUpdatePayload($message, $conversation);
+                    $payload['attachments'] = $message->attachments->map(fn (ConversationAttachment $attachment): array => [
+                        'url' => route($attachmentRoute, [
+                            'conversationId' => $conversation->conversation_id,
+                            'attachmentId' => $attachment->attachment_id,
+                        ]),
+                        'name' => $attachment->original_name,
+                    ])->all();
+
+                    return $payload;
+                })
                 ->values(),
             'lastMessageId' => $messages->last()?->message_id ?? $after,
             'unsentMessageIds' => $this->conversations->unsentMessageIdsForConversation($conversation),
             'pinnedMessageIds' => array_column($pinnedMessages, 'id'),
             'pins' => $pinnedMessages,
         ])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function downloadAttachment(Request $request, int $conversationId, int $attachmentId): StreamedResponse
+    {
+        $conversation = Conversation::query()->findOrFail($conversationId);
+        abort_unless($this->conversations->canAccessVisitor($request, $conversation), 404);
+        $attachment = ConversationAttachment::query()
+            ->whereKey($attachmentId)
+            ->whereHas('message', fn ($query) => $query->where('conversation_id', $conversation->conversation_id))
+            ->firstOrFail();
+        $disk = $attachment->disk ?: 'local';
+
+        abort_unless(Storage::disk($disk)->exists($attachment->path), 404);
+
+        return Storage::disk($disk)->response(
+            $attachment->path,
+            $attachment->original_name,
+            [
+                'Content-Type' => $attachment->mime_type,
+                'X-Content-Type-Options' => 'nosniff',
+            ],
+            'inline'
+        );
     }
 
     public function unsend(Request $request, int $conversationId, int $messageId): JsonResponse

@@ -65,7 +65,7 @@
                     <div class="feedback-ratings-grid">
                     @foreach ($ratingCategories as $ratingField => $ratingLabel)
                         <fieldset class="feedback-rating-fieldset{{ $errors->has($ratingField) ? ' has-error' : '' }}">
-                            <legend>{{ $ratingLabel }} <span aria-hidden="true">*</span></legend>
+                            <legend class="required">{{ $ratingLabel }}</legend>
                             <div class="feedback-rating-options">
                             @for ($rating = 1; $rating <= 5; $rating++)
                                 <div class="feedback-rating-option">

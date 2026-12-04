@@ -14,10 +14,10 @@ use App\Models\UnitCalendar;
 use App\Services\BookingReportService;
 use App\Services\BookingService;
 use App\Services\BookingWorkflowService;
-use App\Services\ConversationReportService;
 use App\Support\BookingFinancialContract;
 use App\Support\BookingStatus;
 use App\Support\PaymentStatus;
+use App\Support\ReportExportLayout;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -73,6 +73,9 @@ class BookingWorkflowController extends Controller
             'transaction_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:transaction_from'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
+        $section = $validated['section'] ?? 'bookings';
+        abort_if($dashboardPrefix === 'staff' && $section === 'reports', 404);
+
         $rangeValidator = Validator::make($request->query(), [
             'from_date' => ['nullable', 'string', 'date_format:Y-m-d', 'required_with:to_date'],
             'to_date' => ['nullable', 'string', 'date_format:Y-m-d', 'required_with:from_date', 'after_or_equal:from_date'],
@@ -86,8 +89,6 @@ class BookingWorkflowController extends Controller
         }
 
         $validated = array_merge($validated, $rangeValidator->validated());
-        $section = $validated['section'] ?? 'bookings';
-
         if ($section === 'calendar') {
             return $this->calendar($houseIds, $dashboardPrefix, $validated);
         }
@@ -299,14 +300,6 @@ class BookingWorkflowController extends Controller
             $houseIds,
             $this->resolvedReportFilters($filters, $houseIds)
         );
-        $conversationMetrics = app(ConversationReportService::class)->generate(
-            $houseIds,
-            [
-                'house_id' => $report['selectedHouseId'],
-                'from_date' => $report['fromDate'],
-                'to_date' => $report['toDate'],
-            ]
-        );
         $transactions = $report['transactions'];
         $search = trim((string) ($filters['transaction_search'] ?? ''));
         $type = $filters['transaction_type'] ?? 'All';
@@ -355,7 +348,6 @@ class BookingWorkflowController extends Controller
 
         return view('bookings.reports', [
             ...$report,
-            'conversationMetrics' => $conversationMetrics,
             'dashboardPrefix' => $dashboardPrefix,
             'houses' => TransientHouse::query()->whereIn('house_id', $houseIds)->orderBy('name')->get(),
             'transactions' => $transactionPaginator,
@@ -387,7 +379,11 @@ class BookingWorkflowController extends Controller
         $report = $reports->generate($houseIds, $this->resolvedReportFilters($filters, $houseIds));
 
         return Excel::download(
-            new BookingReportExport($report),
+            new BookingReportExport(
+                $report,
+                config('mail.from.name', 'MCTBS'),
+                trim($request->user()->first_name.' '.$request->user()->last_name)
+            ),
             'booking-report-'.$report['selectedYear'].'.xlsx'
         );
     }
@@ -397,6 +393,13 @@ class BookingWorkflowController extends Controller
         $houseIds = $this->reportAccess($request);
         $filters = $this->validatedReportFilters($request);
         $report = $reports->generate($houseIds, $this->resolvedReportFilters($filters, $houseIds));
+        $report['companyName'] = config('mail.from.name', 'MCTBS');
+        $report['reportTitle'] = ReportExportLayout::title(
+            'Booking and Revenue',
+            $report['fromDate'],
+            $report['toDate']
+        );
+        $report['preparedBy'] = trim($request->user()->first_name.' '.$request->user()->last_name);
 
         return Pdf::loadView('bookings.reports-export', $report)
             ->setPaper('a4', 'landscape')
@@ -512,7 +515,7 @@ class BookingWorkflowController extends Controller
                 'guest',
                 'guests',
                 'payments',
-                'refunds',
+                'refunds.processedBy',
                 'review.guest',
                 'legacyFeedback.user',
             ])
@@ -571,12 +574,7 @@ class BookingWorkflowController extends Controller
             'dashboardPrefix' => strtolower($request->user()->role->name) === 'staff' ? 'staff' : 'owner',
             'canUpdateCheckInHeadcount' => $booking->status === BookingStatus::CONFIRMED
                 && $booking->check_in->toDateString() === today()->toDateString(),
-            'refundAmountLimit' => max(
-                0,
-                round($booking->refundableOverpayment() - (float) $booking->refunds()
-                    ->where('refund_status', 'Pending')
-                    ->sum('amount'), 2)
-            ),
+            'refundAmountLimit' => $workflow->refundableAmountForCheckedInGuest($booking),
         ]);
     }
 
@@ -1219,6 +1217,16 @@ class BookingWorkflowController extends Controller
                 ->route($dashboardPrefix.'.dashboard')
                 ->with('success', 'The Senior/PWD ID review was saved.')
                 ->with('openArrivalReview', $discount->booking_id);
+        }
+
+        if ($request->boolean('return_to_checkout')
+            && Booking::query()
+                ->whereKey($discount->booking_id)
+                ->where('status', BookingStatus::CHECKED_IN)
+                ->exists()) {
+            return redirect()
+                ->route($dashboardPrefix.'.bookings.checkout', $discount->booking_id)
+                ->with('success', 'The Senior/PWD ID review was saved.');
         }
 
         return redirect()

@@ -49,7 +49,7 @@ test('owner staff and account admin dashboards show icon navigation and profile 
 test('an authenticated user can update profile details without changing account credentials', function () {
     $user = createProfileManagementUser('Owner', 'profile-owner@example.com');
 
-    $this->actingAs($user)
+    $profileResponse = $this->actingAs($user)
         ->get(route('profile.edit'))
         ->assertSee('<h1>Profile</h1>', false)
         ->assertSee('First Name')
@@ -61,9 +61,16 @@ test('an authenticated user can update profile details without changing account 
         ->assertDontSee('current_password')
         ->assertSee('Session & account');
 
+    expect(preg_match('/<input(?=[^>]*\bid="first_name")(?=[^>]*\btype="text")[^>]*>/', $profileResponse->getContent()))->toBe(1)
+        ->and(preg_match('/<input(?=[^>]*\bid="last_name")(?=[^>]*\btype="text")[^>]*>/', $profileResponse->getContent()))->toBe(1)
+        ->and(preg_match('/<input(?=[^>]*\bid="phone")(?=[^>]*\btype="tel")[^>]*>/', $profileResponse->getContent()))->toBe(1);
+
     $this->actingAs($user)
         ->get(route('profile.security'))
         ->assertSee('<h1>Session &amp; account</h1>', false)
+        ->assertSee('minlength="8"', false)
+        ->assertSee('maxlength="15"', false)
+        ->assertSee('8 to 15 characters')
         ->assertSee('current_password')
         ->assertDontSee('Profile information');
 
@@ -103,6 +110,31 @@ test('an authenticated user can change their password from the separate security
 
     expect(Hash::check('NewPassword123!', $user->fresh()->password))->toBeTrue();
 });
+
+test('password changes accept passwords from 8 to 15 characters only', function (string $password, bool $isAccepted) {
+    $user = createProfileManagementUser('Owner', 'password-length-'.strlen($password).'@example.com');
+
+    $response = $this->actingAs($user)
+        ->from(route('profile.security'))
+        ->put(route('profile.password.update'), [
+            'current_password' => 'OldPassword123!',
+            'password' => $password,
+            'password_confirmation' => $password,
+        ]);
+
+    if ($isAccepted) {
+        $response->assertRedirect(route('profile.security'));
+        expect(Hash::check($password, $user->fresh()->password))->toBeTrue();
+    } else {
+        $response->assertRedirect(route('profile.security'))->assertSessionHasErrors('password');
+        expect(Hash::check('OldPassword123!', $user->fresh()->password))->toBeTrue();
+    }
+})->with([
+    '7 characters' => ['Abcde1!', false],
+    '8 characters' => ['Abcdef1!', true],
+    '15 characters' => ['Abcdefghijk1!XY', true],
+    '16 characters' => ['Abcdefghijk1!XYZ', false],
+]);
 
 test('changing a password requires the correct current password', function () {
     $user = createProfileManagementUser('Staff', 'profile-staff@example.com');

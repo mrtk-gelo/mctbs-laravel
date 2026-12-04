@@ -12,16 +12,27 @@ class DashboardController extends Controller
 {
     public function index(): View
     {
+        $ownerRole = Role::query()->where('name', 'Owner')->firstOrFail();
+
         return view('accadmin.dashboard', [
-            'pendingOwnerInvitations' => Invitation::query()
-                ->where('role_id', Role::where('name', 'Owner')->value('role_id'))
+            'ownerInvitations' => Invitation::query()
+                ->where('role_id', $ownerRole->role_id)
                 ->whereNull('used_at')
-                ->where('expires_at', '>', now())
-                ->count(),
+                ->whereDoesntHave('invitee')
+                ->orderBy('expires_at')
+                ->get(),
             'owners' => User::query()
-                ->whereHas('role', fn ($query) => $query->where('name', 'Owner'))
+                ->where('role_id', $ownerRole->role_id)
+                ->where('is_active', true)
                 ->withCount('transientHouses')
                 ->orderByDesc('registered_at')
+                ->orderByDesc('user_id')
+                ->get(),
+            'deactivatedOwners' => User::query()
+                ->where('role_id', $ownerRole->role_id)
+                ->where('is_active', false)
+                ->withCount('transientHouses')
+                ->orderByDesc('deactivated_at')
                 ->orderByDesc('user_id')
                 ->get(),
         ]);

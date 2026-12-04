@@ -271,7 +271,7 @@ test('guest HTML receipt displays contract totals and all financial record statu
         ->assertSee('Damage charges')
         ->assertDontSee('Approved damage charges')
         ->assertSee('Outstanding balance')
-        ->assertSee('₱120.00')
+        ->assertSee('₱100.00')
         ->assertSee('PAY-VERIFIED-01')
         ->assertSee('Under Review')
         ->assertSee('PAY-REJECTED-01')
@@ -306,7 +306,7 @@ test('guest HTML receipt displays contract totals and all financial record statu
         'finalAmountDue' => 260.0,
         'verifiedPayments' => 150.0,
         'completedRefunds' => 10.0,
-        'outstandingBalance' => 120.0,
+        'outstandingBalance' => 100.0,
         'refundableOverpayment' => 0.0,
     ]);
 });
@@ -343,7 +343,9 @@ test('guest HTML and PDF receipts render the same financial contract totals', fu
         ->assertSee('Refundable overpayment')
         ->assertSee('₱130.00')
         ->assertSee('Final amount due')
-        ->assertSee('₱260.00');
+        ->assertSee('₱260.00')
+        ->assertSee('Refunded')
+        ->assertSee('−₱150.00');
     $pdfResponse = $this->get(route('guest.bookings.receipt.pdf', $booking->booking_id))
         ->assertOk()
         ->assertHeader('content-type', 'application/pdf');
@@ -363,12 +365,15 @@ test('guest HTML and PDF receipts render the same financial contract totals', fu
         ->toContain('Unit price unavailable')
         ->toContain('Refundable overpayment')
         ->toContain('₱130.00')
+        ->toContain('Refunded')
+        ->toContain('−₱150.00')
         ->toContain('PAY-VERIFIED-01')
         ->toContain('PAY-PENDING-01')
         ->toContain('PAY-REJECTED-01')
         ->toContain('Pending partial refund')
         ->and($pdfResponse->getContent())->toStartWith('%PDF')
         ->and(BookingFinancialContract::receiptSummary($booking)['finalAmountDue'])->toBe(260.0)
+        ->and(BookingFinancialContract::receiptSummary($booking)['outstandingBalance'])->toBe(-150.0)
         ->and(BookingFinancialContract::receiptSummary($booking)['refundableOverpayment'])->toBe(130.0)
         ->and($htmlResponse->getContent())->toContain('₱130.00');
     expect($pdfView)->not->toContain('₱15.00 / item');

@@ -97,12 +97,22 @@
                                         <tr>
                                             <td><strong>{{ $invitation->email }}</strong></td>
                                             <td>{{ $invitation->expires_at->format('M j, Y g:i A') }}</td>
-                                            <td><span class="property-archive-resource">Awaiting registration</span></td>
                                             <td>
-                                                <form method="POST" action="{{ route('accadmin.owners.invitations.resend', $invitation) }}">
-                                                    @csrf
-                                                    <button type="submit" class="btn btn-outline btn-sm">Resend email</button>
-                                                </form>
+                                                <span class="property-archive-resource">{{ $invitation->expires_at->isFuture() ? 'Awaiting registration' : 'Expired' }}</span>
+                                            </td>
+                                            <td>
+                                                <div class="personnel-row-actions">
+                                                    <form method="POST" action="{{ route('accadmin.owners.invitations.resend', $invitation) }}">
+                                                        @csrf
+                                                        @php($canResend = ! $invitation->expires_at->isFuture())
+                                                        <button type="submit" class="btn {{ $canResend ? 'btn-primary' : 'btn-outline' }} btn-sm" @disabled(! $canResend)>Resend Invitation</button>
+                                                    </form>
+                                                    <form method="POST" action="{{ route('accadmin.owners.invitations.cancel', $invitation) }}" onsubmit="return confirm('Cancel this owner invitation? Its link will stop working.')">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit" class="btn btn-danger btn-sm">Cancel</button>
+                                                    </form>
+                                                </div>
                                             </td>
                                         </tr>
                                     @endforeach
@@ -190,6 +200,11 @@
                 modal.setAttribute('aria-hidden', 'false');
             });
         });
+        if (window.location.hash === '#invite-owner-modal') {
+            const inviteModal = document.getElementById('invite-owner-modal');
+            inviteModal.classList.add('open');
+            inviteModal.setAttribute('aria-hidden', 'false');
+        }
         document.querySelectorAll('[data-account-modal-close]').forEach((button) => {
             button.addEventListener('click', () => {
                 const modal = button.closest('.account-lifecycle-modal');

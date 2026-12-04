@@ -14,20 +14,20 @@ use Illuminate\Support\Facades\Mail;
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
-    $this->sysadmin = User::create([
+    $this->accountAdmin = User::create([
         'role_id' => Role::where('name', 'Account Admin')->firstOrFail()->role_id,
-        'first_name' => 'System',
+        'first_name' => 'Account',
         'last_name' => 'Admin',
-        'email' => 'sysadmin@example.com',
-        'password' => 'SysAdmin123!',
+        'email' => 'account-admin@example.com',
+        'password' => 'AccountAdmin123!',
         'is_active' => true,
     ]);
 });
 
-test('a sysadmin invitation creates an owner account and consumes the invitation', function () {
+test('an account admin invitation creates an owner account and consumes the invitation', function () {
     Mail::fake();
 
-    $inviteResponse = $this->actingAs($this->sysadmin)
+    $inviteResponse = $this->actingAs($this->accountAdmin)
         ->post(route('accadmin.owners.invite'), ['email' => 'invited-owner@example.com'])
         ->assertRedirect(route('accadmin.owners.index'))
         ->assertSessionHas('success', 'Invitation email sent to invited-owner@example.com.')
@@ -37,11 +37,19 @@ test('a sysadmin invitation creates an owner account and consumes the invitation
     expect($invitation->role->name)->toBe('Owner')
         ->and($invitation->house_id)->toBeNull()
         ->and($invitation->expires_at->isFuture())->toBeTrue();
-    Mail::assertSent(AccountInvitation::class, fn (AccountInvitation $mail): bool => $mail->hasTo($invitation->email)
-        && str_contains($mail->render(), route('register', ['token' => $invitation->token]))
-        && str_contains($mail->render(), 'Owner'));
+    Mail::assertSent(AccountInvitation::class, function (AccountInvitation $mail) use ($invitation): bool {
+        if (! $mail->hasTo($invitation->email)) {
+            return false;
+        }
 
-    $this->actingAs($this->sysadmin)
+        $mail->assertSeeInHtml('The MCTBS team invited you to create an account as Owner.');
+        $mail->assertSeeInText('The MCTBS team invited you to create an account as Owner.');
+
+        return str_contains($mail->render(), route('register', ['token' => $invitation->token]))
+            && str_contains($mail->render(), 'Owner');
+    });
+
+    $this->actingAs($this->accountAdmin)
         ->post(route('accadmin.owners.invite'), ['email' => 'invited-owner@example.com'])
         ->assertSessionHas('success', 'Invitation email sent to invited-owner@example.com.');
     expect(Invitation::where('email', 'invited-owner@example.com')->whereNull('used_at')->count())->toBe(1);
@@ -76,7 +84,7 @@ test('a sysadmin invitation creates an owner account and consumes the invitation
     $this->assertNotNull($invitation->fresh()->used_at);
     $this->get('/owner/dashboard')->assertOk();
 
-    $this->actingAs($this->sysadmin)
+    $this->actingAs($this->accountAdmin)
         ->get(route('accadmin.owners.index'))
         ->assertOk()
         ->assertSee('Owner Management')
@@ -89,9 +97,134 @@ test('a sysadmin invitation creates an owner account and consumes the invitation
 
     $this->get(route('accadmin.dashboard'))
         ->assertOk()
-        ->assertSee('Manage Owners')
+        ->assertSee('Invite an Owner')
+        ->assertDontSee('Manage Owners')
         ->assertDontSee('Active properties')
         ->assertDontSee('Revenue');
+});
+
+test('owner invitations can only be resent once expired and are renewed on resend', function () {
+    Mail::fake();
+    $this->freezeTime();
+
+    $invitation = Invitation::create([
+        'invited_by' => $this->accountAdmin->user_id,
+        'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
+        'email' => 'renewed-owner@example.com',
+        'token' => 'original-owner-invitation-token',
+        'expires_at' => now()->addHour(),
+    ]);
+
+    $this->actingAs($this->accountAdmin)
+        ->get(route('accadmin.owners.index'))
+        ->assertSee('renewed-owner@example.com')
+        ->assertSee('disabled', false);
+
+    $this->post(route('accadmin.owners.invitations.resend', $invitation))
+        ->assertStatus(422);
+
+    expect($invitation->fresh()->token)->toBe('original-owner-invitation-token');
+    Mail::assertNothingSent();
+
+    $this->travel(2)->hours();
+
+    $this->post(route('accadmin.owners.invitations.resend', $invitation))
+        ->assertRedirect(route('accadmin.owners.index'))
+        ->assertSessionHas('success', 'Invitation email resent to renewed-owner@example.com.');
+
+    $renewedInvitation = $invitation->fresh();
+    expect($renewedInvitation->token)->not->toBe('original-owner-invitation-token')
+        ->and($renewedInvitation->expires_at->isFuture())->toBeTrue();
+
+    $this->assertDatabaseHas('invitations', [
+        'invitation_id' => $invitation->invitation_id,
+        'email' => 'renewed-owner@example.com',
+        'token' => $renewedInvitation->token,
+    ]);
+    Mail::assertSent(AccountInvitation::class, fn (AccountInvitation $mail): bool => $mail->hasTo('renewed-owner@example.com')
+        && str_contains($mail->invitationUrl, $renewedInvitation->token));
+});
+
+test('an account admin can cancel a pending owner invitation from the owner invitations modal', function () {
+    $invitation = Invitation::create([
+        'invited_by' => $this->accountAdmin->user_id,
+        'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
+        'email' => 'cancelled-owner@example.com',
+        'token' => 'cancelled-owner-invitation-token',
+        'expires_at' => now()->addHour(),
+    ]);
+
+    $this->actingAs($this->accountAdmin)
+        ->get(route('accadmin.owners.index'))
+        ->assertSee(route('accadmin.owners.invitations.cancel', $invitation), false)
+        ->assertSee('>Cancel</button>', false);
+
+    $this->delete(route('accadmin.owners.invitations.cancel', $invitation))
+        ->assertRedirect(route('accadmin.owners.index'))
+        ->assertSessionHas('success', 'Owner invitation for cancelled-owner@example.com was cancelled.');
+
+    $this->assertDatabaseMissing('invitations', ['invitation_id' => $invitation->invitation_id]);
+
+    $this->post(route('register.store'), [
+        'token' => 'cancelled-owner-invitation-token',
+        'first_name' => 'Cancelled',
+        'last_name' => 'Owner',
+        'password' => 'OwnerPass123!',
+        'password_confirmation' => 'OwnerPass123!',
+        'terms_accepted' => '1',
+    ])->assertSessionHasErrors([
+        'token' => 'This invitation link is invalid or has expired.',
+    ]);
+
+    $this->assertDatabaseMissing('users', ['email' => 'cancelled-owner@example.com']);
+});
+
+test('existing guest accounts cannot receive or use owner invitations', function () {
+    Mail::fake();
+    $guest = User::create([
+        'role_id' => Role::where('name', 'Guest')->firstOrFail()->role_id,
+        'first_name' => 'Guest',
+        'last_name' => 'Account',
+        'email' => 'guest1@gmail.com',
+        'password' => 'GuestPass123!',
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($this->accountAdmin)
+        ->post(route('accadmin.owners.invite'), ['email' => 'guest1@gmail.com'])
+        ->assertSessionHasErrors('email');
+
+    $this->assertDatabaseMissing('invitations', ['email' => 'guest1@gmail.com']);
+    Mail::assertNothingSent();
+
+    $staleInvitation = Invitation::create([
+        'invited_by' => $this->accountAdmin->user_id,
+        'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
+        'email' => $guest->email,
+        'token' => 'existing-guest-owner-invitation-token',
+        'expires_at' => now()->addHour(),
+    ]);
+
+    $this->get(route('register', ['token' => $staleInvitation->token]))
+        ->assertStatus(410);
+
+    $this->post(route('register.store'), [
+        'token' => $staleInvitation->token,
+        'first_name' => 'Guest',
+        'last_name' => 'Account',
+        'password' => 'GuestPass123!',
+        'password_confirmation' => 'GuestPass123!',
+        'terms_accepted' => '1',
+    ])->assertSessionHasErrors([
+        'token' => 'This invitation link is invalid or has expired.',
+    ]);
+
+    expect($guest->fresh()->role->name)->toBe('Guest');
+    $this->assertDatabaseHas('users', [
+        'user_id' => $guest->user_id,
+        'email' => 'guest1@gmail.com',
+        'role_id' => $guest->role_id,
+    ]);
 });
 
 test('a failed owner invitation email keeps the invitation available for a safe retry', function () {
@@ -106,11 +239,11 @@ test('a failed owner invitation email keeps the invitation available for a safe 
         'https://api.brevo.com/v3/smtp/email' => function () use (&$attempt) {
             $attempt++;
 
-            return Http::response([], $attempt === 1 ? 500 : 201);
+            return Http::response([], in_array($attempt, [1, 3], true) ? 500 : 201);
         },
     ]);
 
-    $this->actingAs($this->sysadmin)
+    $this->actingAs($this->accountAdmin)
         ->post(route('accadmin.owners.invite'), ['email' => 'retry-owner@example.com'])
         ->assertRedirect(route('accadmin.owners.index'))
         ->assertSessionHas('error')
@@ -126,6 +259,15 @@ test('a failed owner invitation email keeps the invitation available for a safe 
 
     expect(Invitation::where('email', 'retry-owner@example.com')->count())->toBe(1)
         ->and($attempt)->toBe(2);
+
+    $expirationBeforeFailedDuplicateSend = $invitation->fresh()->expires_at;
+
+    $this->post(route('accadmin.owners.invite'), ['email' => 'retry-owner@example.com'])
+        ->assertSessionHas('error', 'The invitation for retry-owner@example.com was saved, but its email could not be sent. Resend it after the current link expires.');
+
+    expect($invitation->fresh()->expires_at->equalTo($expirationBeforeFailedDuplicateSend))->toBeTrue()
+        ->and($invitation->fresh()->expires_at->isFuture())->toBeTrue()
+        ->and($attempt)->toBe(3);
 });
 
 test('expired invitations notify the inviter to resend them without duplicate reminders', function () {
@@ -146,7 +288,7 @@ test('expired invitations notify the inviter to resend them without duplicate re
         'is_active' => true,
     ]);
     $ownerInvitation = Invitation::create([
-        'invited_by' => $this->sysadmin->user_id,
+        'invited_by' => $this->accountAdmin->user_id,
         'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
         'email' => 'owner-expired@example.com',
         'token' => 'expired-owner-invite-token',
@@ -164,7 +306,7 @@ test('expired invitations notify the inviter to resend them without duplicate re
     $this->artisan('invitation:remind-expired')->assertSuccessful();
 
     $this->assertDatabaseHas('notifications', [
-        'user_id' => $this->sysadmin->user_id,
+        'user_id' => $this->accountAdmin->user_id,
         'type' => 'invitation_expired',
         'title' => 'Invitation expired',
     ]);
@@ -176,8 +318,8 @@ test('expired invitations notify the inviter to resend them without duplicate re
     expect($ownerInvitation->fresh()->reminder_sent_at)->not->toBeNull()
         ->and($staffInvitation->fresh()->reminder_sent_at)->not->toBeNull();
 
-    $this->actingAs($this->sysadmin)
-        ->get(route('notifications.open', Notification::where('user_id', $this->sysadmin->user_id)->where('type', 'invitation_expired')->firstOrFail()->notification_id))
+    $this->actingAs($this->accountAdmin)
+        ->get(route('notifications.open', Notification::where('user_id', $this->accountAdmin->user_id)->where('type', 'invitation_expired')->firstOrFail()->notification_id))
         ->assertRedirect(route('accadmin.owners.index'));
     $this->actingAs($owner)
         ->get(route('notifications.open', Notification::where('user_id', $owner->user_id)->where('type', 'invitation_expired')->firstOrFail()->notification_id))
@@ -188,7 +330,7 @@ test('expired invitations notify the inviter to resend them without duplicate re
     expect(Notification::where('type', 'invitation_expired')->count())->toBe($countsBefore);
 });
 
-test('sysadmin owner search returns matching records over ajax', function () {
+test('account admin owner search returns matching records over ajax', function () {
     $ownerRole = Role::where('name', 'Owner')->firstOrFail();
     User::create([
         'role_id' => $ownerRole->role_id,
@@ -207,7 +349,7 @@ test('sysadmin owner search returns matching records over ajax', function () {
         'is_active' => true,
     ]);
 
-    $this->actingAs($this->sysadmin)
+    $this->actingAs($this->accountAdmin)
         ->withHeader('X-Requested-With', 'XMLHttpRequest')
         ->get(route('accadmin.owners.index', ['q' => 'Harbor']))
         ->assertOk()
@@ -217,7 +359,7 @@ test('sysadmin owner search returns matching records over ajax', function () {
         ->assertDontSee('<x-shell', false);
 });
 
-test('a sysadmin can delete a single owner account with no protected records', function () {
+test('an account admin can delete a single owner account with no protected records', function () {
     $owner = User::create([
         'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
         'first_name' => 'Ready',
@@ -227,16 +369,16 @@ test('a sysadmin can delete a single owner account with no protected records', f
         'is_active' => false,
     ]);
 
-    $this->actingAs($this->sysadmin)
+    $this->actingAs($this->accountAdmin)
         ->delete(route('accadmin.owners.destroy', $owner->user_id))
         ->assertRedirect(route('accadmin.owners.deactivated'))
         ->assertSessionHas('success', 'Owner account for Ready Owner was deleted.');
 
     $this->assertDatabaseMissing('users', ['user_id' => $owner->user_id]);
-    $this->assertDatabaseHas('users', ['user_id' => $this->sysadmin->user_id]);
+    $this->assertDatabaseHas('users', ['user_id' => $this->accountAdmin->user_id]);
 });
 
-test('a sysadmin cannot delete an owner account linked to a property', function () {
+test('an account admin cannot delete an owner account linked to a property', function () {
     $owner = User::create([
         'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
         'first_name' => 'Property',
@@ -254,7 +396,7 @@ test('a sysadmin cannot delete an owner account linked to a property', function 
         'is_active' => true,
     ]);
 
-    $this->actingAs($this->sysadmin)
+    $this->actingAs($this->accountAdmin)
         ->delete(route('accadmin.owners.destroy', $owner->user_id))
         ->assertRedirect(route('accadmin.owners.deactivated'))
         ->assertSessionHas('error', 'Property Owner cannot be deleted while linked to properties. Reassign or remove those records first.');
@@ -263,7 +405,7 @@ test('a sysadmin cannot delete an owner account linked to a property', function 
     $this->assertDatabaseHas('transient_houses', ['house_id' => $house->house_id]);
 });
 
-test('a sysadmin can bulk delete multiple unreferenced owner accounts', function () {
+test('an account admin can bulk delete multiple unreferenced owner accounts', function () {
     $ownerRoleId = Role::where('name', 'Owner')->firstOrFail()->role_id;
     $owners = collect(['one-owner@example.com', 'two-owner@example.com'])
         ->map(fn (string $email): User => User::create([
@@ -275,7 +417,7 @@ test('a sysadmin can bulk delete multiple unreferenced owner accounts', function
             'is_active' => false,
         ]));
 
-    $this->actingAs($this->sysadmin)
+    $this->actingAs($this->accountAdmin)
         ->delete(route('accadmin.owners.bulk-destroy'), [
             'owner_ids' => $owners->pluck('user_id')->all(),
         ])
@@ -314,7 +456,7 @@ test('bulk owner deletion deletes none when any selected account has protected r
         'is_active' => true,
     ]);
 
-    $this->actingAs($this->sysadmin)
+    $this->actingAs($this->accountAdmin)
         ->delete(route('accadmin.owners.bulk-destroy'), [
             'owner_ids' => [$deletableOwner->user_id, $protectedOwner->user_id],
         ])
@@ -327,15 +469,15 @@ test('bulk owner deletion deletes none when any selected account has protected r
 });
 
 test('bulk owner deletion rejects empty and non-owner selections', function () {
-    $this->actingAs($this->sysadmin)
+    $this->actingAs($this->accountAdmin)
         ->delete(route('accadmin.owners.bulk-destroy'), [])
         ->assertSessionHasErrors('owner_ids');
 
     $this->delete(route('accadmin.owners.bulk-destroy'), [
-        'owner_ids' => [$this->sysadmin->user_id],
+        'owner_ids' => [$this->accountAdmin->user_id],
     ])->assertSessionHasErrors('owner_ids.0');
 
-    $this->assertDatabaseHas('users', ['user_id' => $this->sysadmin->user_id]);
+    $this->assertDatabaseHas('users', ['user_id' => $this->accountAdmin->user_id]);
 });
 
 test('non-admin users cannot delete owner accounts', function () {
@@ -359,7 +501,7 @@ test('expired and used invitations cannot register an account', function () {
     $ownerRoleId = Role::where('name', 'Owner')->firstOrFail()->role_id;
 
     $expiredInvitation = Invitation::create([
-        'invited_by' => $this->sysadmin->user_id,
+        'invited_by' => $this->accountAdmin->user_id,
         'house_id' => null,
         'role_id' => $ownerRoleId,
         'email' => 'expired-owner@example.com',
@@ -368,7 +510,7 @@ test('expired and used invitations cannot register an account', function () {
     ]);
 
     $usedInvitation = Invitation::create([
-        'invited_by' => $this->sysadmin->user_id,
+        'invited_by' => $this->accountAdmin->user_id,
         'house_id' => null,
         'role_id' => $ownerRoleId,
         'email' => 'used-owner@example.com',
@@ -376,6 +518,14 @@ test('expired and used invitations cannot register an account', function () {
         'used_at' => now(),
         'expires_at' => now()->addDay(),
     ]);
+
+    $this->get(route('register', ['token' => $expiredInvitation->token]))
+        ->assertOk()
+        ->assertSee('Invitation Link Expired')
+        ->assertSee('Resend Link');
+
+    $this->get(route('register', ['token' => $usedInvitation->token]))
+        ->assertStatus(410);
 
     foreach ([$expiredInvitation, $usedInvitation] as $invitation) {
         $this->post(route('register.store'), [
@@ -391,6 +541,71 @@ test('expired and used invitations cannot register an account', function () {
     $this->assertDatabaseMissing('users', ['email' => 'expired-owner@example.com']);
     $this->assertDatabaseMissing('users', ['email' => 'used-owner@example.com']);
     expect($usedInvitation->fresh()->used_at)->not->toBeNull();
+});
+
+test('an expired owner invitation lets the invitee request a resend from the account admin', function () {
+    $invitation = Invitation::create([
+        'invited_by' => $this->accountAdmin->user_id,
+        'house_id' => null,
+        'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
+        'email' => 'expired-request-owner@example.com',
+        'token' => 'expired-request-owner-token',
+        'expires_at' => now()->subMinute(),
+    ]);
+
+    $this->get(route('register', ['token' => $invitation->token]))
+        ->assertOk()
+        ->assertSee('Invitation Link Expired')
+        ->assertSee('expired-request-owner@example.com')
+        ->assertSee('Request a new link');
+
+    $this->post(route('register.invitation-resend'), ['token' => $invitation->token])
+        ->assertRedirect(route('register', ['token' => $invitation->token]))
+        ->assertSessionHas('success', 'Your request was sent to the Account Admin. They will review it and resend the link if appropriate.');
+
+    $notification = Notification::where('user_id', $this->accountAdmin->user_id)
+        ->where('type', 'invitation_resend_requested')
+        ->firstOrFail();
+
+    expect($notification->title)->toBe('Owner requested a new invitation link')
+        ->and($notification->message)->toContain('expired-request-owner@example.com')
+        ->and($notification->is_read)->toBeFalse()
+        ->and($invitation->fresh()->reminder_sent_at)->not->toBeNull();
+
+    $this->get(route('register', ['token' => $invitation->token]))
+        ->assertOk()
+        ->assertSee('Request Sent')
+        ->assertSee('disabled', false);
+
+    $this->post(route('register.invitation-resend'), ['token' => $invitation->token])
+        ->assertRedirect(route('register', ['token' => $invitation->token]))
+        ->assertSessionHas('success', 'The Account Admin was notified recently. Please allow time for them to respond.');
+
+    expect(Notification::where('user_id', $this->accountAdmin->user_id)
+        ->where('type', 'invitation_resend_requested')
+        ->count())->toBe(1);
+
+    $this->actingAs($this->accountAdmin)
+        ->get(route('notifications.open', $notification->notification_id))
+        ->assertRedirect(route('accadmin.dashboard'));
+});
+
+test('active owner invitations cannot trigger resend requests', function () {
+    $invitation = Invitation::create([
+        'invited_by' => $this->accountAdmin->user_id,
+        'house_id' => null,
+        'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
+        'email' => 'active-request-owner@example.com',
+        'token' => 'active-request-owner-token',
+        'expires_at' => now()->addHour(),
+    ]);
+
+    $this->post(route('register.invitation-resend'), ['token' => $invitation->token])
+        ->assertNotFound();
+
+    expect(Notification::where('user_id', $this->accountAdmin->user_id)
+        ->where('type', 'invitation_resend_requested')
+        ->count())->toBe(0);
 });
 
 test('an owner emails a staff invitation with the assigned house and the staff member lands on their dashboard', function () {

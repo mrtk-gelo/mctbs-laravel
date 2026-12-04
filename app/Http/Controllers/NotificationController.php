@@ -31,6 +31,10 @@ class NotificationController extends Controller
             }
         }
 
+        if ($notification->type === 'invitation_resend_requested' && $role === 'Account Admin') {
+            return redirect()->route('accadmin.dashboard');
+        }
+
         if ($notification->booking_id && $role === 'Guest') {
             return redirect()->route('guest.bookings.show', $notification->booking_id);
         }

@@ -18,6 +18,9 @@ class BookingStatus extends Component
     public float $verifiedPaymentTotal = 0;
 
     #[Locked]
+    public float $netBalance = 0;
+
+    #[Locked]
     public bool $hasUnderReviewPayment = false;
 
     public function mount(Booking $booking): void
@@ -35,6 +38,7 @@ class BookingStatus extends Component
             ->with(['payments', 'receipt'])
             ->findOrFail($this->booking->booking_id);
         $this->verifiedPaymentTotal = BookingFinancialContract::verifiedPayments($this->booking);
+        $this->netBalance = $this->booking->outstandingBalance();
         $this->hasUnderReviewPayment = $this->booking->payments
             ->contains('payment_status', PaymentStatus::UNDER_REVIEW);
     }
@@ -42,8 +46,8 @@ class BookingStatus extends Component
     public function render(): View
     {
         return view('livewire.guest.booking-status', [
-            'checkoutTotal' => $this->booking->amountDueAtCheckout(),
             'downpaymentAmount' => $this->booking->downpaymentAmount(),
+            'netBalance' => $this->netBalance,
         ]);
     }
 }

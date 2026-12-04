@@ -72,6 +72,8 @@ test('public unit FAQs are answered in the chat launcher using unit context', fu
     $this->get(route('public.unit', $unitA))
         ->assertOk()
         ->assertSee('guest-chat-launcher')
+        ->assertSee('>Chat</span>', false)
+        ->assertDontSee('Chat with us')
         ->assertDontSee('public-chat-card', false)
         ->assertDontSee('unit-faqs', false)
         ->assertDontSee('Ask about this unit')
@@ -130,12 +132,14 @@ test('guest unit questions keep unit context and automatic FAQs out of staff att
         ->get(route('owner.conversations.index'))
         ->assertOk()
         ->assertSee('Breakfast question')
-        ->assertDontSee('title="1 unread conversations"', false);
+        ->assertSee('Unit Chat House')
+        ->assertSee('Unit Chat House: Breakfast is included.')
+        ->assertDontSee('aria-label="1 unread messages"', false);
 
     $this->actingAs($owner)
         ->get(route('owner.conversations.index', ['booking_status' => 'none']))
         ->assertSee('Breakfast question')
-        ->assertDontSee('1 unread');
+        ->assertDontSee('aria-label="1 unread messages"', false);
 
     $this->actingAs($guest)
         ->get(route('guest.conversations.index'))
@@ -144,6 +148,8 @@ test('guest unit questions keep unit context and automatic FAQs out of staff att
         ->assertDontSee('guest-chat-launcher')
         ->assertSee('Back to MCTBS')
         ->assertSee('Breakfast question')
+        ->assertSee('Unit Chat House')
+        ->assertSee('Unit Chat House: Breakfast is included.')
         ->assertDontSee('Messages</a>');
 });
 
@@ -301,7 +307,7 @@ test('staff inbox navigation shows unread conversations only within authorized p
         ->get(route('staff.conversations.index'))
         ->assertOk()
         ->assertSee('chat-workspace--staff', false)
-        ->assertSee('title="1 unread conversations"', false)
+        ->assertSee('aria-label="1 unread messages"', false)
         ->assertSee('Needs staff');
 
     $this->actingAs($staff)
@@ -310,5 +316,5 @@ test('staff inbox navigation shows unread conversations only within authorized p
 
     $this->actingAs($staff)
         ->get(route('staff.conversations.index'))
-        ->assertDontSee('title="1 unread conversations"', false);
+        ->assertDontSee('aria-label="1 unread messages"', false);
 });

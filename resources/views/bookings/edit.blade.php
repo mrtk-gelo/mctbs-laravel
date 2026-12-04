@@ -36,7 +36,7 @@
                     @method('PUT')
                     <div class="form-row">
                         <div class="form-group">
-                            <label for="check-in">Check-in</label>
+                            <label class="required" for="check-in">Check-in</label>
                             @if ($booking->status === \App\Support\BookingStatus::CHECKED_IN)
                                 <input id="check-in" type="date" value="{{ $booking->check_in->toDateString() }}" disabled aria-describedby="check-in-locked-hint">
                                 <small id="check-in-locked-hint" class="form-hint">The recorded check-in date is fixed for an active stay.</small>
@@ -45,7 +45,7 @@
                             @endif
                         </div>
                         <div class="form-group">
-                            <label for="check-out">Check-out</label>
+                            <label class="required" for="check-out">Check-out</label>
                             <input id="check-out" type="date" name="check_out" value="{{ old('check_out', $booking->check_out->toDateString()) }}" min="{{ $booking->status === \App\Support\BookingStatus::CHECKED_IN ? today()->addDay()->toDateString() : old('check_in', $booking->check_in->toDateString()) }}" required>
                         </div>
                     </div>
@@ -101,7 +101,7 @@
                     </div>
 
                     <div class="form-group mt-3">
-                        <label for="edit-reason">Reason / change details</label>
+                        <label class="required" for="edit-reason">Reason / change details</label>
                         <textarea id="edit-reason" name="reason" rows="3" maxlength="2000" required>{{ old('reason') }}</textarea>
                     </div>
                     <div class="flex-center gap-1">
@@ -125,6 +125,8 @@
             const nightlyRate = Number(@json((float) ($booking->nightly_rate ?? $booking->unit->price)));
             const extraGuestFee = Number(@json((float) ($booking->extra_guest_fee ?? 0)));
             const extraGuestCount = Number(@json((int) ($booking->extra_guest_count ?? 0)));
+            const pricingMode = @json($booking->pricing_mode ?? 'Per Unit');
+            const pricingTiers = @json($booking->pricing_tiers ?? []);
             const isCheckedIn = @json($booking->status === \App\Support\BookingStatus::CHECKED_IN);
             const toDate = (value) => {
                 const [year, month, day] = value.split('-').map(Number);
@@ -142,10 +144,20 @@
 
                 const nights = Math.round((toDate(checkOut.value) - toDate(checkIn.value)) / 86400000);
                 const countedGuests = adultCount ? Number(adultCount.value) : null;
-                const revisedExtraGuestCount = countedGuests === null
-                    ? extraGuestCount
-                    : Math.max(0, countedGuests - Number(@json((int) $booking->unit->capacity)));
-                const revisedTotal = nights * (nightlyRate + extraGuestFee * revisedExtraGuestCount);
+                let revisedTotal;
+                if (pricingMode === 'Mixed' && countedGuests !== null && pricingTiers.length > 0) {
+                    const selectedTier = [...pricingTiers]
+                        .filter((tier) => Number(tier.min_guest_count) <= countedGuests)
+                        .sort((left, right) => Number(right.min_guest_count) - Number(left.min_guest_count))[0]
+                        ?? pricingTiers[0];
+                    revisedTotal = nights * Number(selectedTier.price)
+                        * (selectedTier.pricing_type === 'per_head' ? countedGuests : 1);
+                } else {
+                    const revisedExtraGuestCount = countedGuests === null
+                        ? extraGuestCount
+                        : Math.max(0, countedGuests - Number(@json((int) $booking->unit->capacity)));
+                    revisedTotal = nights * (nightlyRate + extraGuestFee * revisedExtraGuestCount);
+                }
                 totalOutput.textContent = currency(revisedTotal);
                 const checkoutCredit = Math.max(0, revisedTotal + currentCheckoutCharges - verifiedPaid);
                 creditOutput.textContent = currency(checkoutCredit);

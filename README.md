@@ -155,6 +155,40 @@ QUEUE_CONNECTION=sync
 
 The weekly scheduled backup does not run on Railway. Use the Backup button on the admin page.
 
+## Run the application with Docker
+
+This Docker Compose deployment runs the application and its own MySQL database locally. It is separate from the public Railway deployment, which continues to use Railpack. The Dockerfile is intentionally under `docker/local/`, not at the repository root.
+
+1. Copy `.env.docker.example` to `.env.docker`:
+
+   ```bash
+   cp .env.docker.example .env.docker
+   ```
+
+   In PowerShell, use `Copy-Item .env.docker.example .env.docker`. Generate an application key with:
+
+   ```bash
+   docker run --rm php:8.2-cli php -r "echo 'base64:'.base64_encode(random_bytes(32)).PHP_EOL;"
+   ```
+
+   Set the generated value as `APP_KEY` in `.env.docker`. Change the sample database passwords there if desired.
+
+2. Build and start the application:
+
+   ```bash
+   docker compose --env-file .env.docker -f compose.docker.yaml up --build -d
+   ```
+
+3. Open [http://localhost:18080](http://localhost:18080). Stop the containers while preserving local database and upload data with:
+
+   ```bash
+   docker compose --env-file .env.docker -f compose.docker.yaml down
+   ```
+
+   To intentionally remove the local database and uploaded files too, add `-v` to the `down` command.
+
+The app is bound to localhost only. Its database and storage use Docker volumes named `mctbs-docker-local-*`; they are not shared with Railway or the pre-existing local database volumes.
+
 ## Running Automated Tests
 
 Run the Laravel test suite with:

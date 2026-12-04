@@ -32,6 +32,7 @@ use App\Services\BookingTicketDeliveryService;
 use App\Services\BookingWorkflowService;
 use App\Support\BookingStatus;
 use App\Support\PaymentStatus;
+use App\Support\ReportExportLayout;
 use App\Support\UnitTimeFormatter;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -108,7 +109,7 @@ test('guest booking status and actions update while the page remains open', func
         ->assertSee('Accepted')
         ->assertDontSee('Pay Now');
     $this->get(route('guest.bookings.show', $booking->booking_id))
-        ->assertSee('guest-payment-action', false)
+        ->assertSee('booking-actions', false)
         ->assertSee('Pay Now')
         ->assertSee(route('guest.bookings.payment', $booking->booking_id));
 
@@ -129,7 +130,7 @@ test('guest booking status and actions update while the page remains open', func
     $this->get(route('guest.bookings.show', $booking->booking_id))
         ->assertSeeInOrder([
             'class="col-fixed-300"',
-            'class="booking-details-actions',
+            'booking-details-actions',
             'data-booking-ticket-action',
             'href="'.route('guest.bookings.ticket', $booking->booking_id).'"',
             'Download Ticket',
@@ -766,6 +767,74 @@ test('per-head bookings charge paying guests only and discount each verified gue
         ->and($booking->fresh()->total_price)->toBe('1800.00');
 });
 
+test('mixed pricing selects guest-count tiers and retains the booking price snapshot', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario(2);
+    $tiers = [
+        ['min_guest_count' => 1, 'pricing_type' => 'fixed', 'price' => '2000.00'],
+        ['min_guest_count' => 3, 'pricing_type' => 'per_head', 'price' => '400.00'],
+        ['min_guest_count' => 5, 'pricing_type' => 'per_head', 'price' => '350.00'],
+    ];
+    $unit->update([
+        'maximum_capacity' => 100,
+        'pricing_mode' => 'Mixed',
+        'pricing_tiers' => $tiers,
+        'price' => '2000.00',
+    ]);
+
+    $pricingService = app(BookingService::class);
+    $checkIn = now()->addDays(3)->toDateString();
+    $checkOut = now()->addDays(5)->toDateString();
+
+    $twoGuestPricing = $pricingService->calculate($unit, $checkIn, $checkOut, 2);
+    $threeGuestPricing = $pricingService->calculate($unit, $checkIn, $checkOut, 3);
+    $fiveGuestPricing = $pricingService->calculate($unit, $checkIn, $checkOut, 5);
+
+    expect($twoGuestPricing['pricing_tier_type'])->toBe('fixed')
+        ->and($twoGuestPricing['nightly_rate'])->toBe(2000.0)
+        ->and($twoGuestPricing['total'])->toBe(4000.0)
+        ->and($threeGuestPricing['pricing_tier_type'])->toBe('per_head')
+        ->and($threeGuestPricing['nightly_rate'])->toBe(400.0)
+        ->and($threeGuestPricing['total'])->toBe(2400.0)
+        ->and($fiveGuestPricing['pricing_tier_type'])->toBe('per_head')
+        ->and($fiveGuestPricing['nightly_rate'])->toBe(350.0)
+        ->and($fiveGuestPricing['total'])->toBe(3500.0);
+
+    $booking = $pricingService->createBooking($guest, $unit, [
+        'check_in' => $checkIn,
+        'check_out' => $checkOut,
+        'adult_count' => 4,
+        'child_count' => 0,
+        'senior_count' => 0,
+        'pwd_count' => 0,
+        'senior_ids' => [],
+        'pwd_ids' => [],
+    ]);
+    $unit->update([
+        'pricing_tiers' => [
+            ['min_guest_count' => 1, 'pricing_type' => 'fixed', 'price' => '9000.00'],
+            ['min_guest_count' => 3, 'pricing_type' => 'per_head', 'price' => '999.00'],
+        ],
+        'price' => '9000.00',
+    ]);
+
+    $updatedBooking = app(BookingWorkflowService::class)->editBooking(
+        $owner,
+        $booking->booking_id,
+        [
+            'check_in' => $checkIn,
+            'check_out' => now()->addDays(6)->toDateString(),
+        ],
+        'Extend the stay.',
+        $pricingService
+    );
+
+    expect($booking->fresh()->pricing_mode)->toBe('Mixed')
+        ->and($booking->fresh()->pricing_tiers)->toBe($tiers)
+        ->and($booking->fresh()->pricing_tier_type)->toBe('per_head')
+        ->and($booking->fresh()->nightly_rate)->toBe('400.00')
+        ->and($updatedBooking->fresh()->total_price)->toBe('4800.00');
+});
+
 test('the booking form shows the maximum-capacity error without replacing entered guest counts', function () {
     ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario(2);
     $unit->update([
@@ -934,8 +1003,12 @@ test('senior and PWD counts expand to separate required ID references', function
         ->call('addPwd')
         ->assertSee('Senior Citizen 1 reference ID')
         ->assertSee('PWD 1 reference ID')
+        ->assertSee('inputmode="numeric"', false)
+        ->assertSee('pattern="[0-9]{16}"', false)
+        ->assertSee('minlength="16" maxlength="16"', false)
+        ->assertSee('Enter exactly 16 digits (0-9).')
         ->set('seniorIds.0', 'SC-REFERENCE')
-        ->set('pwdIds.0', 'PWD-REFERENCE')
+        ->set('pwdIds.0', '1234567890123456')
         ->set('ackPolicy', true)
         ->call('submit')
         ->assertRedirect(route('guest.bookings.show', 1));
@@ -961,6 +1034,54 @@ test('senior and PWD counts expand to separate required ID references', function
         ->assertSet('pwdCount', 1)
         ->assertSee('Senior Citizen 3 reference ID')
         ->assertSee('PWD 1 reference ID');
+});
+
+test('guest booking rejects PWD IDs that are not exactly 16 digits', function (string $pwdId) {
+    ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+
+    $this->actingAs($guest);
+    Livewire::test(BookingForm::class, ['unit' => $unit])
+        ->set('checkIn', now()->addDays(3)->toDateString())
+        ->set('checkOut', now()->addDays(5)->toDateString())
+        ->set('paxCount', 2)
+        ->call('addPwd')
+        ->set('pwdIds.0', $pwdId)
+        ->set('ackPolicy', true)
+        ->call('submit')
+        ->assertHasErrors('pwdIds.0')
+        ->assertSee('PWD ID must contain exactly 16 digits (0-9).');
+})->with([
+    'too short' => '123456789012345',
+    'too long' => '12345678901234567',
+    'contains letters' => '123456789012345a',
+    'contains whitespace' => '123456789012345 ',
+]);
+
+test('booking service rejects malformed PWD IDs', function () {
+    ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+
+    try {
+        app(BookingService::class)->createBooking($guest, $unit, [
+            'check_in' => now()->addDays(8)->toDateString(),
+            'check_out' => now()->addDays(10)->toDateString(),
+            'adult_count' => 1,
+            'child_count' => 0,
+            'senior_count' => 0,
+            'pwd_count' => 1,
+            'senior_ids' => [],
+            'pwd_ids' => ['123456789012345a'],
+            'free_child_count' => 0,
+        ]);
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toHaveKey('pwd_ids.0')
+            ->and($exception->errors()['pwd_ids.0'])->toContain('PWD ID must contain exactly 16 digits (0-9).');
+
+        $this->assertDatabaseCount('bookings', 0);
+
+        return;
+    }
+
+    $this->fail('The booking service accepted a malformed PWD ID.');
 });
 
 test('pending requests can be accepted when another booking checks out that day', function () {
@@ -1108,7 +1229,7 @@ test('owner booking details keep status actions and omit edit and checkout butto
         ->assertSee('data-status-tooltip="Cancellation reason: Unit maintenance"', false);
 });
 
-test('owner can cancel a pending booking from its details with a reason', function () {
+test('pending booking details only show accept and reject actions while cancellation remains available to the route', function () {
     ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $booking = Booking::create([
         'user_id' => $guest->user_id,
@@ -1127,8 +1248,10 @@ test('owner can cancel a pending booking from its details with a reason', functi
         ->assertSee('History')
         ->assertDontSee(route('owner.bookings.cancel', $booking->booking_id));
     $this->get(route('owner.bookings.show', $booking->booking_id))
-        ->assertSee('Cancel Booking')
-        ->assertSee(route('owner.bookings.cancel', $booking->booking_id));
+        ->assertSee('Accept Booking Request')
+        ->assertSee('Reject Booking Request')
+        ->assertDontSee('Cancel Booking')
+        ->assertDontSee('cancel-booking-modal', false);
 
     $this->post(route('owner.bookings.cancel', $booking->booking_id), [
         'reason' => 'Dates no longer available',
@@ -1359,9 +1482,10 @@ test('guest can cancel an accepted unpaid stay with a reason and releases its da
     $this->actingAs($guest)
         ->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
-        ->assertSee('Cancel this booking')
+        ->assertSee('Cancel Booking Request')
         ->assertSee('Why are you cancelling?')
-        ->assertSee('class="policy-box guest-booking-cancel"', false)
+        ->assertSee('class="guest-booking-cancel"', false)
+        ->assertDontSee('policy-box guest-booking-cancel', false)
         ->assertDontSee('guest-booking-cancel" open', false)
         ->assertDontSee('non-refundable')
         ->assertDontSee('For refund requests')
@@ -1458,7 +1582,7 @@ test('guest can cancel a pending booking from the pending tab with a reason', fu
         ->assertSee('History')
         ->assertDontSee(route('guest.bookings.cancel', $booking->booking_id));
     $this->get(route('guest.bookings.show', $booking->booking_id))
-        ->assertSee('Cancel this booking')
+        ->assertSee('Cancel Booking Request')
         ->assertSee(route('guest.bookings.cancel', $booking->booking_id));
 
     $this->post(route('guest.bookings.cancel', $booking->booking_id), [
@@ -1673,7 +1797,7 @@ test('a ticket is emailed only after payment verification confirms the reserved 
         ->assertDontSee('Download Ticket')
         ->assertSeeInOrder([
             'class="col-fixed-300"',
-            'class="booking-details-actions',
+            'booking-details-actions',
             'data-booking-ticket-action',
         ], false)
         ->assertDontSee('Please download your ticket')
@@ -1858,7 +1982,8 @@ test('owner can record a categorized refund for a cancelled booking', function (
         ->and($refund->processedBy->is($owner))->toBeTrue();
 
     $this->get(route('owner.bookings.show', $booking->booking_id))
-        ->assertSee('Refund issued: ₱1,200.00');
+        ->assertSee('Refund issued: ₱1,200.00')
+        ->assertDontSee('value="Senior/PWD Discount"', false);
 });
 
 test('guest feedback saves a review and notifies the owner and assigned staff', function () {
@@ -2512,6 +2637,7 @@ test('owner report filters revenue by quarter and selected house and subtracts p
         ]))
         ->assertOk()
         ->assertSee('Quarterly Revenue')
+        ->assertSee('class="table-wrap analytics-period-breakdown-scroll"', false)
         ->assertSee('class="analytics-breakdown-panel active" data-breakdown-panel="quarter"', false)
         ->assertDontSee('Main Revenue')
         ->assertSee('Q1')
@@ -2559,6 +2685,8 @@ test('owner report downloads include the shared filters and filtered tables', fu
         'from_date' => $year.'-01-01',
         'to_date' => $year.'-12-31',
     ];
+    $companyName = config('mail.from.name', 'MCTBS');
+    $preparedBy = trim($owner->first_name.' '.$owner->last_name);
 
     $excelResponse = $this->actingAs($owner)
         ->get(route('owner.reports.excel', $filters))
@@ -2574,7 +2702,7 @@ test('owner report downloads include the shared filters and filtered tables', fu
         'to_date' => $filters['to_date'],
     ]);
     $excelContent = Maatwebsite\Excel\Facades\Excel::raw(
-        new BookingReportExport($report),
+        new BookingReportExport($report, $companyName, $preparedBy),
         Excel::XLSX
     );
     $temporaryFile = tmpfile();
@@ -2596,28 +2724,52 @@ test('owner report downloads include the shared filters and filtered tables', fu
         'Revenue per Quarter',
         'Booking Activity',
     ])
-        ->and($revenueSheet->getCell('A1')->getValue())->toContain('MCTBS Booking Report')
-        ->and($revenueSheet->getCell('A1')->getValue())->toContain($house->name)
-        ->and($revenueSheet->getCell('A2')->getValue())->toContain('Generated:')
-        ->and($revenueSheet->getCell('A3')->getValue())->toBe('Refunds: -₱250.00')
-        ->and($revenueSheet->getCell('D4')->getValue())->toBe('Net Revenue (after refunds)')
-        ->and($revenueSheet->getCell('C5')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00')
-        ->and($revenueSheet->getFreezePane())->toBe('A5')
-        ->and((float) $revenueSheet->getCell('C5')->getValue())->toBe(-250.0)
-        ->and($revenueSheet->getCell('C5')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
-        ->and($revenueSheet->getStyle('A4')->getFill()->getStartColor()->getRGB())->toBe('6B3A14')
-        ->and($revenueSheet->getStyle('A4')->getFont()->getColor()->getRGB())->toBe('FFFFFF')
-        ->and($revenueSheet->getCell('A6')->getValue())->toBe('Total')
-        ->and((float) $revenueSheet->getCell('D6')->getValue())->toBe(1000.0)
-        ->and($revenueSheet->getStyle('A6')->getFont()->getBold())->toBeTrue()
+        ->and($revenueSheet->getCell('A2')->getValue())->toBe($companyName)
+        ->and($revenueSheet->getCell('A3')->getValue())->toBe(
+            'Revenue Report for January 1, '.$year.' to December 31, '.$year
+        )
+        ->and($revenueSheet->getCell('A4')->getValue())->toContain('Generated:')
+        ->and($revenueSheet->getCell('A5')->getValue())->toBe('Refunds: -₱250.00')
+        ->and($revenueSheet->getCell('D6')->getValue())->toBe('Net Revenue (after refunds)')
+        ->and($revenueSheet->getCell('C7')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00')
+        ->and($revenueSheet->getFreezePane())->toBe('A7')
+        ->and((float) $revenueSheet->getCell('C7')->getValue())->toBe(-250.0)
+        ->and($revenueSheet->getCell('C7')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
+        ->and($revenueSheet->getStyle('A6')->getFill()->getStartColor()->getRGB())->toBe('6B3A14')
+        ->and($revenueSheet->getStyle('A6')->getFont()->getColor()->getRGB())->toBe('FFFFFF')
+        ->and($revenueSheet->getCell('A8')->getValue())->toBe('Total')
+        ->and((float) $revenueSheet->getCell('D8')->getValue())->toBe(1000.0)
+        ->and($revenueSheet->getStyle('A8')->getFont()->getBold())->toBeTrue()
         ->and($revenueSheet->getColumnDimension('A')->getWidth())->toBe(28.0)
-        ->and($revenueSheetXml)->toMatch('/<c r="C5"[^>]*><v>-250\.0<\/v><\/c>/')
-        ->and($houseSheet->getCell('D4')->getValue())->toBe('Net Revenue (after refunds)')
-        ->and($unitSheet->getCell('E4')->getValue())->toBe('Net Revenue (after refunds)')
-        ->and($unitSheet->getCell('D5')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
-        ->and($quarterSheet->getCell('A5')->getValue())->toBe('Q1')
-        ->and($quarterSheet->getCell('C5')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00');
+        ->and($revenueSheet->getCell('A9')->getValue())->toBe('Prepared By')
+        ->and($revenueSheet->getCell('A10')->getValue())->toBe($preparedBy)
+        ->and($revenueSheet->getDrawingCollection())->toHaveCount(1)
+        ->and($revenueSheet->getPageSetup()->getOrientation())->toBe('landscape')
+        ->and($revenueSheet->getPageSetup()->getFitToWidth())->toBe(1)
+        ->and($revenueSheetXml)->toMatch('/<c r="C7"[^>]*><v>-250\.0<\/v><\/c>/')
+        ->and($houseSheet->getCell('D6')->getValue())->toBe('Net Revenue (after refunds)')
+        ->and($unitSheet->getCell('E6')->getValue())->toBe('Net Revenue (after refunds)')
+        ->and($unitSheet->getCell('D7')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
+        ->and($quarterSheet->getCell('A7')->getValue())->toBe('Q1')
+        ->and($quarterSheet->getCell('C7')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00')
+        ->and($quarterSheet->getCell('A3')->getValue())->toBe(
+            'Revenue per Quarter Report for January 1, '.$year.' to December 31, '.$year
+        );
     fclose($temporaryFile);
+
+    $pdfHtml = view('bookings.reports-export', [
+        ...$report,
+        'companyName' => $companyName,
+        'reportTitle' => ReportExportLayout::title('Booking and Revenue', $report['fromDate'], $report['toDate']),
+        'preparedBy' => $preparedBy,
+    ])->render();
+    expect($pdfHtml)
+        ->toContain('class="report-header"')
+        ->toContain('img/mctbs-icon-512.png')
+        ->toContain($companyName)
+        ->toContain('Booking and Revenue Report for January 1, '.$year.' to December 31, '.$year)
+        ->toContain('<strong>Prepared By</strong>')
+        ->toContain($preparedBy);
 
     $pdfResponse = $this->get(route('owner.reports.pdf', $filters));
     $pdfResponse->assertOk()
@@ -2651,6 +2803,11 @@ test('owner cannot filter reports to a house they do not manage', function () {
             'house_id' => $otherHouse->house_id,
         ]))
         ->assertNotFound();
+});
+
+test('report titles show a single selected reporting date', function () {
+    expect(ReportExportLayout::title('Revenue', '2026-12-04', '2026-12-04'))
+        ->toBe('Revenue Report as of December 4, 2026');
 });
 
 test('opening a booking notification redirects to its booking and marks it read', function () {
@@ -2701,7 +2858,35 @@ test('notification bell refreshes new notifications and polls while visible', fu
         'created_at' => now(),
     ]);
 
-    $component->call('$refresh')->assertSee('New account update');
+    $component->call('$refresh')
+        ->assertSee('New account update')
+        ->assertSee('class="notif-item unread"', false)
+        ->assertSee('class="notif-unread-label"', false)
+        ->assertDontSee('notif-unread-dot');
+});
+
+test('notification bell reveals older notifications when view more is selected', function () {
+    ['guest' => $guest] = makeGuestBookingScenario();
+    $this->actingAs($guest);
+
+    foreach (range(1, 7) as $number) {
+        Notification::create([
+            'user_id' => $guest->user_id,
+            'booking_id' => null,
+            'type' => 'account_update',
+            'title' => "Account update {$number}",
+            'message' => 'Your account details were updated.',
+            'is_read' => false,
+            'created_at' => now()->addSeconds($number),
+        ]);
+    }
+
+    Livewire::test(NotificationBell::class)
+        ->assertSee('View more notifications')
+        ->assertDontSee('Account update 1')
+        ->call('loadMoreNotifications')
+        ->assertSee('Account update 1')
+        ->assertDontSee('View more notifications');
 });
 
 test('routine success notices are non-modal and the sitewide back control is absent', function () {
@@ -3044,12 +3229,17 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
         ->assertSee('action="'.route('guest.bookings.payments.store', $booking->booking_id).'"', false)
         ->assertSee('enctype="multipart/form-data"', false)
         ->assertSee('min="1800.00"', false)
-        ->assertSee('max="3600.00"', false);
+        ->assertSee('max="3600.00"', false)
+        ->assertSee('Choose payment method')
+        ->assertSee('Use the GCash details from the property. Enter the reference and attach proof.')
+        ->assertSee('Use the bank details from the property. Enter the reference and attach proof.')
+        ->assertDontSee('Sample GCash details · dry run')
+        ->assertDontSee('Sample bank details · dry run');
 
     $this->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
         ->assertSee('Pay Now')
-        ->assertSee('guest-payment-action', false);
+        ->assertSee('booking-actions', false);
 
     $this->actingAs($guest)
         ->post(route('guest.bookings.payments.store', $booking->booking_id), [
@@ -3072,16 +3262,29 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
 
     $this->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
-        ->assertSee('Payment under review.')
+        ->assertSee('Downpayment under review')
+        ->assertSee('system-message-toast', false)
+        ->assertSee('Your payment was submitted and is waiting for review.')
+        ->assertDontSee('Your payment is submitted for review.')
+        ->assertDontSee('Booking accepted. Pay')
+        ->assertDontSee('Payment under review.')
         ->assertDontSee('Pay Now');
 
     $this->actingAs($owner)
         ->get(route('owner.bookings.show', $booking->booking_id))
         ->assertSee('View Receipt')
+        ->assertSee('payment-receipt-action', false)
         ->assertSee('payment-proof-dialog', false)
         ->assertSee('data-proof-reference="GCASH-DOWNPAYMENT-001"', false)
         ->assertSee('data-proof-amount="₱1,800.00"', false)
         ->assertSee('data-payment-reason-panel  hidden', false);
+
+    $proofPreviewResponse = $this->actingAs($owner)
+        ->get(route('payments.proof', $payment->payment_id));
+    $proofPreviewResponse
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+    expect($proofPreviewResponse->headers->get('Content-Disposition'))->toStartWith('inline;');
 
     $this->actingAs($owner)
         ->post(route('owner.payments.review', $payment->payment_id), [
@@ -3095,6 +3298,17 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
         ->and($booking->fresh()->status)->toBe(BookingStatus::CONFIRMED)
         ->and($booking->fresh()->payment_deadline)->toBeNull()
         ->and($booking->fresh()->booking_reference)->toBe('MCTBS-'.str_pad((string) $booking->booking_id, 6, '0', STR_PAD_LEFT));
+
+    $this->actingAs($owner)
+        ->get(route('owner.bookings.index', [
+            'section' => 'calendar',
+            'unit_id' => $unit->unit_id,
+            'month' => $booking->check_in->month,
+            'year' => $booking->check_in->year,
+        ]))
+        ->assertOk()
+        ->assertSee('Booking #'.$booking->booking_id);
+
     $this->actingAs($guest)
         ->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
@@ -4228,10 +4442,12 @@ test('owner can check in a guest with a verified downpayment on the booking star
         ->assertSee('Booking Guest')
         ->assertSee('Family Room')
         ->assertSee('MCTBS-000123')
-        ->assertSee('Review & Check-in')
+        ->assertSee('>Review</button>', false)
+        ->assertDontSee('Review &amp; Check-in')
         ->assertSee('Review arrival details')
-        ->assertSee('Second Guest')
-        ->assertSee('Child Guest')
+        ->assertDontSee('Second Guest')
+        ->assertDontSee('Child Guest')
+        ->assertDontSee('Guest names on the booking')
         ->assertSee('Senior/PWD Verification')
         ->assertSee('Headcount')
         ->assertSee(route('owner.bookings.check-in', $booking->booking_id), false)
@@ -4796,6 +5012,10 @@ test('refunds for checked-in guests cannot exceed payments after previous refund
     ]);
 
     $this->actingAs($owner)
+        ->get(route('owner.guests.check-in', $booking->booking_id))
+        ->assertDontSee('value="Senior/PWD Discount"', false);
+
+    $this->actingAs($owner)
         ->post(route('owner.guests.refunds.store', $booking->booking_id), [
             'amount' => '1000.00',
             'category' => 'Early Departure',
@@ -4829,6 +5049,112 @@ test('refunds for checked-in guests cannot exceed payments after previous refund
         ->assertSee('Refunds')
         ->assertSee('₱1,000.00')
         ->assertSee('Refund History');
+});
+
+test('owners can record a fully paid early-departure refund and see its reason in booking details', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today(),
+        'check_out' => today()->addDays(3),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 3600,
+        'status' => BookingStatus::CHECKED_IN,
+    ]);
+    Payment::create([
+        'booking_id' => $booking->booking_id,
+        'payment_method' => 'GCash',
+        'amount' => 3600,
+        'payment_status' => PaymentStatus::VERIFIED,
+        'payment_date' => now(),
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.guests.check-in', $booking->booking_id))
+        ->assertSee('max="3600.00"', false);
+
+    $this->post(route('owner.guests.refunds.store', $booking->booking_id), [
+        'amount' => '1200.00',
+        'category' => 'Early Departure',
+        'reason' => 'Guest and owner agreed on the unused nights.',
+    ])->assertRedirect(route('owner.guests.check-in', $booking->booking_id))
+        ->assertSessionHas('success');
+
+    expect($booking->fresh()->refunds()->sum('amount'))->toBe(1200)
+        ->and($booking->fresh()->outstandingBalance())->toBe(-1200.0);
+
+    $this->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertSeeInOrder([
+            'Final amount due',
+            '₱3,600.00',
+            'Refunds',
+            '−₱1,200.00',
+            'Payments made',
+            '−₱3,600.00',
+            'Refunded',
+            '−₱1,200.00',
+        ]);
+    $this->get(route('owner.bookings.show', $booking->booking_id))
+        ->assertSee('Refund History')
+        ->assertSee('₱1,200.00')
+        ->assertSee('Refunded')
+        ->assertSee('−₱1,200.00')
+        ->assertSee('Early Departure · Guest and owner agreed on the unused nights.');
+    $this->actingAs($guest)
+        ->get(route('guest.bookings.show', $booking->booking_id))
+        ->assertSee('Refunded')
+        ->assertSee('−₱1,200.00');
+});
+
+test('checked-in early-departure refunds remain available during a dry run with an outstanding balance', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today(),
+        'check_out' => today()->addDays(3),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 3600,
+        'status' => BookingStatus::CHECKED_IN,
+    ]);
+    Payment::create([
+        'booking_id' => $booking->booking_id,
+        'payment_method' => 'GCash',
+        'amount' => 1800,
+        'payment_status' => PaymentStatus::VERIFIED,
+        'payment_date' => now(),
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.guests.check-in', $booking->booking_id))
+        ->assertSee('data-open-checkin-dialog="refund-dialog"', false)
+        ->assertSee('max="1800.00"', false)
+        ->assertDontSee(' disabled>Refund', false);
+
+    $this->post(route('owner.guests.refunds.store', $booking->booking_id), [
+        'amount' => '900.00',
+        'category' => 'Early Departure',
+        'reason' => 'Dry-run agreed early departure refund.',
+    ])->assertRedirect(route('owner.guests.check-in', $booking->booking_id))
+        ->assertSessionHas('success');
+
+    expect($booking->fresh()->refunds()->sum('amount'))->toBe(900)
+        ->and($booking->fresh()->outstandingBalance())->toBe(900.0);
+
+    $this->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertSeeInOrder([
+            'Final amount due',
+            '₱3,600.00',
+            'Refunds',
+            '−₱900.00',
+            'Payments made',
+            '−₱1,800.00',
+            'Outstanding balance',
+            '₱900.00',
+        ]);
 });
 
 test('checked-in guests can add unit amenities as price snapshots included in checkout', function () {
@@ -5159,6 +5485,9 @@ test('early checkout requires a reason and records it without changing the sched
         ->assertSee('Reason for early checkout')
         ->assertSee('form="checkout-complete-form"', false)
         ->assertSee('id="checkout-complete-form"', false)
+        ->assertSee('Complete every field marked Required. Checkout cannot continue while a required field is missing.')
+        ->assertSee('This unit has no damage or missing item policies.')
+        ->assertDontSee('>Submit</button>', false)
         ->assertSeeInOrder([
             'name="early_checkout_reason"',
             'action="'.route('owner.bookings.checkout.complete', $booking->booking_id).'"',
@@ -5167,6 +5496,9 @@ test('early checkout requires a reason and records it without changing the sched
 
     $this->post(route('owner.bookings.checkout.complete', $booking->booking_id))
         ->assertSessionHasErrors('early_checkout_reason');
+
+    $this->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertSee('Please provide a reason for checking out before the scheduled departure date.');
 
     expect($booking->fresh()->status)->toBe(BookingStatus::CHECKED_IN)
         ->and($booking->fresh()->receipt)->toBeNull();
@@ -5195,6 +5527,111 @@ test('early checkout requires a reason and records it without changing the sched
         ->assertSee('data-status-tooltip="Early Check-out: The guest needed to leave sooner than planned."', false);
     $this->get(route('owner.bookings.checkout', $booking->booking_id))
         ->assertDontSee('Early checkout recorded.');
+});
+
+test('checkout payment errors identify missing required fields', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today()->subDay(),
+        'check_out' => today(),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 100,
+        'status' => BookingStatus::CHECKED_IN,
+        'checked_in_at' => now()->subDay(),
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertOk()
+        ->assertSee('data-checkout-validation-message', false)
+        ->assertSee('Payment method')
+        ->assertSee('Amount (₱)');
+
+    $this->post(route('owner.bookings.checkout.payments', $booking->booking_id))
+        ->assertSessionHasErrors(['payment_method', 'amount']);
+
+    $this->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertSee('The payment method field is required.')
+        ->assertSee('The amount field is required.');
+});
+
+test('owners can review pending discounts from checkout after check-in', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today()->subDay(),
+        'check_out' => today(),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 100,
+        'status' => BookingStatus::CHECKED_IN,
+        'checked_in_at' => now()->subDay(),
+    ]);
+    $bookingGuest = BookingGuest::create([
+        'booking_id' => $booking->booking_id,
+        'user_id' => $guest->user_id,
+        'full_name' => 'Booking Guest',
+        'guest_type' => 'adult',
+        'share_amount' => 100,
+        'is_primary_guest' => true,
+    ]);
+    $verifiedDiscount = BookingDiscount::create([
+        'booking_id' => $booking->booking_id,
+        'booking_guest_id' => $bookingGuest->booking_guest_id,
+        'discount_type' => 'Senior Citizen',
+        'id_reference' => 'SC-CHECKOUT',
+        'verification_status' => BookingStatus::PENDING,
+        'eligible_amount' => 100,
+        'discount_rate' => 20,
+        'discount_amount' => 20,
+        'final_amount' => 80,
+        'refund_amount' => 0,
+        'refund_status' => 'None',
+    ]);
+    $declinedDiscount = BookingDiscount::create([
+        'booking_id' => $booking->booking_id,
+        'booking_guest_id' => $bookingGuest->booking_guest_id,
+        'discount_type' => 'PWD',
+        'id_reference' => 'PWD-CHECKOUT',
+        'verification_status' => BookingStatus::PENDING,
+        'eligible_amount' => 100,
+        'discount_rate' => 20,
+        'discount_amount' => 20,
+        'final_amount' => 80,
+        'refund_amount' => 0,
+        'refund_status' => 'None',
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertOk()
+        ->assertSee('Verify ID')
+        ->assertSee('Reject ID');
+
+    $this->post(route('owner.discounts.review', $verifiedDiscount->discount_id), [
+        'status' => 'Verified',
+        'return_to_checkout' => '1',
+    ])->assertRedirect(route('owner.bookings.checkout', $booking->booking_id));
+
+    $this->post(route('owner.discounts.review', $declinedDiscount->discount_id), [
+        'status' => 'Invalid',
+        'verification_note' => 'The ID details do not match.',
+        'return_to_checkout' => '1',
+    ])->assertRedirect(route('owner.bookings.checkout', $booking->booking_id));
+
+    $this->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertOk()
+        ->assertSee('Verified')
+        ->assertSee('Invalid')
+        ->assertDontSee('Verify ID')
+        ->assertDontSee('Reject ID');
+
+    expect($verifiedDiscount->fresh()->verification_status)->toBe('Verified')
+        ->and($declinedDiscount->fresh()->verification_status)->toBe('Invalid');
 });
 
 test('booking edits allow the next stay to start on the previous checkout date', function () {
@@ -5444,13 +5881,13 @@ test('Senior and PWD ID numbers may be reused', function () {
         ->set('paxCount', 2)
         ->set('seniorCount', 1)
         ->set('pwdCount', 1)
-        ->set('seniorIds.0', 'SHARED-ID-123')
-        ->set('pwdIds.0', 'SHARED-ID-123')
+        ->set('seniorIds.0', '1234567890123456')
+        ->set('pwdIds.0', '1234567890123456')
         ->set('ackPolicy', true)
         ->call('submit')
         ->assertRedirect(route('guest.bookings.show', 1));
 
-    expect(BookingDiscount::query()->where('id_reference', 'SHARED-ID-123')->count())->toBe(2);
+    expect(BookingDiscount::query()->where('id_reference', '1234567890123456')->count())->toBe(2);
 });
 
 test('booking add-on and damage prices remain unchanged when unit prices change', function () {
@@ -5844,7 +6281,7 @@ test('owner can verify discounts, record checkout charges and payment, complete 
     ]);
     $this->actingAs($guest)
         ->get(route('guest.bookings.show', $booking->booking_id))
-        ->assertSee('booking-breakdown-action', false)
+        ->assertSee('booking-actions', false)
         ->assertSee('class="btn btn-primary">View Booking Breakdown', false);
 
     $receiptResponse = $this->actingAs($guest)
@@ -6140,6 +6577,7 @@ test('verified checkout discount refunds the excess from a full downpayment paym
         'booking_id' => $booking->booking_id,
         'payment_id' => Payment::where('booking_id', $booking->booking_id)->value('payment_id'),
         'amount' => '720.00',
+        'refund_category' => 'Senior/PWD Discount',
         'refund_status' => 'Pending',
     ]);
 
@@ -6166,9 +6604,8 @@ test('verified checkout discount refunds the excess from a full downpayment paym
         ->assertSee('Refund History')
         ->assertSee('Refunds')
         ->assertSee('booking-price-amount--orange', false)
-        ->assertSee('Balance to pay')
-        ->assertSee('₱0.00')
-        ->assertDontSee('-₱720.00');
+        ->assertSee('Refunded')
+        ->assertSee('−₱720.00');
     $this->assertDatabaseHas('notifications', [
         'user_id' => $guest->user_id,
         'booking_id' => $booking->booking_id,

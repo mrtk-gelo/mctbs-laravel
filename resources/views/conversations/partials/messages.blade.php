@@ -4,26 +4,35 @@
     @endif
 
     @php
+        $viewerType = $viewerType ?? 'guest';
         $isSystemMessage = $message->sender_type === 'system';
-        $isOutgoing = ! $isSystemMessage && (
-            ($message->sender_id !== null && (int) $message->sender_id === (int) $viewerUserId)
-            || (
-                $message->sender_type === 'visitor'
-                && (int) ($conversationGuestId ?? 0) === (int) ($viewerUserId ?? 0)
-            )
-        );
+        $isOutgoing = ! $isSystemMessage && ($viewerType === 'team'
+            ? in_array($message->sender_type, ['user', 'assistant'], true)
+                && (int) ($message->sender_id ?? 0) !== (int) ($conversationGuestId ?? 0)
+            : ($message->sender_id !== null && (int) $message->sender_id === (int) $viewerUserId)
+                || ($message->sender_type === 'visitor' && $viewerType === 'visitor'));
+        $isGuestMessage = $message->sender_id !== null
+            && $conversationGuestId !== null
+            && (int) $message->sender_id === (int) $conversationGuestId;
         $senderName = match ($message->sender_type) {
-            'assistant' => 'MCTBS Connect · automated answer',
+            'assistant' => $conversation->house->name,
             'system' => 'MCTBS Connect',
             'visitor' => $visitorName ?? 'Public visitor',
-            default => trim(($message->sender?->first_name ?? '').' '.($message->sender?->last_name ?? '')) ?: 'Property team',
+            default => $isGuestMessage
+                ? (trim(($message->sender?->first_name ?? '').' '.($message->sender?->last_name ?? '')) ?: ($visitorName ?? 'Guest'))
+                : $conversation->house->name,
         };
+        $replyIsGuestMessage = $message->replyToMessage?->sender_id !== null
+            && $conversationGuestId !== null
+            && (int) $message->replyToMessage->sender_id === (int) $conversationGuestId;
         $replySenderName = $message->replyToMessage
             ? match ($message->replyToMessage->sender_type) {
-                'assistant' => 'MCTBS Connect · automated answer',
+                'assistant' => $conversation->house->name,
                 'system' => 'MCTBS Connect',
                 'visitor' => $visitorName ?? 'Public visitor',
-                default => trim(($message->replyToMessage->sender?->first_name ?? '').' '.($message->replyToMessage->sender?->last_name ?? '')) ?: 'Property team',
+                default => $replyIsGuestMessage
+                    ? (trim(($message->replyToMessage->sender?->first_name ?? '').' '.($message->replyToMessage->sender?->last_name ?? '')) ?: ($visitorName ?? 'Guest'))
+                    : $conversation->house->name,
             }
             : null;
         $replyText = $message->replyToMessage?->unsent_at !== null
@@ -38,6 +47,7 @@
     <article
         class="chat-message-row{{ $isSystemMessage ? ' chat-message-row--system' : ($isOutgoing ? ' chat-message-row--outgoing' : ' chat-message-row--incoming') }}"
         data-message-id="{{ $messageId }}"
+        data-sender-type="{{ $message->sender_type }}"
         data-is-pinned="{{ $isPinned ? 'true' : 'false' }}"
     >
         <div class="chat-message-meta">
@@ -59,6 +69,20 @@
             </button>
         @endif
         <div class="chat-message-bubble">{{ $message->message }}</div>
+        @if ($message->attachments->isNotEmpty() && ! empty($attachmentRoute))
+            <div class="chat-message-attachments">
+                @foreach ($message->attachments as $attachment)
+                    <a
+                        href="{{ route($attachmentRoute, ['conversationId' => $conversationId, 'attachmentId' => $attachment->attachment_id]) }}"
+                        target="_blank"
+                        rel="noopener"
+                        aria-label="View attached photo: {{ $attachment->original_name }}"
+                    >
+                        <img src="{{ route($attachmentRoute, ['conversationId' => $conversationId, 'attachmentId' => $attachment->attachment_id]) }}" alt="{{ $attachment->original_name }}" loading="lazy">
+                    </a>
+                @endforeach
+            </div>
+        @endif
         <details class="chat-message-menu" data-chat-message-menu>
             <summary class="chat-message-menu-trigger" aria-label="Message options" title="Message options">
                 <i class="fa fa-ellipsis" aria-hidden="true"></i>
