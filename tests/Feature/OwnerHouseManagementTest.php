@@ -252,6 +252,146 @@ test('unit pricing mode and times can be created and updated', function () {
         ->and($unit->fresh()->check_out_time)->toBe('10:00');
 });
 
+test('unit creation offers solo couple and family template defaults', function () {
+    $owner = createHouseManagementUser('Owner', 'unit-template-defaults-owner@example.com');
+    $house = createManagedHouse($owner, 'Unit Template Defaults House');
+
+    $this->actingAs($owner)
+        ->get(route('owner.houses.units.create', $house))
+        ->assertSee('value="solo" data-capacity="1" data-maximum-capacity="1" data-bed-arrangement="1 single bed" data-description="A compact private unit for one guest, with one single bed."', false)
+        ->assertSee('value="couple" data-capacity="2" data-maximum-capacity="2" data-bed-arrangement="1 queen bed" data-description="A comfortable unit for two guests, with one queen bed."', false)
+        ->assertSee('value="family" data-capacity="4" data-maximum-capacity="6" data-bed-arrangement="1 queen bed and 2 single beds" data-description="A spacious family unit for four standard guests and up to six guests, with a queen bed and two single beds."', false)
+        ->assertSee('Enter unit details manually')
+        ->assertSee('id="bed_arrangement"', false);
+});
+
+test('owner can edit template values and save bed arrangement', function () {
+    $owner = createHouseManagementUser('Owner', 'unit-template-edit-values-owner@example.com');
+    $house = createManagedHouse($owner, 'Unit Template Edit Values House');
+
+    $this->actingAs($owner)
+        ->post(route('owner.houses.units.store', $house), [
+            'unit_type' => 'Customized Family Room',
+            'capacity' => 3,
+            'maximum_capacity' => 5,
+            'bed_arrangement' => '1 queen bed and 1 bunk bed',
+            'description' => 'Customized description for this family room.',
+            'price' => '1800.00',
+            'status' => 'Available',
+        ])
+        ->assertRedirect(route('owner.houses.units', $house));
+
+    $unit = Unit::where('unit_type', 'Customized Family Room')->firstOrFail();
+    expect($unit->capacity)->toBe(3)
+        ->and($unit->maximum_capacity)->toBe(5)
+        ->and($unit->bed_arrangement)->toBe('1 queen bed and 1 bunk bed')
+        ->and($unit->description)->toBe('Customized description for this family room.');
+});
+
+test('owner can create a unit manually and existing units remain compatible without bed arrangement', function () {
+    $owner = createHouseManagementUser('Owner', 'unit-template-optional-owner@example.com');
+    $house = createManagedHouse($owner, 'Unit Template Optional House');
+
+    $this->actingAs($owner)
+        ->post(route('owner.houses.units.store', $house), [
+            'unit_type' => 'Manual Unit',
+            'capacity' => 2,
+            'price' => '1500.00',
+            'status' => 'Available',
+        ])
+        ->assertRedirect(route('owner.houses.units', $house));
+
+    $unit = Unit::where('unit_type', 'Manual Unit')->firstOrFail();
+    expect($unit->bed_arrangement)->toBeNull();
+
+    $legacyUnit = $house->units()->create([
+        'unit_type' => 'Existing Unit',
+        'capacity' => 2,
+        'price' => '1600.00',
+        'status' => 'Available',
+    ]);
+
+    $this->get(route('owner.houses.units.edit', [$house, $legacyUnit]))
+        ->assertSee('name="bed_arrangement" value=""', false);
+
+    $this->put(route('owner.houses.units.update', [$house, $legacyUnit]), [
+        'unit_type' => 'Existing Unit',
+        'capacity' => 2,
+        'price' => '1600.00',
+        'status' => 'Available',
+    ])->assertRedirect(route('owner.houses.units', $house));
+
+    expect($legacyUnit->fresh()->bed_arrangement)->toBeNull();
+});
+
+test('owner can edit an existing unit bed arrangement', function () {
+    $owner = createHouseManagementUser('Owner', 'unit-template-edit-owner@example.com');
+    $house = createManagedHouse($owner, 'Unit Template Edit House');
+    $unit = $house->units()->create([
+        'unit_type' => 'Existing Family Room',
+        'capacity' => 4,
+        'maximum_capacity' => 6,
+        'bed_arrangement' => '1 queen bed and 2 single beds',
+        'price' => '2400.00',
+        'status' => 'Available',
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.houses.units.edit', [$house, $unit]))
+        ->assertSee('name="bed_arrangement" value="1 queen bed and 2 single beds"', false);
+
+    $this->put(route('owner.houses.units.update', [$house, $unit]), [
+        'unit_type' => 'Existing Family Room',
+        'capacity' => 4,
+        'maximum_capacity' => 6,
+        'bed_arrangement' => '2 queen beds and 1 sofa bed',
+        'price' => '2400.00',
+        'status' => 'Available',
+    ])->assertRedirect(route('owner.houses.units', $house));
+
+    expect($unit->fresh()->bed_arrangement)->toBe('2 queen beds and 1 sofa bed');
+});
+
+test('bed arrangement validation protects create and update values', function () {
+    $owner = createHouseManagementUser('Owner', 'unit-bed-validation-owner@example.com');
+    $house = createManagedHouse($owner, 'Unit Bed Validation House');
+    $invalidBedArrangement = str_repeat('x', 256);
+
+    $this->actingAs($owner)
+        ->from(route('owner.houses.units.create', $house))
+        ->post(route('owner.houses.units.store', $house), [
+            'unit_type' => 'Invalid Bed Arrangement',
+            'capacity' => 2,
+            'bed_arrangement' => $invalidBedArrangement,
+            'price' => '1500.00',
+            'status' => 'Available',
+        ])
+        ->assertRedirect(route('owner.houses.units.create', $house))
+        ->assertSessionHasErrors('bed_arrangement');
+
+    $unit = $house->units()->create([
+        'unit_type' => 'Valid Bed Arrangement',
+        'capacity' => 2,
+        'bed_arrangement' => '1 queen bed',
+        'price' => '1500.00',
+        'status' => 'Available',
+    ]);
+
+    $this->actingAs($owner)
+        ->from(route('owner.houses.units', $house))
+        ->put(route('owner.houses.units.update', [$house, $unit]), [
+            'unit_type' => 'Valid Bed Arrangement',
+            'capacity' => 2,
+            'bed_arrangement' => $invalidBedArrangement,
+            'price' => '1500.00',
+            'status' => 'Available',
+        ])
+        ->assertRedirect(route('owner.houses.units', $house))
+        ->assertSessionHasErrors('bed_arrangement');
+
+    expect($unit->fresh()->bed_arrangement)->toBe('1 queen bed');
+});
+
 test('unit creation rejects zero and negative prices', function () {
     $owner = createHouseManagementUser('Owner', 'unit-price-validation-owner@example.com');
     $house = createManagedHouse($owner, 'Unit Price Validation House');
