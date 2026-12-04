@@ -9,8 +9,10 @@
         <tr><td style="padding:16px 18px;font-size:14px;line-height:1.7;">
             <strong>Booking #{{ $booking->booking_id }}</strong><br>
             {{ $booking->unit->house->name }} · {{ $booking->unit->unit_type }}<br>
-            Check-in: {{ $booking->check_in->format('M j, Y') }} at {{ \App\Support\UnitTimeFormatter::format((string) $booking->unit->check_in_time) }}<br>
-            Check-out: {{ $booking->check_out->format('M j, Y') }} at {{ \App\Support\UnitTimeFormatter::format((string) $booking->unit->check_out_time) }}
+            @foreach ($booking->stayRanges() as $stayIndex => $stayRange)
+                Stay {{ $stayIndex + 1 }}: {{ \Carbon\Carbon::parse($stayRange['check_in'])->format('M j, Y') }} at {{ \App\Support\UnitTimeFormatter::format((string) $booking->unit->check_in_time) }}
+                – {{ \Carbon\Carbon::parse($stayRange['check_out'])->format('M j, Y') }} at {{ \App\Support\UnitTimeFormatter::format((string) $booking->unit->check_out_time) }}<br>
+            @endforeach
         </td></tr>
     </table>
 

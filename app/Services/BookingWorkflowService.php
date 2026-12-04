@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Mail\BookingAccepted;
 use App\Mail\BookingFeedbackRequested;
-use App\Models\AdditionalCharge;
 use App\Models\Booking;
 use App\Models\BookingAddon;
 use App\Models\BookingDamage;
@@ -13,7 +12,10 @@ use App\Models\BookingEdit;
 use App\Models\BookingGuest;
 use App\Models\BookingGuestEvent;
 use App\Models\BookingReceipt;
+use App\Models\BookingStay;
 use App\Models\DamageReport;
+use App\Models\DamageReportEvent;
+use App\Models\DamageReportEvidence;
 use App\Models\Invitation;
 use App\Models\Notification;
 use App\Models\Payment;
@@ -31,11 +33,15 @@ use App\Support\BookingStatus;
 use App\Support\PaymentStatus;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use Throwable;
 
 class BookingWorkflowService
 {
@@ -48,8 +54,7 @@ class BookingWorkflowService
         $heldByAcceptedRequest = Booking::query()
             ->where('unit_id', $booking->unit_id)
             ->whereIn('status', [BookingStatus::ACCEPTED, BookingStatus::CONFIRMED, BookingStatus::CHECKED_IN])
-            ->whereDate('check_in', '<', $booking->check_out->toDateString())
-            ->whereDate('check_out', '>', $booking->check_in->toDateString())
+            ->overlappingStayRanges($booking->stayRanges())
             ->exists();
         $queuePosition = $pendingRequests->search(fn (Booking $request): bool => $request->booking_id === $booking->booking_id) + 1;
         $queueMessage = $heldByAcceptedRequest
@@ -271,7 +276,9 @@ class BookingWorkflowService
 
             $isPendingRequest = $booking->status === BookingStatus::PENDING;
             $isUpcomingConfirmedBooking = in_array($booking->status, [BookingStatus::ACCEPTED, BookingStatus::CONFIRMED], true)
-                && $booking->check_in->toDateString() > today()->toDateString();
+                && collect($booking->stayRanges())->contains(
+                    fn (array $range): bool => $range['check_in'] > today()->toDateString()
+                );
             if (! $isPendingRequest && ! $isUpcomingConfirmedBooking) {
                 throw ValidationException::withMessages([
                     'booking' => 'Only pending requests or upcoming accepted and confirmed bookings can be cancelled here.',
@@ -494,6 +501,8 @@ class BookingWorkflowService
                 ]);
             }
 
+            $this->ensureBookingStays($lockedBooking);
+
             if (! $guestDetailsConfirmed) {
                 throw ValidationException::withMessages([
                     'guest_details_confirmed' => 'Confirm the booking reference and guest headcount before completing check-in.',
@@ -511,8 +520,23 @@ class BookingWorkflowService
                 ]);
             }
 
+            $stay = $lockedBooking->stays()
+                ->whereNull('checked_in_at')
+                ->whereNull('checked_out_at')
+                ->orderBy('position')
+                ->lockForUpdate()
+                ->first();
+
+            if (! $stay) {
+                throw ValidationException::withMessages([
+                    'check_in' => 'Check-in is only available during a scheduled stay period.',
+                ]);
+            }
+
+            $stay->checked_in_at = now();
+            $stay->save();
             $lockedBooking->status = BookingStatus::CHECKED_IN;
-            $lockedBooking->checked_in_at = now();
+            $lockedBooking->checked_in_at ??= now();
             $lockedBooking->save();
 
             return $lockedBooking;
@@ -783,7 +807,7 @@ class BookingWorkflowService
         return DB::transaction(function () use ($actor, $booking, $changes, $reason, $bookingService, $allowCheckInDayHeadcountUpdate): Booking {
             $unit = Unit::query()->whereKey($booking->unit_id)->lockForUpdate()->firstOrFail();
             $booking = Booking::query()
-                ->with('guests')
+                ->with(['guests', 'stays'])
                 ->whereKey($booking->booking_id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -791,11 +815,18 @@ class BookingWorkflowService
             $isCheckedIn = $booking->status === BookingStatus::CHECKED_IN;
             $isCheckInDayHeadcountUpdate = $allowCheckInDayHeadcountUpdate
                 && $booking->status === BookingStatus::CONFIRMED
-                && $booking->check_in->toDateString() === today()->toDateString()
+                && collect($booking->stayRanges())->contains(
+                    fn (array $range): bool => $range['check_in'] === today()->toDateString()
+                )
                 && Carbon::parse($changes['check_in'])->toDateString() === $booking->check_in->toDateString()
                 && Carbon::parse($changes['check_out'])->toDateString() === $booking->check_out->toDateString()
                 && array_key_exists('adult_count', $changes)
                 && array_key_exists('child_count', $changes);
+            if ($booking->stays->count() > 1 && ! $isCheckInDayHeadcountUpdate) {
+                throw ValidationException::withMessages([
+                    'booking' => 'Edit each separate stay period individually; the booking cannot be changed as one continuous range.',
+                ]);
+            }
             if ($allowCheckInDayHeadcountUpdate && ! $isCheckInDayHeadcountUpdate) {
                 throw ValidationException::withMessages([
                     'adult_count' => 'Guest headcount can only be corrected for a confirmed booking on its check-in date.',
@@ -856,8 +887,10 @@ class BookingWorkflowService
                     ->where('unit_id', $unit->unit_id)
                     ->where('booking_id', '!=', $booking->booking_id)
                     ->whereIn('status', [BookingStatus::ACCEPTED, BookingStatus::CONFIRMED, BookingStatus::CHECKED_IN])
-                    ->whereDate('check_in', '<', $checkOut->toDateString())
-                    ->whereDate('check_out', '>', $checkIn->toDateString())
+                    ->overlappingStayRanges([[
+                        'check_in' => $checkIn->toDateString(),
+                        'check_out' => $checkOut->toDateString(),
+                    ]])
                     ->exists()
                 || $this->hasBlockedCalendarDates($unit, $checkIn->toDateString(), $checkOut->toDateString())) {
                 throw ValidationException::withMessages(['check_in' => 'One or more selected dates are unavailable.']);
@@ -922,6 +955,11 @@ class BookingWorkflowService
             $booking->extra_guest_count = $pricing['extra_guest_count'];
             $booking->extra_guest_total = $pricing['extra_guest_total'];
             $booking->save();
+            $this->ensureBookingStays($booking);
+            $booking->stays()->where('position', 1)->update([
+                'check_in' => $checkIn,
+                'check_out' => $checkOut,
+            ]);
 
             foreach (BookingDiscount::query()
                 ->with('guest')
@@ -1429,179 +1467,354 @@ class BookingWorkflowService
         return max(0, round($booking->refundableOverpayment() - $pendingRefunds, 2));
     }
 
-    public function addCheckoutCharge(User $actor, int $bookingId, string $description, int $quantity, float $unitPrice): AdditionalCharge
-    {
-        $booking = Booking::query()->with('unit.house')->findOrFail($bookingId);
+    /**
+     * @param  array<int, UploadedFile>  $evidenceFiles
+     */
+    public function createDamageAssessment(
+        User $actor,
+        int $bookingId,
+        ?int $unitDamageItemId,
+        string $itemName,
+        string $description,
+        string $severity,
+        float $proposedAmount,
+        string $assessmentExplanation,
+        array $evidenceFiles
+    ): DamageReport {
+        $booking = Booking::query()->with(['unit.house', 'guest'])->findOrFail($bookingId);
         $this->authorizeHouse($actor, $booking->unit->house);
+        $storedPaths = [];
 
-        return DB::transaction(function () use ($actor, $booking, $description, $quantity, $unitPrice): AdditionalCharge {
-            $lockedBooking = Booking::query()->whereKey($booking->booking_id)->lockForUpdate()->firstOrFail();
+        try {
+            return DB::transaction(function () use (
+                $actor,
+                $booking,
+                $unitDamageItemId,
+                $itemName,
+                $description,
+                $severity,
+                $proposedAmount,
+                $assessmentExplanation,
+                $evidenceFiles,
+                &$storedPaths
+            ): DamageReport {
+                $lockedBooking = Booking::query()
+                    ->whereKey($booking->booking_id)
+                    ->lockForUpdate()
+                    ->with(['unit.house', 'guest'])
+                    ->firstOrFail();
+                $this->authorizeHouse($actor, $lockedBooking->unit->house);
 
-            if ($lockedBooking->status !== BookingStatus::CHECKED_IN) {
-                throw ValidationException::withMessages(['booking' => 'Charges can only be added before checkout is completed.']);
+                if ($lockedBooking->status !== BookingStatus::CHECKED_IN) {
+                    throw ValidationException::withMessages([
+                        'booking' => 'Assessments can only be recorded during an active stay.',
+                    ]);
+                }
+
+                $unitDamageItem = null;
+                if ($unitDamageItemId !== null) {
+                    $unitDamageItem = UnitDamageItem::query()
+                        ->where('unit_id', $lockedBooking->unit_id)
+                        ->whereKey($unitDamageItemId)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $unitDamageItem) {
+                        throw ValidationException::withMessages([
+                            'unit_damage_item_id' => 'Choose an item listed for this unit.',
+                        ]);
+                    }
+
+                    $itemName = $unitDamageItem->name;
+                    $itemKey = 'catalog:'.$unitDamageItem->unit_damage_item_id;
+                } else {
+                    $itemKey = 'custom:'.hash('sha256', Str::lower(trim($itemName)));
+                }
+
+                if ($lockedBooking->damageReports()->where('item_key', $itemKey)->exists()) {
+                    throw ValidationException::withMessages([
+                        'item_name' => 'An assessment for this item has already been recorded for this booking.',
+                    ]);
+                }
+
+                $report = DamageReport::create([
+                    'booking_id' => $lockedBooking->booking_id,
+                    'unit_id' => $lockedBooking->unit_id,
+                    'unit_damage_item_id' => $unitDamageItem?->unit_damage_item_id,
+                    'reported_by' => $actor->user_id,
+                    'description' => trim($description),
+                    'item_name' => trim($itemName),
+                    'item_key' => $itemKey,
+                    'severity' => $severity,
+                    'assessment_explanation' => trim($assessmentExplanation),
+                    'amount' => round($proposedAmount, 2),
+                    'proposed_amount' => round($proposedAmount, 2),
+                    'agreed_amount' => null,
+                    'settlement_status' => DamageReport::SETTLEMENT_PROPOSED,
+                    'quantity' => 1,
+                    'unit_price' => null,
+                    'status' => 'Reported',
+                    'approval_status' => DamageReport::APPROVAL_PENDING,
+                    'reported_at' => now(),
+                ]);
+
+                foreach ($evidenceFiles as $evidenceFile) {
+                    $path = $evidenceFile->store('damage-evidence', 'local');
+                    if ($path === false) {
+                        throw new RuntimeException('Damage evidence could not be stored.');
+                    }
+                    $storedPaths[] = $path;
+
+                    DamageReportEvidence::create([
+                        'damage_id' => $report->damage_id,
+                        'uploaded_by' => $actor->user_id,
+                        'disk' => 'local',
+                        'path' => $path,
+                        'original_name' => $evidenceFile->getClientOriginalName(),
+                        'mime_type' => $evidenceFile->getMimeType() ?? 'application/octet-stream',
+                        'size' => $evidenceFile->getSize(),
+                    ]);
+                }
+
+                DamageReportEvent::create([
+                    'damage_id' => $report->damage_id,
+                    'actor_id' => $actor->user_id,
+                    'event_type' => 'AssessmentProposed',
+                    'before_state' => null,
+                    'after_state' => $this->damageAssessmentState($report),
+                    'notes' => $report->assessment_explanation,
+                    'created_at' => now(),
+                ]);
+
+                $this->notifyUser(
+                    $lockedBooking->guest,
+                    $lockedBooking,
+                    'damage_assessment_proposed',
+                    'Damage assessment proposed',
+                    "A {$severity} assessment for {$itemName} has been proposed at ₱".number_format($proposedAmount, 2)
+                        .'. Review the reason and evidence in your booking details.'
+                );
+
+                return $report;
+            });
+        } catch (Throwable $exception) {
+            if ($storedPaths !== []) {
+                Storage::disk('local')->delete($storedPaths);
             }
 
-            return AdditionalCharge::create([
-                'booking_id' => $lockedBooking->booking_id,
-                'created_by' => $actor->user_id,
-                'description' => $description,
-                'quantity' => $quantity,
-                'unit_price' => $unitPrice,
-                'total_amount' => round($quantity * $unitPrice, 2),
+            throw $exception;
+        }
+    }
+
+    public function respondToDamageAssessment(
+        User $guest,
+        int $bookingId,
+        int $damageId,
+        bool $dispute,
+        ?string $notes
+    ): DamageReport {
+        $booking = Booking::query()->with(['unit.house', 'guest'])->findOrFail($bookingId);
+        abort_unless($booking->user_id === $guest->user_id, 404);
+        $notes = trim((string) $notes);
+        if ($dispute && $notes === '') {
+            throw ValidationException::withMessages([
+                'notes' => 'Explain why you dispute this assessment.',
             ]);
+        }
+
+        return DB::transaction(function () use ($guest, $booking, $damageId, $dispute, $notes): DamageReport {
+            $lockedBooking = Booking::query()
+                ->whereKey($booking->booking_id)
+                ->lockForUpdate()
+                ->with(['unit.house', 'guest'])
+                ->firstOrFail();
+            abort_unless($lockedBooking->user_id === $guest->user_id, 404);
+
+            $report = $lockedBooking->damageReports()
+                ->whereKey($damageId)
+                ->lockForUpdate()
+                ->firstOrFail();
+            if ($report->proposed_amount === null) {
+                throw ValidationException::withMessages([
+                    'assessment' => 'This historical damage record has no evidence-based proposal to respond to.',
+                ]);
+            }
+            if ($report->settlement_status !== DamageReport::SETTLEMENT_PROPOSED) {
+                throw ValidationException::withMessages([
+                    'assessment' => 'This assessment has already been answered or settled.',
+                ]);
+            }
+
+            $beforeState = $this->damageAssessmentState($report);
+            if ($dispute) {
+                $report->settlement_status = DamageReport::SETTLEMENT_DISPUTED;
+                $report->resolved_by = $guest->user_id;
+                $report->resolved_at = now();
+                $report->resolution_notes = $notes;
+            } else {
+                $report->settlement_status = DamageReport::SETTLEMENT_AGREED;
+                $report->agreed_amount = $report->proposed_amount;
+                $report->settlement_recorded_by = $guest->user_id;
+                $report->settlement_recorded_at = now();
+                $report->resolved_by = $guest->user_id;
+                $report->resolved_at = now();
+                $report->resolution_notes = $notes !== '' ? $notes : 'Guest accepted the proposed settlement.';
+                $report->approval_status = DamageReport::APPROVAL_APPROVED;
+            }
+            $report->save();
+
+            DamageReportEvent::create([
+                'damage_id' => $report->damage_id,
+                'actor_id' => $guest->user_id,
+                'event_type' => $dispute ? 'AssessmentDisputed' : 'SettlementAgreed',
+                'before_state' => $beforeState,
+                'after_state' => $this->damageAssessmentState($report),
+                'notes' => $report->resolution_notes,
+                'created_at' => now(),
+            ]);
+
+            $this->notifyHouse(
+                $lockedBooking->unit->house,
+                $lockedBooking,
+                $dispute ? 'damage_assessment_disputed' : 'damage_assessment_accepted',
+                $dispute ? 'Damage assessment disputed' : 'Damage assessment accepted',
+                $dispute
+                    ? "The Guest disputes the assessment for {$report->item_name}. Reason: {$notes}"
+                    : 'The Guest accepted the proposed settlement of ₱'.number_format((float) $report->agreed_amount, 2)
+                        ." for {$report->item_name}."
+            );
+
+            return $report;
+        });
+    }
+
+    public function recordDamageSettlement(
+        User $actor,
+        int $bookingId,
+        int $damageId,
+        string $settlementStatus,
+        ?float $agreedAmount,
+        string $notes
+    ): DamageReport {
+        $booking = Booking::query()->with(['unit.house', 'guest'])->findOrFail($bookingId);
+        $this->authorizeHouse($actor, $booking->unit->house);
+
+        return DB::transaction(function () use (
+            $actor,
+            $booking,
+            $damageId,
+            $settlementStatus,
+            $agreedAmount,
+            $notes
+        ): DamageReport {
+            $lockedBooking = Booking::query()
+                ->whereKey($booking->booking_id)
+                ->lockForUpdate()
+                ->with(['unit.house', 'guest'])
+                ->firstOrFail();
+            $this->authorizeHouse($actor, $lockedBooking->unit->house);
+
+            $report = $lockedBooking->damageReports()
+                ->whereKey($damageId)
+                ->lockForUpdate()
+                ->firstOrFail();
+            if ($report->proposed_amount === null) {
+                throw ValidationException::withMessages([
+                    'settlement' => 'This historical damage record has no evidence-based proposal to settle.',
+                ]);
+            }
+            if (! in_array($report->settlement_status, [
+                DamageReport::SETTLEMENT_PROPOSED,
+                DamageReport::SETTLEMENT_DISPUTED,
+            ], true)) {
+                throw ValidationException::withMessages([
+                    'settlement' => 'This damage assessment already has a final settlement.',
+                ]);
+            }
+
+            if (! in_array($settlementStatus, [
+                DamageReport::SETTLEMENT_AGREED,
+                DamageReport::SETTLEMENT_WAIVED,
+            ], true)) {
+                throw ValidationException::withMessages([
+                    'settlement_status' => 'Choose an agreed settlement or waive the charge.',
+                ]);
+            }
+
+            $notes = trim($notes);
+            if ($notes === '') {
+                throw ValidationException::withMessages([
+                    'resolution_notes' => 'Explain how the final settlement was agreed.',
+                ]);
+            }
+
+            if ($settlementStatus === DamageReport::SETTLEMENT_AGREED
+                && ($agreedAmount === null
+                    || $agreedAmount <= 0
+                    || $agreedAmount > (float) $report->proposed_amount)) {
+                throw ValidationException::withMessages([
+                    'agreed_amount' => 'The agreed amount must be positive and cannot exceed the proposed amount.',
+                ]);
+            }
+
+            $beforeState = $this->damageAssessmentState($report);
+            $report->settlement_status = $settlementStatus;
+            $report->agreed_amount = $settlementStatus === DamageReport::SETTLEMENT_AGREED
+                ? round((float) $agreedAmount, 2)
+                : 0;
+            $report->settlement_recorded_by = $actor->user_id;
+            $report->settlement_recorded_at = now();
+            $report->resolved_by = $actor->user_id;
+            $report->resolved_at = now();
+            $report->resolution_notes = $notes;
+            $report->approval_status = $settlementStatus === DamageReport::SETTLEMENT_WAIVED
+                ? DamageReport::APPROVAL_WAIVED
+                : DamageReport::APPROVAL_APPROVED;
+            $report->status = 'Resolved';
+            $report->save();
+
+            DamageReportEvent::create([
+                'damage_id' => $report->damage_id,
+                'actor_id' => $actor->user_id,
+                'event_type' => $settlementStatus === DamageReport::SETTLEMENT_WAIVED
+                    ? 'SettlementWaived'
+                    : 'SettlementRecorded',
+                'before_state' => $beforeState,
+                'after_state' => $this->damageAssessmentState($report),
+                'notes' => $notes,
+                'created_at' => now(),
+            ]);
+
+            $this->notifyUser(
+                $lockedBooking->guest,
+                $lockedBooking,
+                'damage_settlement_recorded',
+                'Damage settlement recorded',
+                $settlementStatus === DamageReport::SETTLEMENT_WAIVED
+                    ? "The charge for {$report->item_name} was waived. Reason: {$notes}"
+                    : "The final settlement for {$report->item_name} is ₱".number_format((float) $report->agreed_amount, 2)
+                        .". Reason: {$notes}"
+            );
+
+            return $report;
         });
     }
 
     /**
-     * @param  array<int, array{unit_damage_item_id: int, quantity: int}>  $items
+     * @return array<string, int|float|string|null>
      */
-    public function addBookingDamages(User $actor, int $bookingId, array $items): void
+    private function damageAssessmentState(DamageReport $report): array
     {
-        $booking = Booking::query()->with('unit.house')->findOrFail($bookingId);
-        $this->authorizeHouse($actor, $booking->unit->house);
-
-        DB::transaction(function () use ($actor, $booking, $items): void {
-            $lockedBooking = Booking::query()->whereKey($booking->booking_id)->lockForUpdate()->firstOrFail();
-
-            if ($lockedBooking->status !== BookingStatus::CHECKED_IN) {
-                throw ValidationException::withMessages(['booking' => 'Damage or missing items can only be added before checkout is completed.']);
-            }
-
-            foreach ($items as $item) {
-                $unitDamageItem = UnitDamageItem::query()
-                    ->where('unit_id', $lockedBooking->unit_id)
-                    ->whereKey($item['unit_damage_item_id'])
-                    ->lockForUpdate()
-                    ->first();
-
-                if (! $unitDamageItem) {
-                    throw ValidationException::withMessages([
-                        'items' => 'One or more selected items are not listed for this unit.',
-                    ]);
-                }
-
-                $damageReport = DamageReport::query()
-                    ->where('booking_id', $lockedBooking->booking_id)
-                    ->where('unit_damage_item_id', $unitDamageItem->unit_damage_item_id)
-                    ->where('unit_price', $unitDamageItem->price)
-                    ->where('approval_status', DamageReport::CHARGE_INCLUDED)
-                    ->whereNull('resolved_at')
-                    ->lockForUpdate()
-                    ->first();
-
-                if ($damageReport) {
-                    $damageReport->quantity += (int) $item['quantity'];
-                    $damageReport->amount = round((float) $damageReport->unit_price * $damageReport->quantity, 2);
-                    $damageReport->save();
-                } else {
-                    DamageReport::create([
-                        'booking_id' => $lockedBooking->booking_id,
-                        'unit_id' => $lockedBooking->unit_id,
-                        'unit_damage_item_id' => $unitDamageItem->unit_damage_item_id,
-                        'reported_by' => $actor->user_id,
-                        'description' => $unitDamageItem->name,
-                        'amount' => round((float) $unitDamageItem->price * (int) $item['quantity'], 2),
-                        'quantity' => $item['quantity'],
-                        'unit_price' => $unitDamageItem->price,
-                        'status' => 'Reported',
-                        'approval_status' => DamageReport::CHARGE_INCLUDED,
-                        'reported_at' => now(),
-                    ]);
-                }
-            }
-        });
-    }
-
-    public function addCustomBookingDamage(
-        User $actor,
-        int $bookingId,
-        string $description,
-        int $quantity,
-        float $unitPrice
-    ): void {
-        $booking = Booking::query()->with('unit.house')->findOrFail($bookingId);
-        $this->authorizeHouse($actor, $booking->unit->house);
-        $description = trim($description);
-
-        DB::transaction(function () use ($actor, $booking, $description, $quantity, $unitPrice): void {
-            $lockedBooking = Booking::query()->whereKey($booking->booking_id)->lockForUpdate()->firstOrFail();
-
-            if ($lockedBooking->status !== BookingStatus::CHECKED_IN) {
-                throw ValidationException::withMessages(['booking' => 'Damage or missing items can only be added before checkout is completed.']);
-            }
-
-            $damageReport = DamageReport::query()
-                ->where('booking_id', $lockedBooking->booking_id)
-                ->whereNull('unit_damage_item_id')
-                ->where('description', $description)
-                ->where('unit_price', $unitPrice)
-                ->where('approval_status', DamageReport::CHARGE_INCLUDED)
-                ->whereNull('resolved_at')
-                ->lockForUpdate()
-                ->first();
-
-            if ($damageReport) {
-                $damageReport->quantity += $quantity;
-                $damageReport->amount = round((float) $damageReport->unit_price * $damageReport->quantity, 2);
-                $damageReport->save();
-
-                return;
-            }
-
-            DamageReport::create([
-                'booking_id' => $lockedBooking->booking_id,
-                'unit_id' => $lockedBooking->unit_id,
-                'reported_by' => $actor->user_id,
-                'description' => $description,
-                'amount' => round($unitPrice * $quantity, 2),
-                'quantity' => $quantity,
-                'unit_price' => $unitPrice,
-                'status' => 'Reported',
-                'approval_status' => DamageReport::CHARGE_INCLUDED,
-                'reported_at' => now(),
-            ]);
-        });
-    }
-
-    public function adjustDamageReportQuantity(User $actor, int $bookingId, int $damageId, int $change): void
-    {
-        $booking = Booking::query()->with('unit.house')->findOrFail($bookingId);
-        $this->authorizeHouse($actor, $booking->unit->house);
-
-        DB::transaction(function () use ($actor, $booking, $damageId, $change): void {
-            $lockedBooking = Booking::query()
-                ->whereKey($booking->booking_id)
-                ->lockForUpdate()
-                ->with('unit.house')
-                ->firstOrFail();
-            $this->authorizeHouse($actor, $lockedBooking->unit->house);
-
-            if ($lockedBooking->status !== BookingStatus::CHECKED_IN) {
-                throw ValidationException::withMessages([
-                    'quantity' => 'Damage quantities can only be changed before checkout is completed.',
-                ]);
-            }
-
-            $damageReport = DamageReport::query()
-                ->where('booking_id', $lockedBooking->booking_id)
-                ->whereKey($damageId)
-                ->lockForUpdate()
-                ->firstOrFail();
-            $quantity = $damageReport->quantity + $change;
-
-            if (! $damageReport->isIncludedInFinalAmount()
-                || ! in_array($change, [-1, 1], true)
-                || $quantity < 0
-                || $quantity > 100) {
-                throw ValidationException::withMessages([
-                    'quantity' => 'This damage quantity cannot be changed.',
-                ]);
-            }
-
-            $damageReport->quantity = $quantity;
-            $damageReport->amount = round((float) $damageReport->unit_price * $quantity, 2);
-            $damageReport->save();
-        });
+        return [
+            'item_name' => $report->item_name,
+            'description' => $report->description,
+            'severity' => $report->severity,
+            'proposed_amount' => $report->proposed_amount === null ? null : (float) $report->proposed_amount,
+            'agreed_amount' => $report->agreed_amount === null ? null : (float) $report->agreed_amount,
+            'settlement_status' => $report->settlement_status,
+            'assessment_explanation' => $report->assessment_explanation,
+            'resolution_notes' => $report->resolution_notes,
+        ];
     }
 
     public function removeBookingDamage(User $actor, int $bookingId, int $damageId): void
@@ -1622,69 +1835,6 @@ class BookingWorkflowService
                 ->lockForUpdate()
                 ->firstOrFail()
                 ->delete();
-        });
-    }
-
-    public function removeCheckoutCharge(User $actor, int $bookingId, int $chargeId): void
-    {
-        $charge = AdditionalCharge::query()
-            ->where('booking_id', $bookingId)
-            ->with('booking.unit.house')
-            ->findOrFail($chargeId);
-        $booking = $charge->booking;
-        $this->authorizeHouse($actor, $booking->unit->house);
-
-        DB::transaction(function () use ($booking, $charge): void {
-            $lockedBooking = Booking::query()->whereKey($booking->booking_id)->lockForUpdate()->firstOrFail();
-            $lockedCharge = AdditionalCharge::query()->whereKey($charge->additional_charge_id)->lockForUpdate()->firstOrFail();
-
-            if ($lockedBooking->status !== BookingStatus::CHECKED_IN) {
-                throw ValidationException::withMessages(['booking' => 'Checkout charges can only be removed before checkout is completed.']);
-            }
-
-            $lockedCharge->delete();
-        });
-    }
-
-    public function adjustCheckoutChargeQuantity(User $actor, int $bookingId, int $chargeId, int $change): void
-    {
-        $charge = AdditionalCharge::query()
-            ->where('booking_id', $bookingId)
-            ->with('booking.unit.house')
-            ->findOrFail($chargeId);
-        $booking = $charge->booking;
-        $this->authorizeHouse($actor, $booking->unit->house);
-
-        DB::transaction(function () use ($actor, $booking, $charge, $change): void {
-            $lockedBooking = Booking::query()
-                ->whereKey($booking->booking_id)
-                ->lockForUpdate()
-                ->with('unit.house')
-                ->firstOrFail();
-            $this->authorizeHouse($actor, $lockedBooking->unit->house);
-
-            if ($lockedBooking->status !== BookingStatus::CHECKED_IN) {
-                throw ValidationException::withMessages([
-                    'quantity' => 'Charge quantities can only be changed before checkout is completed.',
-                ]);
-            }
-
-            $lockedCharge = AdditionalCharge::query()
-                ->where('booking_id', $lockedBooking->booking_id)
-                ->whereKey($charge->additional_charge_id)
-                ->lockForUpdate()
-                ->firstOrFail();
-            $quantity = $lockedCharge->quantity + $change;
-
-            if (! in_array($change, [-1, 1], true) || $quantity < 0 || $quantity > 100) {
-                throw ValidationException::withMessages([
-                    'quantity' => 'Charge quantity must remain between 0 and 100.',
-                ]);
-            }
-
-            $lockedCharge->quantity = $quantity;
-            $lockedCharge->total_amount = round((float) $lockedCharge->unit_price * $quantity, 2);
-            $lockedCharge->save();
         });
     }
 
@@ -1738,12 +1888,12 @@ class BookingWorkflowService
         });
     }
 
-    public function completeCheckout(User $actor, int $bookingId, ?string $earlyCheckoutReason = null): BookingReceipt
+    public function completeCheckout(User $actor, int $bookingId, ?string $earlyCheckoutReason = null): ?BookingReceipt
     {
         $booking = Booking::query()->with(['unit.house', 'guest'])->findOrFail($bookingId);
         $this->authorizeHouse($actor, $booking->unit->house);
 
-        $receipt = DB::transaction(function () use ($booking, $earlyCheckoutReason): BookingReceipt {
+        $receipt = DB::transaction(function () use ($booking, $earlyCheckoutReason): ?BookingReceipt {
             $lockedBooking = Booking::query()->whereKey($booking->booking_id)->lockForUpdate()->firstOrFail();
 
             if ($lockedBooking->status !== BookingStatus::CHECKED_IN) {
@@ -1760,13 +1910,40 @@ class BookingWorkflowService
                 ]);
             }
 
-            $isEarlyCheckout = $lockedBooking->status === BookingStatus::CHECKED_IN
-                && today()->lt($lockedBooking->check_out->copy()->startOfDay());
+            $this->ensureBookingStays($lockedBooking);
+            $stay = $lockedBooking->stays()
+                ->whereNotNull('checked_in_at')
+                ->whereNull('checked_out_at')
+                ->lockForUpdate()
+                ->first();
+
+            if (! $stay) {
+                throw ValidationException::withMessages([
+                    'booking' => 'There is no active stay period to check out.',
+                ]);
+            }
+
+            $isEarlyCheckout = today()->lt($stay->check_out->copy()->startOfDay());
             $reason = trim($earlyCheckoutReason ?? '');
             if ($isEarlyCheckout && $reason === '') {
                 throw ValidationException::withMessages([
                     'early_checkout_reason' => 'Please provide a reason for checking out before the scheduled departure date.',
                 ]);
+            }
+
+            $stay->checked_out_at = now();
+            $stay->early_checkout_reason = $isEarlyCheckout ? $reason : null;
+            $stay->save();
+            $hasUpcomingStay = $lockedBooking->stays()
+                ->whereNull('checked_in_at')
+                ->whereNull('checked_out_at')
+                ->exists();
+
+            if ($hasUpcomingStay) {
+                $lockedBooking->status = BookingStatus::CONFIRMED;
+                $lockedBooking->save();
+
+                return null;
             }
 
             $pendingRefundTotal = $this->recordApprovedDiscountRefunds($lockedBooking);
@@ -2105,6 +2282,28 @@ class BookingWorkflowService
             ->firstOrFail();
     }
 
+    private function ensureBookingStays(Booking $booking): void
+    {
+        if ($booking->stays()->exists()) {
+            return;
+        }
+
+        $checkedInAt = $booking->checked_in_at;
+        if ($checkedInAt === null && $booking->status === BookingStatus::CHECKED_IN) {
+            $checkedInAt = $booking->updated_at ?? now();
+        }
+
+        BookingStay::create([
+            'booking_id' => $booking->booking_id,
+            'position' => 1,
+            'check_in' => $booking->check_in,
+            'check_out' => $booking->check_out,
+            'checked_in_at' => $checkedInAt,
+            'checked_out_at' => $booking->checked_out_at,
+            'early_checkout_reason' => $booking->early_checkout_reason,
+        ]);
+    }
+
     /**
      * @return Collection<int, Booking>
      */
@@ -2113,8 +2312,7 @@ class BookingWorkflowService
         return Booking::query()
             ->where('unit_id', $booking->unit_id)
             ->where('status', BookingStatus::PENDING)
-            ->whereDate('check_in', '<', $booking->check_out->toDateString())
-            ->whereDate('check_out', '>', $booking->check_in->toDateString())
+            ->overlappingStayRanges($booking->stayRanges())
             ->orderBy('created_at')
             ->orderBy('booking_id')
             ->get();
@@ -2126,18 +2324,19 @@ class BookingWorkflowService
             ->where('unit_id', $booking->unit_id)
             ->where('booking_id', '!=', $booking->booking_id)
             ->whereIn('status', [BookingStatus::ACCEPTED, BookingStatus::CONFIRMED, BookingStatus::CHECKED_IN])
-            ->whereDate('check_in', '<', $booking->check_out->toDateString())
-            ->whereDate('check_out', '>', $booking->check_in->toDateString())
+            ->overlappingStayRanges($booking->stayRanges())
             ->exists();
     }
 
     private function hasBlockedDates(Unit $unit, Booking $booking): bool
     {
-        return $this->hasBlockedCalendarDates(
-            $unit,
-            $booking->check_in->toDateString(),
-            $booking->check_out->toDateString()
-        );
+        foreach ($booking->stayRanges() as $stayRange) {
+            if ($this->hasBlockedCalendarDates($unit, $stayRange['check_in'], $stayRange['check_out'])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function hasBlockedCalendarDates(Unit $unit, string $checkIn, string $checkOut): bool
@@ -2158,17 +2357,19 @@ class BookingWorkflowService
 
     private function reserveCalendarDates(Unit $unit, Booking $booking): void
     {
-        $dates = CarbonPeriod::create(
-            $booking->check_in->copy()->startOfDay(),
-            '1 day',
-            $booking->check_out->copy()->startOfDay()->subDay()
-        );
-
-        foreach ($dates as $date) {
-            UnitCalendar::updateOrCreate(
-                ['unit_id' => $unit->unit_id, 'date' => $date->toDateString()],
-                ['status' => 'Booked', 'note' => 'Confirmed booking #'.$booking->booking_id]
+        foreach ($booking->stayRanges() as $stayRange) {
+            $dates = CarbonPeriod::create(
+                Carbon::parse($stayRange['check_in'])->startOfDay(),
+                '1 day',
+                Carbon::parse($stayRange['check_out'])->startOfDay()->subDay()
             );
+
+            foreach ($dates as $date) {
+                UnitCalendar::updateOrCreate(
+                    ['unit_id' => $unit->unit_id, 'date' => $date->toDateString()],
+                    ['status' => 'Booked', 'note' => 'Confirmed booking #'.$booking->booking_id]
+                );
+            }
         }
     }
 
@@ -2186,8 +2387,7 @@ class BookingWorkflowService
             ->where('unit_id', $booking->unit_id)
             ->where('booking_id', '!=', $booking->booking_id)
             ->where('status', BookingStatus::PENDING)
-            ->whereDate('check_in', '<', $booking->check_out->toDateString())
-            ->whereDate('check_out', '>', $booking->check_in->toDateString())
+            ->overlappingStayRanges($booking->stayRanges())
             ->with('guest')
             ->get();
 
@@ -2211,7 +2411,9 @@ class BookingWorkflowService
 
         foreach ($this->overlappingPendingBookings($booking) as $next) {
             if ($next->status !== BookingStatus::PENDING
-                || $next->check_in->toDateString() <= today()->toDateString()
+                || ! collect($next->stayRanges())->contains(
+                    fn (array $range): bool => $range['check_in'] > today()->toDateString()
+                )
                 || $unit->archived_at !== null
                 || $unit->house->archived_at !== null
                 || $unit->status !== 'Available'

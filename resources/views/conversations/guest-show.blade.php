@@ -165,8 +165,13 @@
                             <strong>{{ $context['booking']->unit->house->name }} · {{ $context['booking']->unit->unit_type }}</strong>
                         </div>
                         <div class="chat-detail-fact">
-                            <span>Dates</span>
-                            <strong>{{ $context['booking']->check_in->format('M j, Y') }} - {{ $context['booking']->check_out->format('M j, Y') }}</strong>
+                            <span>Stay periods</span>
+                            <strong>
+                                @foreach ($context['booking']->stayRanges() as $stayIndex => $stayRange)
+                                    @if ($stayIndex > 0) · @endif
+                                    {{ \Carbon\Carbon::parse($stayRange['check_in'])->format('M j, Y') }} - {{ \Carbon\Carbon::parse($stayRange['check_out'])->format('M j, Y') }}
+                                @endforeach
+                            </strong>
                         </div>
                         <div class="chat-detail-fact">
                             <span>Booking status</span>

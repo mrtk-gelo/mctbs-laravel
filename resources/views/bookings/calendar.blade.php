@@ -119,8 +119,18 @@
                                 }
                                 $turnoverDetails = 'Check-out at '.\App\Support\UnitTimeFormatter::format((string) $selectedUnit->check_out_time)
                                     .' · check-in available at '.\App\Support\UnitTimeFormatter::format((string) $selectedUnit->check_in_time);
+                                $cellStay = $booking
+                                    ? collect($booking->stayRanges())->first(function (array $range) use ($cell): bool {
+                                        $date = $cell['date']->toDateString();
+
+                                        return $date >= $range['check_in'] && $date <= $range['check_out'];
+                                    })
+                                    : null;
+                                $stayLabel = $cellStay
+                                    ? \Carbon\Carbon::parse($cellStay['check_in'])->format('M j').'–'.\Carbon\Carbon::parse($cellStay['check_out'])->format('M j')
+                                    : $booking?->check_in->format('M j').'–'.$booking?->check_out->format('M j');
                                 $cellTitle = $booking
-                                    ? $booking->displayGuestName().' · Booking #'.$booking->booking_id.' · '.$booking->check_in->format('M j').'–'.$booking->check_out->format('M j')
+                                    ? $booking->displayGuestName().' · Booking #'.$booking->booking_id.' · '.$stayLabel
                                         .($cell['checkoutTurnover'] ? ' · '.$turnoverDetails : '')
                                     : ($isPastWithoutBooking ? $dayLabel : ($cell['note'] ?: $cell['status'].' · '.$dayLabel));
                                 $isSelectable = $cell['status'] === 'Available' && $cell['date']->gte($calendarToday);

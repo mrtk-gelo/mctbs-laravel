@@ -76,7 +76,7 @@
                     </div>
                     @include('owner.houses.partials.unit-extra-items', [
                         'addons' => old('addons', $unit->addons->map(fn ($addon) => ['name' => $addon->name, 'price' => $addon->price])->all()),
-                        'damageItems' => old('damage_items', $unit->damageItems->map(fn ($item) => ['name' => $item->name, 'price' => $item->price])->all()),
+                        'damageItems' => old('damage_items', $unit->damageItems->map(fn ($item) => ['name' => $item->name])->all()),
                     ])
                     <div class="form-group">
                         <label>Current Unit Photos</label>

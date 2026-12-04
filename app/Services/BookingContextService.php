@@ -123,18 +123,24 @@ class BookingContextService
         }
 
         if (str_contains($question, 'damage')) {
-            $approvedDamageReports = $booking->damageReports
-                ->where('approval_status', DamageReport::APPROVAL_APPROVED);
+            $damageReports = $booking->damageReports;
 
-            if ($approvedDamageReports->isEmpty()) {
-                return 'There are no approved damage charges recorded for your latest booking.';
+            if ($damageReports->isEmpty()) {
+                return 'There are no damage assessments recorded for your latest booking.';
             }
 
-            $damageTotal = $approvedDamageReports->sum(
+            $agreedDamageReports = $damageReports->filter(
+                fn (DamageReport $report): bool => $report->isIncludedInFinalAmount()
+            );
+            if ($agreedDamageReports->isEmpty()) {
+                return 'Damage assessments are recorded for your latest booking, but none has an agreed charge included in the balance.';
+            }
+
+            $damageTotal = $agreedDamageReports->sum(
                 fn (DamageReport $report): float => $report->calculatedChargeTotal()
             );
 
-            return 'Approved damage charges recorded for your latest booking total ₱'.number_format((float) $damageTotal, 2).'.';
+            return 'Agreed damage settlements recorded for your latest booking total ₱'.number_format((float) $damageTotal, 2).'.';
         }
 
         if (str_contains($question, 'price') || str_contains($question, 'rate') || str_contains($question, 'cost')) {

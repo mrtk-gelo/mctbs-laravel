@@ -9,6 +9,7 @@ use App\Models\TransientHouse;
 use App\Models\Unit;
 use App\Support\BookingStatus;
 use App\Support\PaymentStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -49,7 +50,7 @@ class BookingReportService
             ->orderBy('unit_type')
             ->get();
         $bookingScope = Booking::query()
-            ->with(['unit.house', 'guest'])
+            ->with(['unit.house', 'guest', 'stays'])
             ->whereHas('unit', fn ($query) => $query->whereIn('house_id', $visibleHouseIds));
         $activityBookings = (clone $bookingScope)
             ->whereIn('status', [
@@ -57,8 +58,10 @@ class BookingReportService
                 BookingStatus::CHECKED_IN,
                 ...BookingStatus::completedStatuses(),
             ])
-            ->whereDate('check_in', '<=', $to->toDateString())
-            ->whereDate('check_out', '>', $from->toDateString())
+            ->overlappingStayRanges([[
+                'check_in' => $from->toDateString(),
+                'check_out' => $to->copy()->addDay()->toDateString(),
+            ]])
             ->get();
         $createdBookings = (clone $bookingScope)
             ->whereIn('status', [
@@ -68,8 +71,16 @@ class BookingReportService
                 BookingStatus::CHECKED_IN,
                 ...BookingStatus::completedStatuses(),
             ])
-            ->whereDate('check_in', '>=', $from->toDateString())
-            ->whereDate('check_in', '<=', $to->toDateString())
+            ->where(function (Builder $query) use ($from, $to): void {
+                $query->whereHas('stays', fn (Builder $stayQuery) => $stayQuery
+                    ->whereDate('check_in', '>=', $from->toDateString())
+                    ->whereDate('check_in', '<=', $to->toDateString()))
+                    ->orWhere(function (Builder $legacyQuery) use ($from, $to): void {
+                        $legacyQuery->doesntHave('stays')
+                            ->whereDate('check_in', '>=', $from->toDateString())
+                            ->whereDate('check_in', '<=', $to->toDateString());
+                    });
+            })
             ->get();
 
         $revenueByPeriodRows = $this->revenueByPeriodRows($payments, $refunds, $filters['period'], $from, $to);
@@ -168,13 +179,23 @@ class BookingReportService
     private function bookingChartRows(Collection $bookings, string $period, Carbon $from, Carbon $to): array
     {
         $keys = $this->chartKeys($period, $from, $to);
-        $totals = $bookings->groupBy(function (Booking $booking) use ($period): string {
-            return $this->chartKey($booking->check_in, $period);
-        })->map(fn (Collection $rows): int => $rows->count());
+        $totals = [];
+        foreach ($bookings as $booking) {
+            foreach ($booking->stayRanges() as $stayRange) {
+                $checkIn = Carbon::parse($stayRange['check_in']);
+                if ($checkIn->toDateString() < $from->toDateString()
+                    || $checkIn->toDateString() > $to->toDateString()) {
+                    continue;
+                }
+
+                $key = $this->chartKey($checkIn, $period);
+                $totals[$key] = ($totals[$key] ?? 0) + 1;
+            }
+        }
 
         return collect($keys)->map(fn (string $label, string $key): array => [
             'label' => $label,
-            'value' => (int) $totals->get($key, 0),
+            'value' => $totals[$key] ?? 0,
         ])->values()->all();
     }
 
@@ -377,27 +398,40 @@ class BookingReportService
             $houseBookings = $createdBookings->filter(
                 fn (Booking $booking): bool => $booking->unit->house_id === $house->house_id
             );
-            $monthCounts = $houseBookings
-                ->groupBy(fn (Booking $booking): string => $booking->check_in->format('Y-m'))
-                ->map(fn (Collection $bookings): int => $bookings->count());
+            $monthCountValues = [];
+            foreach ($houseBookings as $booking) {
+                foreach ($booking->stayRanges() as $stayRange) {
+                    $checkIn = Carbon::parse($stayRange['check_in']);
+                    if ($checkIn->toDateString() < $from->toDateString()
+                        || $checkIn->toDateString() > $to->toDateString()) {
+                        continue;
+                    }
+
+                    $month = $checkIn->format('Y-m');
+                    $monthCountValues[$month] = ($monthCountValues[$month] ?? 0) + 1;
+                }
+            }
+            $monthCounts = collect($monthCountValues);
             $days = [];
 
             foreach ($activityBookings->filter(
                 fn (Booking $booking): bool => $booking->unit->house_id === $house->house_id
             ) as $booking) {
-                $firstNight = $booking->check_in->copy()->startOfDay();
-                $lastNight = $booking->check_out->copy()->startOfDay()->subDay();
+                foreach ($booking->stayRanges() as $stayRange) {
+                    $firstNight = Carbon::parse($stayRange['check_in'])->startOfDay();
+                    $lastNight = Carbon::parse($stayRange['check_out'])->startOfDay()->subDay();
 
-                if ($firstNight->lt($from)) {
-                    $firstNight = $from->copy()->startOfDay();
-                }
-                if ($lastNight->gt($to)) {
-                    $lastNight = $to->copy()->startOfDay();
-                }
+                    if ($firstNight->lt($from)) {
+                        $firstNight = $from->copy()->startOfDay();
+                    }
+                    if ($lastNight->gt($to)) {
+                        $lastNight = $to->copy()->startOfDay();
+                    }
 
-                for ($night = $firstNight; $night->lte($lastNight); $night->addDay()) {
-                    $date = $night->toDateString();
-                    $days[$date] = ($days[$date] ?? 0) + 1;
+                    for ($night = $firstNight; $night->lte($lastNight); $night->addDay()) {
+                        $date = $night->toDateString();
+                        $days[$date] = ($days[$date] ?? 0) + 1;
+                    }
                 }
             }
 

@@ -46,10 +46,18 @@ class BookingDashboardService
             ->whereHas('unit', fn ($query) => $query->whereIn('house_id', $houseIds));
         $upcomingCheckIns = $bookingScope()
             ->where('status', BookingStatus::CONFIRMED)
-            ->whereDate('check_in', '>=', today()->toDateString())
+            ->where(function ($query): void {
+                $query->whereHas('stays', fn ($stayQuery) => $stayQuery
+                    ->whereDate('check_out', '>', today()->toDateString()))
+                    ->orWhere(function ($legacyQuery): void {
+                        $legacyQuery->doesntHave('stays')
+                            ->whereDate('check_out', '>', today()->toDateString());
+                    });
+            })
             ->with([
                 'unit.house',
                 'guest',
+                'stays',
                 'guests' => fn ($query) => $query
                     ->orderByDesc('is_primary_guest')
                     ->orderBy('booking_guest_id'),
@@ -58,11 +66,19 @@ class BookingDashboardService
                 'payments' => fn ($query) => $query
                     ->where('payment_status', PaymentStatus::VERIFIED),
             ])
-            ->orderBy('check_in')
             ->orderBy('booking_id')
             ->get()
             ->filter(fn (Booking $booking): bool => $booking->payments->isNotEmpty()
                 && (float) $booking->payments->sum('amount') >= $booking->downpaymentAmount())
+            ->each(function (Booking $booking): void {
+                $today = today()->toDateString();
+                $nextStay = $booking->stays->first(fn ($stay): bool => $stay->checked_in_at === null
+                    && $stay->checked_out_at === null
+                    && $stay->check_out->toDateString() > $today);
+                $booking->setRelation('nextStay', $nextStay);
+            })
+            ->sortBy(fn (Booking $booking): string => $booking->nextStay?->check_in->toDateString()
+                ?? $booking->check_in->toDateString())
             ->values();
         $upcomingCheckInsTotal = $upcomingCheckIns->count();
         $upcomingCheckIns = $upcomingCheckIns->take(5)->values();
@@ -108,7 +124,7 @@ class BookingDashboardService
 
         $pendingBookings = $bookingScope()
             ->where('status', BookingStatus::PENDING)
-            ->with(['unit.house', 'guest', 'guests'])
+            ->with(['unit.house', 'guest', 'guests', 'stays'])
             ->orderBy('created_at')
             ->orderBy('booking_id')
             ->limit(5)
@@ -118,10 +134,18 @@ class BookingDashboardService
             ->count();
         $currentGuests = $bookingScope()
             ->where('status', BookingStatus::CHECKED_IN)
-            ->with(['unit.house', 'guest', 'guests'])
-            ->orderBy('check_out')
+            ->with(['unit.house', 'guest', 'guests', 'stays'])
             ->orderBy('booking_id')
-            ->get();
+            ->get()
+            ->each(function (Booking $booking): void {
+                $booking->setRelation(
+                    'activeStay',
+                    $booking->stays->first(fn ($stay): bool => $stay->checked_in_at !== null && $stay->checked_out_at === null)
+                );
+            })
+            ->sortBy(fn (Booking $booking): string => $booking->activeStay?->check_out->toDateString()
+                ?? $booking->check_out->toDateString())
+            ->values();
         $currentGuestsTotal = $currentGuests->count();
         $focusedReviewBooking = $focusBookingId === null
             ? null

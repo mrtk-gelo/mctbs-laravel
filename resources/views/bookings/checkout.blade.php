@@ -53,7 +53,7 @@
         @endif
         @if ($isEarlyCheckout)
             <div class="alert alert-warning mb-3" role="status">
-                This stay is scheduled to end on {{ $booking->check_out->format('M j, Y') }}. If checkout is completed today, it will be recorded as an early checkout.
+                This stay period is scheduled to end on {{ $activeStay?->check_out->format('M j, Y') }}. If checkout is completed today, it will be recorded as an early checkout.
             </div>
         @endif
 
@@ -62,7 +62,7 @@
             <div class="card-header">Checkout Breakdown</div>
             <div class="card-body">
                 @php
-                    $nights = max(1, $booking->check_in->diffInDays($booking->check_out));
+                    $nights = $booking->stayNights();
                     $extraGuestCharge = $financialSummary['extraGuestCharges'];
                     $roomCharge = $financialSummary['roomCharges'];
                     $payingGuestCount = $booking->activeGuests->where('is_free_child', false)->count();
@@ -95,54 +95,78 @@
                 @foreach ($booking->additionalCharges as $charge)
                     @if ((float) $charge->total_amount > 0)
                         <div class="booking-price-line" data-checkout-charge="{{ $charge->additional_charge_id }}">
-                            <span>Damage/missing items · {{ $charge->description }} × {{ $charge->quantity }} <small>(included by financial contract)</small></span>
-                            <div class="booking-price-actions">
-                                <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format((float) $charge->total_amount, 2) }}</strong>
-                                @unless ($isReadOnly)
-                                    <div class="flex-center gap-1">
-                                        <form method="POST" action="{{ route($dashboardPrefix.'.bookings.checkout.charges.quantity', [$booking->booking_id, $charge->additional_charge_id]) }}">
-                                            @csrf
-                                            <input type="hidden" name="change" value="-1">
-                                            <button type="submit" class="btn btn-outline btn-sm" aria-label="Decrease {{ $charge->description }} quantity">−</button>
-                                        </form>
-                                        <form method="POST" action="{{ route($dashboardPrefix.'.bookings.checkout.charges.quantity', [$booking->booking_id, $charge->additional_charge_id]) }}">
-                                            @csrf
-                                            <input type="hidden" name="change" value="1">
-                                            <button type="submit" class="btn btn-outline btn-sm" aria-label="Increase {{ $charge->description }} quantity">+</button>
-                                        </form>
-                                    </div>
-                                @endunless
-                            </div>
+                            <span>Previously recorded checkout charge · {{ $charge->description }} × {{ $charge->quantity }}</span>
+                            <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format((float) $charge->total_amount, 2) }}</strong>
                         </div>
                     @endif
                 @endforeach
                 @foreach ($booking->damageReports as $damageReport)
-                    @if ($damageReport->isIncludedInFinalAmount() && $damageReport->calculatedChargeTotal() > 0)
-                        <div class="booking-price-line" data-damage-charge="{{ $damageReport->damage_id }}">
-                            <span>
-                                Damage/missing items · {{ $damageReport->description }}
-                                @if ((int) $damageReport->quantity > 1) × {{ $damageReport->quantity }} @endif
-                                <small>(included in amount due)</small>
-                            </span>
-                            <div class="booking-price-actions">
-                                <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format($damageReport->calculatedChargeTotal(), 2) }}</strong>
-                                @unless ($isReadOnly)
-                                    <div class="flex-center gap-1">
-                                        <form method="POST" action="{{ route($dashboardPrefix.'.bookings.checkout.damages.quantity', [$booking->booking_id, $damageReport->damage_id]) }}">
-                                            @csrf
-                                            <input type="hidden" name="change" value="-1">
-                                            <button type="submit" class="btn btn-outline btn-sm" aria-label="Decrease {{ $damageReport->description }} quantity">−</button>
-                                        </form>
-                                        <form method="POST" action="{{ route($dashboardPrefix.'.bookings.checkout.damages.quantity', [$booking->booking_id, $damageReport->damage_id]) }}">
-                                            @csrf
-                                            <input type="hidden" name="change" value="1">
-                                            <button type="submit" class="btn btn-outline btn-sm" aria-label="Increase {{ $damageReport->description }} quantity">+</button>
-                                        </form>
-                                    </div>
-                                @endunless
+                    <div class="card mb-2" data-damage-assessment="{{ $damageReport->damage_id }}">
+                        <div class="card-body">
+                            <div class="flex-between">
+                                <strong>{{ $damageReport->item_name ?: $damageReport->description }}</strong>
+                                <span class="badge badge-pending">{{ $damageReport->settlement_status }}</span>
                             </div>
+                            <p class="mb-1">{{ $damageReport->description }}@if ($damageReport->severity) · {{ $damageReport->severity }}@endif</p>
+                            @if ($damageReport->proposed_amount === null)
+                                <p class="mb-1">Historical damage record only. No evidence-based proposal or charge is recorded. Submit a new assessment if appropriate.</p>
+                            @else
+                                <p class="mb-1">{{ $damageReport->assessment_explanation }}</p>
+                                <p class="mb-1">Proposed assessment: ₱{{ number_format((float) $damageReport->proposed_amount, 2) }}</p>
+                            @endif
+                            @if ($damageReport->settlement_status === \App\Models\DamageReport::SETTLEMENT_AGREED)
+                                <p class="mb-1"><strong>Final agreed amount: ₱{{ number_format((float) $damageReport->agreed_amount, 2) }}</strong></p>
+                            @elseif ($damageReport->settlement_status === \App\Models\DamageReport::SETTLEMENT_WAIVED)
+                                <p class="mb-1"><strong>Charge waived</strong></p>
+                            @endif
+                            @if ($damageReport->resolution_notes)
+                                <p class="mb-1"><strong>Settlement notes:</strong> {{ $damageReport->resolution_notes }}</p>
+                            @endif
+                            @foreach ($damageReport->evidence as $evidence)
+                                <a class="btn btn-outline btn-sm mt-1" href="{{ route('damage-evidence.show', $evidence->evidence_id) }}">
+                                    View evidence: {{ $evidence->original_name }}
+                                </a>
+                            @endforeach
+                            @if (! $isReadOnly && $damageReport->proposed_amount !== null && ! in_array($damageReport->settlement_status, [
+                                \App\Models\DamageReport::SETTLEMENT_AGREED,
+                                \App\Models\DamageReport::SETTLEMENT_WAIVED,
+                            ], true))
+                                <form method="POST" action="{{ route($dashboardPrefix.'.bookings.damage-reports.settlement', [$booking->booking_id, $damageReport->damage_id]) }}" class="mt-2">
+                                    @csrf
+                                    <div class="booking-fields-grid">
+                                        <div class="form-group">
+                                            <label for="damage-settlement-status-{{ $damageReport->damage_id }}">Final settlement</label>
+                                            <select id="damage-settlement-status-{{ $damageReport->damage_id }}" name="settlement_status" required>
+                                                <option value="{{ \App\Models\DamageReport::SETTLEMENT_AGREED }}">Agreed amount</option>
+                                                <option value="{{ \App\Models\DamageReport::SETTLEMENT_WAIVED }}">Waive charge</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="damage-agreed-amount-{{ $damageReport->damage_id }}">Agreed amount (can be partial)</label>
+                                            <input id="damage-agreed-amount-{{ $damageReport->damage_id }}" type="number" name="agreed_amount" min="0.01" max="{{ $damageReport->proposed_amount }}" step="0.01" value="{{ $damageReport->proposed_amount }}" required>
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="damage-resolution-{{ $damageReport->damage_id }}">Agreement or waiver explanation</label>
+                                        <textarea id="damage-resolution-{{ $damageReport->damage_id }}" name="resolution_notes" rows="2" maxlength="2000" required></textarea>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary btn-sm">Record final settlement</button>
+                                </form>
+                            @endif
+                            @if ($damageReport->events->isNotEmpty())
+                                <details class="mt-2">
+                                    <summary>Assessment history</summary>
+                                    @foreach ($damageReport->events as $event)
+                                        <p class="form-hint mb-1">
+                                            {{ $event->created_at?->format('M j, Y g:i A') }} ·
+                                            {{ $event->actor?->first_name ?? 'Former user' }} ·
+                                            {{ $event->event_type }}{{ $event->notes ? ': '.$event->notes : '' }}
+                                        </p>
+                                    @endforeach
+                                </details>
+                            @endif
                         </div>
-                    @endif
+                    </div>
                 @endforeach
 
                 @if ($approvedDiscountTotal > 0)
@@ -160,11 +184,11 @@
                     <strong class="booking-price-amount booking-price-amount--blue">₱{{ number_format($financialSummary['amenities'], 2) }}</strong>
                 </div>
                 <div class="booking-price-line">
-                    <span>Additional charges included by financial contract</span>
+                    <span>Previously recorded checkout charges</span>
                     <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format($financialSummary['additionalCharges'], 2) }}</strong>
                 </div>
                 <div class="booking-price-line">
-                    <span>Damage charges</span>
+                    <span>Agreed damage settlements</span>
                     <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format($financialSummary['approvedDamageCharges'], 2) }}</strong>
                 </div>
                 @if ($booking->discounts->isNotEmpty())
@@ -401,43 +425,62 @@
             <div class="checkout-dialog-header">
                 <strong id="damage-items-dialog-title">Damage/Missing Items</strong>
             </div>
-            <form method="POST" action="{{ route($dashboardPrefix.'.bookings.checkout.damages.store', $booking->booking_id) }}">
+            <form method="POST" enctype="multipart/form-data" action="{{ route($dashboardPrefix.'.bookings.checkout.damages.store', $booking->booking_id) }}">
                 @csrf
                 <div class="checkout-dialog-body">
+                    <p class="text-muted fs-sm">Record one evidence-based assessment per affected item. Catalog prices are not used to calculate the proposed amount. No amount is added to the booking balance until a final settlement is agreed.</p>
                     @if ($booking->unit->damageItems->isNotEmpty())
-                        <p class="text-muted fs-sm">Select the damage or missing items and set each quantity. Charges are added immediately; use + or − on the bill to adjust a quantity, and − at zero removes it from the current charges.</p> <br>
-                        <div class="damage-card-list">
-                            @foreach ($booking->unit->damageItems as $index => $damageItem)
-                                <label class="damage-card">
-                                    <input class="damage-card-selection" type="checkbox" name="items[{{ $index }}][unit_damage_item_id]" value="{{ $damageItem->unit_damage_item_id }}" @checked((string) old('items.'.$index.'.unit_damage_item_id') === (string) $damageItem->unit_damage_item_id) data-damage-check>
-                                    <span class="flex-between">
-                                        <strong>{{ $damageItem->name }}</strong>
-                                        <span>₱{{ number_format((float) $damageItem->price, 2) }}</span>
-                                    </span>
-                                    <span class="form-group mt-2 mb-0">
-                                        <span class="text-muted fs-sm">Quantity</span>
-                                        <input type="number" name="items[{{ $index }}][quantity]" value="{{ old('items.'.$index.'.quantity', 1) }}" min="1" max="100" @disabled((string) old('items.'.$index.'.unit_damage_item_id') !== (string) $damageItem->unit_damage_item_id) data-damage-quantity>
-                                    </span>
-                                </label>
-                            @endforeach
+                        <div class="form-group">
+                            <label for="damage-unit-item">Catalog item (optional)</label>
+                            <select id="damage-unit-item" name="unit_damage_item_id">
+                                <option value="">Other item</option>
+                                @foreach ($booking->unit->damageItems as $damageItem)
+                                    <option value="{{ $damageItem->unit_damage_item_id }}" @selected((string) old('unit_damage_item_id') === (string) $damageItem->unit_damage_item_id)>
+                                        {{ $damageItem->name }}
+                                    </option>
+                                @endforeach
+                            </select>
                         </div>
-                        @error('items')
-                            <p class="form-hint text-danger mt-2">{{ $message }}</p>
-                        @enderror
-                        @foreach ($errors->get('items.*') as $itemErrors)
-                            @foreach ($itemErrors as $error)
-                                <p class="form-hint text-danger mt-2">{{ $error }}</p>
-                            @endforeach
-                        @endforeach
                     @else
-                        <p class="text-muted mb-0">This unit has no damage or missing item policies.</p>
+                        <p class="form-hint">No affected-item catalog entries are configured for this unit. You can still identify an item below.</p>
                     @endif
+                    <div class="form-group">
+                        <label class="required" for="damage-item-name">Affected item</label>
+                        <input id="damage-item-name" name="item_name" value="{{ old('item_name') }}" maxlength="191" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="required" for="damage-description">Observed damage or missing condition</label>
+                        <textarea id="damage-description" name="description" rows="3" maxlength="1000" required>{{ old('description') }}</textarea>
+                    </div>
+                    <div class="booking-fields-grid">
+                        <div class="form-group">
+                            <label class="required" for="damage-severity">Severity</label>
+                            <select id="damage-severity" name="severity" required>
+                                @foreach (['Minor', 'Moderate', 'Severe', 'Missing'] as $severity)
+                                    <option value="{{ $severity }}" @selected(old('severity') === $severity)>{{ $severity }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="required" for="damage-proposed-amount">Proposed compensation (₱)</label>
+                            <input id="damage-proposed-amount" type="number" name="proposed_amount" min="0.01" max="999999" step="0.01" value="{{ old('proposed_amount') }}" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="required" for="damage-assessment-explanation">Assessment explanation</label>
+                        <textarea id="damage-assessment-explanation" name="assessment_explanation" rows="3" maxlength="2000" required>{{ old('assessment_explanation') }}</textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="required" for="damage-evidence">Evidence (photos or PDF, up to 5 files)</label>
+                        <input id="damage-evidence" type="file" name="evidence[]" accept=".jpg,.jpeg,.png,.webp,.pdf" multiple required>
+                    </div>
+                    @foreach ($errors->all() as $error)
+                        <p class="form-hint text-danger mt-2">{{ $error }}</p>
+                    @endforeach
                 </div>
                 <div class="checkout-dialog-actions">
                     <button type="button" class="btn btn-outline" data-close-checkout-dialog>Cancel</button>
-                    @if ($booking->unit->damageItems->isNotEmpty())
-                        <button type="submit" class="btn btn-primary">Submit</button>
-                    @endif
+                    <button type="submit" class="btn btn-primary">Propose assessment</button>
                 </div>
             </form>
         </dialog>
@@ -453,13 +496,6 @@
                 if (event.target.closest('[data-close-checkout-dialog]')) {
                     event.target.closest('dialog')?.close();
                 }
-            });
-
-            document.querySelectorAll('[data-damage-check]').forEach((checkbox) => {
-                checkbox.addEventListener('change', () => {
-                    const quantity = checkbox.closest('.damage-card').querySelector('[data-damage-quantity]');
-                    quantity.disabled = !checkbox.checked;
-                });
             });
 
             const updateCheckoutValidationMessage = (form) => {
@@ -503,7 +539,7 @@
                 }, true);
             });
 
-            @if ($errors->has('items') || $errors->hasAny(['description', 'quantity', 'unit_price']) || collect($errors->keys())->contains(fn ($key) => str_starts_with($key, 'items.')))
+            @if ($errors->hasAny(['item_name', 'unit_damage_item_id', 'description', 'severity', 'proposed_amount', 'assessment_explanation', 'evidence']) || collect($errors->keys())->contains(fn ($key) => str_starts_with($key, 'evidence.')))
                 document.getElementById('damage-items-dialog')?.showModal();
             @endif
         })();

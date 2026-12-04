@@ -15,7 +15,10 @@
 
                 <form wire:submit="submit">
                     <div class="booking-form-section">
-                        <h3>Stay dates</h3>
+                        <div class="flex-between">
+                            <h3>Stay dates</h3>
+                            <button type="button" class="btn btn-outline btn-sm" wire:click="addStayPeriod">Add another stay</button>
+                        </div>
                         <div class="booking-fields-grid booking-date-fields">
                             <div class="form-group">
                                 <label class="required" for="booking-check-in">Check-in date</label>
@@ -28,6 +31,24 @@
                                 @error('checkOut')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                             </div>
                         </div>
+                        @foreach ($additionalStayPeriods as $index => $stayPeriod)
+                            <div class="booking-fields-grid booking-date-fields mt-2" wire:key="additional-stay-{{ $index }}">
+                                <div class="form-group">
+                                    <label class="required" for="additional-stay-{{ $index }}-check-in">Additional stay {{ $index + 1 }} check-in</label>
+                                    <input id="additional-stay-{{ $index }}-check-in" type="date" wire:model.live="additionalStayPeriods.{{ $index }}.check_in" min="{{ today()->addDay()->toDateString() }}" required>
+                                    @error("additionalStayPeriods.$index.check_in")<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                                </div>
+                                <div class="form-group">
+                                    <label class="required" for="additional-stay-{{ $index }}-check-out">Additional stay {{ $index + 1 }} check-out</label>
+                                    <div class="flex-center gap-1">
+                                        <input id="additional-stay-{{ $index }}-check-out" type="date" wire:model.live="additionalStayPeriods.{{ $index }}.check_out" min="{{ ($stayPeriod['check_in'] ?? '') ? \Carbon\Carbon::parse($stayPeriod['check_in'])->addDay()->toDateString() : today()->addDays(2)->toDateString() }}" required>
+                                        <button type="button" class="btn btn-outline btn-sm" wire:click="removeStayPeriod({{ $index }})" aria-label="Remove additional stay {{ $index + 1 }}">Remove</button>
+                                    </div>
+                                    @error("additionalStayPeriods.$index.check_out")<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                                </div>
+                            </div>
+                        @endforeach
+                        @error('additionalStayPeriods')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                     </div>
 
                     <div class="booking-form-section">
@@ -151,6 +172,10 @@
                         $roomPrice = '₱'.number_format((float) $unit->price, 2)
                             .($pricingMode === 'Per Head' ? ' / guest / night' : ' / unit / night');
                     @endphp
+                    <div class="booking-price-line">
+                        <span>Separate stay periods</span>
+                        <strong class="booking-price-amount">{{ 1 + count($additionalStayPeriods) }}</strong>
+                    </div>
                     <div class="booking-price-lines">
                         <div class="booking-price-line">
                             <span>Stay/room charge · {{ $pricingMode }} <small class="booking-price-detail">{{ $roomQuantity }} × {{ $roomPrice }}</small></span>

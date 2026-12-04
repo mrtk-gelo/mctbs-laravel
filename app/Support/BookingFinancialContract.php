@@ -80,7 +80,7 @@ class BookingFinancialContract
 
     public static function additionalCharges(Booking $booking): float
     {
-        // AdditionalCharge rows are created only by authorized checkout charge actions.
+        // Existing checkout charges remain in the financial contract for backward compatibility.
         return round((float) ($booking->relationLoaded('additionalCharges')
             ? $booking->additionalCharges->sum('total_amount')
             : $booking->additionalCharges()->sum('total_amount')), 2);

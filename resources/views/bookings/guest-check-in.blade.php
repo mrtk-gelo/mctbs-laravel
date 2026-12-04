@@ -137,14 +137,19 @@
                                 </div>
                             @endif
                         </div>
-                        <div class="guest-checkin-detail guest-checkin-detail-date">
-                            <span class="guest-checkin-detail-label">Check-in</span>
-                            <strong class="guest-checkin-detail-value">{{ $booking->check_in->format('M j, Y') }}</strong>
-                        </div>
-                        <div class="guest-checkin-detail guest-checkin-detail-date">
-                            <span class="guest-checkin-detail-label">Check-out</span>
-                            <strong class="guest-checkin-detail-value">{{ $booking->check_out->format('M j, Y') }}</strong>
-                        </div>
+                        @foreach ($stayPeriods as $stay)
+                            <div class="guest-checkin-detail guest-checkin-detail-date">
+                                <span class="guest-checkin-detail-label">Stay {{ $stay->position }}</span>
+                                <strong class="guest-checkin-detail-value">
+                                    {{ $stay->check_in->format('M j, Y') }} – {{ $stay->check_out->format('M j, Y') }}
+                                    @if ($stay->checked_out_at)
+                                        · Checked out
+                                    @elseif ($stay->checked_in_at)
+                                        · Checked in
+                                    @endif
+                                </strong>
+                            </div>
+                        @endforeach
                     @if ($canUpdateCheckInHeadcount)
                             </div>
                         </form>
@@ -160,7 +165,9 @@
                     <div class="card-body">
                         <div class="guest-checkin-action-grid">
                             <button type="button" class="btn btn-outline" data-open-checkin-dialog="refund-dialog">Refund</button>
-                            <a href="{{ route($dashboardPrefix.'.bookings.edit', $booking->booking_id) }}" class="btn btn-outline">Edit Booking</a>
+                            @if ($booking->stays->count() <= 1)
+                                <a href="{{ route($dashboardPrefix.'.bookings.edit', $booking->booking_id) }}" class="btn btn-outline">Edit Booking</a>
+                            @endif
                             <button type="button" class="btn btn-outline" data-open-checkin-dialog="amenities-dialog">Add Amenities</button>
                             <a href="{{ route($dashboardPrefix.'.bookings.show', $booking->booking_id) }}" class="btn btn-outline">View Booking Details</a>
                             <form method="POST" action="{{ route($dashboardPrefix.'.guests.feedback.send', $booking->booking_id) }}">
@@ -173,19 +180,25 @@
                 @else
                     <div class="card-header">Complete Booking Check-in</div>
                     <div class="card-body">
-                        <p class="text-muted">Verify the guest headcount and complete check-in when the declared counts are correct.</p> <br>
-                        <form method="POST" action="{{ route($dashboardPrefix.'.bookings.check-in', $booking->booking_id) }}">
-                            @csrf
-                            <label class="form-group required">
-                                <span class="guest-checkin-detail-value">I verified the ticket’s booking reference and confirmed the paying guest and free-child counts match the guests present.</span>
-                                <span class="flex-center gap-1">
-                                    <input type="checkbox" name="guest_details_confirmed" value="1" required @checked(old('guest_details_confirmed'))>
-                                    <span>Confirm booking details</span>
-                                </span>
-                            </label>
-                            @error('guest_details_confirmed')<p class="form-hint text-danger">{{ $message }}</p>@enderror
-                            <button type="submit" class="btn btn-primary">Confirm Details &amp; Complete Check-in</button>
-                        </form>
+                        @if ($canCheckIn)
+                            <p class="text-muted">Verify the guest headcount and complete check-in for the scheduled stay period.</p> <br>
+                            <form method="POST" action="{{ route($dashboardPrefix.'.bookings.check-in', $booking->booking_id) }}">
+                                @csrf
+                                <label class="form-group required">
+                                    <span class="guest-checkin-detail-value">I verified the ticket’s booking reference and confirmed the paying guest and free-child counts match the guests present.</span>
+                                    <span class="flex-center gap-1">
+                                        <input type="checkbox" name="guest_details_confirmed" value="1" required @checked(old('guest_details_confirmed'))>
+                                        <span>Confirm booking details</span>
+                                    </span>
+                                </label>
+                                @error('guest_details_confirmed')<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                                <button type="submit" class="btn btn-primary">Confirm Details &amp; Complete Check-in</button>
+                            </form>
+                        @elseif ($nextStay)
+                            <p class="text-muted">The next scheduled stay period begins {{ $nextStay->check_in->format('M j, Y') }}. Check-in will be available during that period.</p>
+                        @else
+                            <p class="text-muted">There is no stay period available for check-in today.</p>
+                        @endif
                     </div>
                 @endif
             </section>
