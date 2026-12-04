@@ -224,14 +224,22 @@ test('guest signup rejects an email already registered to another account', func
     $this->assertDatabaseCount('users', 1);
 });
 
-test('registration requires consent to the terms and shows the draft terms modal', function () {
+test('registration requires consent and presents complete scroll-gated terms', function () {
     $this->get(route('register'))
         ->assertOk()
         ->assertSee('name="terms_accepted"', false)
         ->assertSee('Terms and Conditions')
         ->assertSee('id="registration-terms"', false)
-        ->assertSee('Transient listings and booking requests')
-        ->assertSee('Draft terms for MCTBS');
+        ->assertSee('data-terms-scroll', false)
+        ->assertSee('disabled aria-describedby="terms-consent-help terms-consent-feedback"', false)
+        ->assertSee('Guest and property-owner responsibilities')
+        ->assertSee('Booking requests and reservation confirmation')
+        ->assertSee('Payments and cancellations')
+        ->assertSee('Reviews and proper use of MCTBS')
+        ->assertSee('Personal information')
+        ->assertSee('termsContent.addEventListener(\'scroll\', enableTermsAcceptanceAtEnd)', false)
+        ->assertSee('termsCheckbox.disabled = false;', false)
+        ->assertDontSee('Draft terms for MCTBS');
 
     $this->from(route('register'))
         ->post(route('register.store'), [
@@ -245,6 +253,23 @@ test('registration requires consent to the terms and shows the draft terms modal
         ->assertSessionHasErrors('terms_accepted');
 
     $this->assertDatabaseMissing('users', ['email' => 'terms-guest@example.com']);
+});
+
+test('registration rejects a request that explicitly declines the terms even when browser checks are bypassed', function () {
+    $this->from(route('register'))
+        ->post(route('register.store'), [
+            'first_name' => 'New',
+            'last_name' => 'Guest',
+            'email' => 'declined-terms@example.com',
+            'password' => 'GuestPass123!',
+            'password_confirmation' => 'GuestPass123!',
+            'terms_accepted' => '0',
+        ])
+        ->assertRedirect(route('register'))
+        ->assertSessionHasErrors('terms_accepted')
+        ->assertSessionHas('errors', fn ($errors) => $errors->get('terms_accepted')[0] === 'Please accept the Terms and Conditions before creating an account.');
+
+    $this->assertDatabaseMissing('users', ['email' => 'declined-terms@example.com']);
 });
 
 test('logging out ends the guest session and protected pages require authentication', function () {
