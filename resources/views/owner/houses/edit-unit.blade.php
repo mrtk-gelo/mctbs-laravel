@@ -48,6 +48,11 @@
                             <p class="form-hint">The maximum total guests, including free children.</p>
                         </div>
                     </div>
+                    <div class="form-group">
+                        <label for="bed_arrangement">Bed arrangement <span class="text-muted fs-sm">(optional)</span></label>
+                        <input id="bed_arrangement" type="text" name="bed_arrangement" value="{{ old('bed_arrangement', $unit->bed_arrangement) }}" maxlength="255">
+                        @error('bed_arrangement')<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                    </div>
                     <div class="form-row unit-time-fields">
                         <div class="form-group" style="flex:1">
                             <label class="required" for="check_in_time">Check-in time</label>
