@@ -2,29 +2,38 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>MCTBS Booking Report</title>
+    <title>{{ $reportTitle }}</title>
     <style>
-        @page { margin: 24px; }
+        @page { margin: 28px; }
         body { color: #252525; font-family: DejaVu Sans, sans-serif; font-size: 9px; }
         h1 { margin: 0 0 5px; color: #6b3a14; font-size: 17px; }
-        h2 { margin: 15px 0 5px; color: #6b3a14; font-size: 12px; }
+        h2 { margin: 15px 0 5px; color: #6b3a14; font-size: 12px; page-break-after: avoid; }
         p { margin: 3px 0; }
         table { width: 100%; margin-bottom: 11px; border-collapse: collapse; }
         th, td { padding: 5px; border: 1px solid #ddd; text-align: left; }
         th { background: #6b3a14; color: #fff; font-weight: bold; }
+        .report-header { margin-bottom: 13px; text-align: center; }
+        .report-logo { display: block; width: 48px; height: 48px; margin: 0 auto 5px; }
+        .company-name { margin-bottom: 4px; color: #6b3a14; font-size: 12px; font-weight: bold; }
         .report-subtitle { margin-bottom: 10px; color: #666; font-size: 8px; font-style: italic; }
         .summary { width: auto; margin: 0 0 9px; border-collapse: separate; }
         .summary td { padding: 4px 9px; border: 0; background: #faf6f1; }
         .money { text-align: right; white-space: nowrap; }
         .refund { color: #c00000; }
         .total td { border-top: 2px solid #6b3a14; font-weight: bold; }
-        .section { page-break-inside: avoid; }
+        .prepared-by { margin-top: 20px; page-break-inside: avoid; }
+        .prepared-by strong { display: block; margin-bottom: 3px; color: #6b3a14; }
+        .section { page-break-inside: auto; }
         thead { display: table-header-group; }
         tr { page-break-inside: avoid; }
     </style>
 </head>
 <body>
-    <h1>MCTBS Booking Report | {{ $selectedHouseName }} | {{ $fromDate }} to {{ $toDate }} | {{ $selectedQuarter }}</h1>
+    <header class="report-header">
+        <img class="report-logo" src="{{ public_path('img/mctbs-icon-512.png') }}" alt="{{ $companyName }} logo">
+        <div class="company-name">{{ $companyName }}</div>
+        <h1>{{ $reportTitle }}</h1>
+    </header>
     <p class="report-subtitle">
         Period: {{ ucfirst($period) }} · Year: {{ $selectedYear }} · Quarter: {{ $selectedQuarter }} ·
         House: {{ $selectedHouseName }} · Generated: {{ $generatedAt }}
@@ -159,5 +168,10 @@
             </tbody>
         </table>
     </section>
+
+    <footer class="prepared-by">
+        <strong>Prepared By</strong>
+        <span>{{ $preparedBy }}</span>
+    </footer>
 </body>
 </html>

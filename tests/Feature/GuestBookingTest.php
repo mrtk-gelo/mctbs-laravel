@@ -33,6 +33,7 @@ use App\Services\BookingTicketDeliveryService;
 use App\Services\BookingWorkflowService;
 use App\Support\BookingStatus;
 use App\Support\PaymentStatus;
+use App\Support\ReportExportLayout;
 use App\Support\UnitTimeFormatter;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -2672,6 +2673,8 @@ test('owner report downloads include the shared filters and filtered tables', fu
         'from_date' => $year.'-01-01',
         'to_date' => $year.'-12-31',
     ];
+    $companyName = config('mail.from.name', 'MCTBS');
+    $preparedBy = trim($owner->first_name.' '.$owner->last_name);
 
     $excelResponse = $this->actingAs($owner)
         ->get(route('owner.reports.excel', $filters))
@@ -2687,7 +2690,7 @@ test('owner report downloads include the shared filters and filtered tables', fu
         'to_date' => $filters['to_date'],
     ]);
     $excelContent = Maatwebsite\Excel\Facades\Excel::raw(
-        new BookingReportExport($report),
+        new BookingReportExport($report, $companyName, $preparedBy),
         Excel::XLSX
     );
     $temporaryFile = tmpfile();
@@ -2709,28 +2712,52 @@ test('owner report downloads include the shared filters and filtered tables', fu
         'Revenue per Quarter',
         'Booking Activity',
     ])
-        ->and($revenueSheet->getCell('A1')->getValue())->toContain('MCTBS Booking Report')
-        ->and($revenueSheet->getCell('A1')->getValue())->toContain($house->name)
-        ->and($revenueSheet->getCell('A2')->getValue())->toContain('Generated:')
-        ->and($revenueSheet->getCell('A3')->getValue())->toBe('Refunds: -₱250.00')
-        ->and($revenueSheet->getCell('D4')->getValue())->toBe('Net Revenue (after refunds)')
-        ->and($revenueSheet->getCell('C5')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00')
-        ->and($revenueSheet->getFreezePane())->toBe('A5')
-        ->and((float) $revenueSheet->getCell('C5')->getValue())->toBe(-250.0)
-        ->and($revenueSheet->getCell('C5')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
-        ->and($revenueSheet->getStyle('A4')->getFill()->getStartColor()->getRGB())->toBe('6B3A14')
-        ->and($revenueSheet->getStyle('A4')->getFont()->getColor()->getRGB())->toBe('FFFFFF')
-        ->and($revenueSheet->getCell('A6')->getValue())->toBe('Total')
-        ->and((float) $revenueSheet->getCell('D6')->getValue())->toBe(1000.0)
-        ->and($revenueSheet->getStyle('A6')->getFont()->getBold())->toBeTrue()
+        ->and($revenueSheet->getCell('A2')->getValue())->toBe($companyName)
+        ->and($revenueSheet->getCell('A3')->getValue())->toBe(
+            'Revenue Report for January 1, '.$year.' to December 31, '.$year
+        )
+        ->and($revenueSheet->getCell('A4')->getValue())->toContain('Generated:')
+        ->and($revenueSheet->getCell('A5')->getValue())->toBe('Refunds: -₱250.00')
+        ->and($revenueSheet->getCell('D6')->getValue())->toBe('Net Revenue (after refunds)')
+        ->and($revenueSheet->getCell('C7')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00')
+        ->and($revenueSheet->getFreezePane())->toBe('A7')
+        ->and((float) $revenueSheet->getCell('C7')->getValue())->toBe(-250.0)
+        ->and($revenueSheet->getCell('C7')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
+        ->and($revenueSheet->getStyle('A6')->getFill()->getStartColor()->getRGB())->toBe('6B3A14')
+        ->and($revenueSheet->getStyle('A6')->getFont()->getColor()->getRGB())->toBe('FFFFFF')
+        ->and($revenueSheet->getCell('A8')->getValue())->toBe('Total')
+        ->and((float) $revenueSheet->getCell('D8')->getValue())->toBe(1000.0)
+        ->and($revenueSheet->getStyle('A8')->getFont()->getBold())->toBeTrue()
         ->and($revenueSheet->getColumnDimension('A')->getWidth())->toBe(28.0)
-        ->and($revenueSheetXml)->toMatch('/<c r="C5"[^>]*><v>-250\.0<\/v><\/c>/')
-        ->and($houseSheet->getCell('D4')->getValue())->toBe('Net Revenue (after refunds)')
-        ->and($unitSheet->getCell('E4')->getValue())->toBe('Net Revenue (after refunds)')
-        ->and($unitSheet->getCell('D5')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
-        ->and($quarterSheet->getCell('A5')->getValue())->toBe('Q1')
-        ->and($quarterSheet->getCell('C5')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00');
+        ->and($revenueSheet->getCell('A9')->getValue())->toBe('Prepared By')
+        ->and($revenueSheet->getCell('A10')->getValue())->toBe($preparedBy)
+        ->and($revenueSheet->getDrawingCollection())->toHaveCount(1)
+        ->and($revenueSheet->getPageSetup()->getOrientation())->toBe('landscape')
+        ->and($revenueSheet->getPageSetup()->getFitToWidth())->toBe(1)
+        ->and($revenueSheetXml)->toMatch('/<c r="C7"[^>]*><v>-250\.0<\/v><\/c>/')
+        ->and($houseSheet->getCell('D6')->getValue())->toBe('Net Revenue (after refunds)')
+        ->and($unitSheet->getCell('E6')->getValue())->toBe('Net Revenue (after refunds)')
+        ->and($unitSheet->getCell('D7')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
+        ->and($quarterSheet->getCell('A7')->getValue())->toBe('Q1')
+        ->and($quarterSheet->getCell('C7')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00')
+        ->and($quarterSheet->getCell('A3')->getValue())->toBe(
+            'Revenue per Quarter Report for January 1, '.$year.' to December 31, '.$year
+        );
     fclose($temporaryFile);
+
+    $pdfHtml = view('bookings.reports-export', [
+        ...$report,
+        'companyName' => $companyName,
+        'reportTitle' => ReportExportLayout::title('Booking and Revenue', $report['fromDate'], $report['toDate']),
+        'preparedBy' => $preparedBy,
+    ])->render();
+    expect($pdfHtml)
+        ->toContain('class="report-header"')
+        ->toContain('img/mctbs-icon-512.png')
+        ->toContain($companyName)
+        ->toContain('Booking and Revenue Report for January 1, '.$year.' to December 31, '.$year)
+        ->toContain('<strong>Prepared By</strong>')
+        ->toContain($preparedBy);
 
     $pdfResponse = $this->get(route('owner.reports.pdf', $filters));
     $pdfResponse->assertOk()
@@ -2764,6 +2791,11 @@ test('owner cannot filter reports to a house they do not manage', function () {
             'house_id' => $otherHouse->house_id,
         ]))
         ->assertNotFound();
+});
+
+test('report titles show a single selected reporting date', function () {
+    expect(ReportExportLayout::title('Revenue', '2026-12-04', '2026-12-04'))
+        ->toBe('Revenue Report as of December 4, 2026');
 });
 
 test('opening a booking notification redirects to its booking and marks it read', function () {

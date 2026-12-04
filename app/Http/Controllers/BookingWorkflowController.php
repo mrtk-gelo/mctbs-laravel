@@ -17,6 +17,7 @@ use App\Services\BookingWorkflowService;
 use App\Support\BookingFinancialContract;
 use App\Support\BookingStatus;
 use App\Support\PaymentStatus;
+use App\Support\ReportExportLayout;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -378,7 +379,11 @@ class BookingWorkflowController extends Controller
         $report = $reports->generate($houseIds, $this->resolvedReportFilters($filters, $houseIds));
 
         return Excel::download(
-            new BookingReportExport($report),
+            new BookingReportExport(
+                $report,
+                config('mail.from.name', 'MCTBS'),
+                trim($request->user()->first_name.' '.$request->user()->last_name)
+            ),
             'booking-report-'.$report['selectedYear'].'.xlsx'
         );
     }
@@ -388,6 +393,13 @@ class BookingWorkflowController extends Controller
         $houseIds = $this->reportAccess($request);
         $filters = $this->validatedReportFilters($request);
         $report = $reports->generate($houseIds, $this->resolvedReportFilters($filters, $houseIds));
+        $report['companyName'] = config('mail.from.name', 'MCTBS');
+        $report['reportTitle'] = ReportExportLayout::title(
+            'Booking and Revenue',
+            $report['fromDate'],
+            $report['toDate']
+        );
+        $report['preparedBy'] = trim($request->user()->first_name.' '.$request->user()->last_name);
 
         return Pdf::loadView('bookings.reports-export', $report)
             ->setPaper('a4', 'landscape')
