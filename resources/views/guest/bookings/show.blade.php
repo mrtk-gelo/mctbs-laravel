@@ -104,7 +104,7 @@
 
         <livewire:guest.booking-status :booking="$booking" :key="'guest-booking-status-'.$booking->booking_id" />
 
-        <div class="row">
+        <div class="row mobile-stack-row">
             <div class="col-2">
                 <div class="card mb-3">
                     <div class="card-header">Booking Details</div>

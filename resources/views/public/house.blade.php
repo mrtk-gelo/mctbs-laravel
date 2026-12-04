@@ -27,13 +27,18 @@
     .contact-email { min-width: 0; overflow-wrap: anywhere; }
     .house-policy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
     .house-policy-card { min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); color: var(--text); line-height: 1.6; overflow-wrap: anywhere; }
+    .house-sidebar { display: flex; flex-direction: column; gap: 20px; position: sticky; top: 80px; }
     .house-policy-more { margin-top: 12px; }
     .house-policy-more summary { width: fit-content; color: var(--primary); cursor: pointer; font-size: 14px; font-weight: 700; }
     @media (max-width: 560px) {
         .house-hero { height: 320px; }
         .house-hero-overlay { padding: 20px; }
         .house-hero-overlay h1 { font-size: 25px; }
+        .house-policy-grid { grid-template-columns: minmax(0, 1fr); }
+        .unit-row-card { flex-direction: column; }
+        .unit-row-card-img, .unit-row-card-img-placeholder { width: 100%; height: 180px; }
     }
+    @media (max-width: 767px) { .house-sidebar { position: static; } }
     </style>
 
     <div class="house-hero">
@@ -55,9 +60,9 @@
     </div>
 
     <div class="container" style="margin-top:32px">
-        <div class="row" style="align-items:flex-start">
+        <div class="row house-content-layout mobile-stack-row" style="align-items:flex-start">
 
-            <div class="col-2" style="display:flex;flex-direction:column;gap:32px">
+            <div class="col-2 house-content-main" style="display:flex;flex-direction:column;gap:32px">
 
                 <div>
                     <div class="section-title"><i class="fa fa-info-circle"></i> About This Property</div>
@@ -171,12 +176,8 @@
                                             <div style="font-weight:600;font-size:14px">{{ $reviewGuestName }}</div>
                                             <div style="font-size:12px;color:var(--text-muted)">{{ $r->created_at->format('F Y') }}</div>
                                         </div>
-                                        <div class="stars" style="margin-left:auto">
-                                            @for ($i = 1; $i <= 5; $i++)
-                                                <i class="fa fa-star{{ $i <= $r->rating ? '' : '-o' }}"></i>
-                                            @endfor
-                                        </div>
                                     </div>
+                                    @include('partials.review-ratings', ['review' => $r])
                                     <p style="font-size:14px;color:var(--text-muted);line-height:1.7;margin:0">{{ $r->comment }}</p>
                                 </div>
                             @endforeach
@@ -188,7 +189,7 @@
 
             </div>
 
-            <div style="width:300px;flex-shrink:0;display:flex;flex-direction:column;gap:20px;position:sticky;top:80px">
+            <div class="col-fixed-300 house-sidebar">
                 <div class="card">
                     <div class="card-header"><i class="fa fa-address-card" style="color:var(--accent)"></i> Contact the Host</div>
                     <div class="card-body" style="display:flex;flex-direction:column;gap:10px">

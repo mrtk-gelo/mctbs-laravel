@@ -118,7 +118,11 @@
                                 aria-controls="arrival-review-{{ $booking->booking_id }}"
                             >Review</button>
                         </article>
-                        @include('partials.arrival-review-dialog', ['booking' => $booking, 'dashboardPrefix' => $dashboardPrefix, 'allowCheckIn' => true])
+                        @include('partials.arrival-review-dialog', [
+                            'booking' => $booking,
+                            'dashboardPrefix' => $dashboardPrefix,
+                            'allowCheckIn' => true,
+                        ])
                     @empty
                         <div class="operations-empty"><i class="fa fa-calendar"></i><p>No upcoming arrivals scheduled.</p></div>
                     @endforelse

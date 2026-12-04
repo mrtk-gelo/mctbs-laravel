@@ -2,7 +2,6 @@
 
 use App\Exports\BookingReportExport;
 use App\Livewire\Guest\BookingForm;
-use App\Livewire\Guest\DownpaymentForm;
 use App\Livewire\NotificationBell;
 use App\Mail\BookingAccepted;
 use App\Mail\BookingFeedbackRequested;
@@ -312,7 +311,7 @@ test('a guest cannot reuse a payment reference number from another payment', fun
     ]))->toThrow(ValidationException::class);
 });
 
-test('the downpayment form checks duplicate references on blur and keeps the entered payment details', function () {
+test('payment form shows validation feedback for duplicate references and keeps entered details', function () {
     ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $booking = app(BookingService::class)->createBooking($guest, $unit, [
         'check_in' => now()->addDays(5)->toDateString(),
@@ -342,39 +341,26 @@ test('the downpayment form checks duplicate references on blur and keeps the ent
         'reference_number' => 'DUPLICATE-REF-001',
     ]);
 
-    $this->actingAs($guest);
     Storage::fake('local');
-    Livewire::test(DownpaymentForm::class, [
-        'booking' => $booking,
-        'downpaymentAmount' => 1800,
-        'remainingBalance' => 3600,
-    ])
-        ->set('paymentMethod', 'GCash')
-        ->set('amount', '1800')
-        ->set('paymentReceipt', UploadedFile::fake()->image('proof.png'))
-        ->set('referenceNumber', 'duplicate-ref-001')
-        ->assertHasErrors('referenceNumber')
-        ->assertSee('Reference number already used.')
-        ->assertSee('downpayment-proof-preview', false)
-        ->assertSet('referenceNumber', 'duplicate-ref-001')
-        ->assertSet('amount', '1800')
-        ->call('submit')
-        ->assertHasErrors('referenceNumber')
-        ->assertSet('referenceNumber', 'duplicate-ref-001')
-        ->assertSet('amount', '1800')
-        ->set('referenceNumber', 'UNIQUE-REF-002')
-        ->assertHasNoErrors('referenceNumber')
-        ->call('submit')
-        ->assertRedirect(route('guest.bookings.show', $booking->booking_id));
 
-    $this->assertDatabaseHas('payments', [
-        'booking_id' => $booking->booking_id,
-        'reference_number' => 'UNIQUE-REF-002',
-        'payment_status' => PaymentStatus::UNDER_REVIEW,
-    ]);
-    $payment = $booking->payments()->firstOrFail();
-    expect($payment->payment_receipt)->toStartWith('payment-proofs/');
-    Storage::disk('local')->assertExists($payment->payment_receipt);
+    $this->actingAs($guest)
+        ->from(route('guest.bookings.payment', $booking->booking_id))
+        ->post(route('guest.bookings.payments.store', $booking->booking_id), [
+            'payment_method' => 'GCash',
+            'amount' => 1800,
+            'reference_number' => 'duplicate-ref-001',
+            'payment_receipt' => UploadedFile::fake()->image('proof.png'),
+        ])
+        ->assertRedirect(route('guest.bookings.payment', $booking->booking_id))
+        ->assertSessionHasErrors('reference_number');
+
+    $this->get(route('guest.bookings.payment', $booking->booking_id))
+        ->assertSee('Reference number already used.')
+        ->assertSee('value="duplicate-ref-001"', false)
+        ->assertSee('value="1800"', false);
+
+    $this->assertDatabaseCount('payments', 1);
+    Storage::disk('local')->assertDirectoryEmpty('payment-proofs');
 });
 
 test('downpayment submission requires an allowed proof file', function () {
@@ -1765,8 +1751,6 @@ test('a ticket is emailed only after payment verification confirms the reserved 
         ->assertSee('downpayment-layout', false)
         ->assertSee('GCash')
         ->assertSee('Bank Transfer')
-        ->assertSee('type="button" class="downpayment-method-tab downpayment-method-paymongo"', false)
-        ->assertSee('PayMongo (Coming soon)')
         ->assertSee('Bill breakdown')
         ->assertSee('booking-price-line', false)
         ->assertSee('Estimated balance after downpayment');
@@ -2044,6 +2028,9 @@ test('guest feedback saves a review and notifies the owner and assigned staff', 
     ])->assertRedirect($feedbackUrl);
     $this->get($feedbackUrl)->assertSee('How was your stay?')->assertSee('Submit feedback');
     $this->post($feedbackUrl, [
+        'service_rating' => 5,
+        'accommodation_rating' => 4,
+        'environment_rating' => 5,
         'rating' => 5,
         'comment' => 'We had a lovely stay.',
     ])->assertRedirect($feedbackUrl);
@@ -2053,6 +2040,9 @@ test('guest feedback saves a review and notifies the owner and assigned staff', 
         'booking_id' => $booking->booking_id,
         'user_id' => $guest->user_id,
         'unit_id' => $unit->unit_id,
+        'service_rating' => 5,
+        'accommodation_rating' => 4,
+        'environment_rating' => 5,
         'rating' => 5,
         'comment' => 'We had a lovely stay.',
     ]);
@@ -2067,7 +2057,12 @@ test('guest feedback saves a review and notifies the owner and assigned staff', 
         'type' => 'review_submitted',
     ]);
     $this->get($feedbackUrl)->assertOk()->assertSee('This feedback link has already been used');
-    $this->post($feedbackUrl, ['rating' => 4])
+    $this->post($feedbackUrl, [
+        'service_rating' => 4,
+        'accommodation_rating' => 4,
+        'environment_rating' => 4,
+        'rating' => 4,
+    ])
         ->assertSessionHasErrors('feedback');
     expect(Review::query()->where('booking_id', $booking->booking_id)->count())->toBe(1);
 
@@ -2127,13 +2122,25 @@ test('historical feedback remains readable and prevents a duplicate canonical re
         'is_active' => true,
     ]);
     $this->actingAs($otherGuest)
-        ->post($feedbackUrl, ['rating' => 5, 'comment' => 'Unauthorized.'])
+        ->post($feedbackUrl, [
+            'service_rating' => 5,
+            'accommodation_rating' => 5,
+            'environment_rating' => 5,
+            'rating' => 5,
+            'comment' => 'Unauthorized.',
+        ])
         ->assertForbidden();
 
     $this->actingAs($guest)
         ->get($feedbackUrl)
         ->assertSee('This feedback link has already been used');
-    $this->post($feedbackUrl, ['rating' => 5, 'comment' => 'Duplicate.'])
+    $this->post($feedbackUrl, [
+        'service_rating' => 5,
+        'accommodation_rating' => 5,
+        'environment_rating' => 5,
+        'rating' => 5,
+        'comment' => 'Duplicate.',
+    ])
         ->assertSessionHasErrors('feedback');
 
     expect($booking->fresh()->legacyFeedback()->first()->feedback_id)->toBe($legacyFeedback->feedback_id)
@@ -2170,7 +2177,12 @@ test('expired and invalid feedback links display clear messages', function () {
     $this->get($expiredUrl)->assertSee('This feedback link has expired.');
     $this->get(route('guest.feedback.show', ['booking' => $booking->booking_id, 'token' => 'wrong-token']))
         ->assertSee('This feedback link is invalid or has expired.');
-    $this->from($expiredUrl)->post($expiredUrl, ['rating' => 5])
+    $this->from($expiredUrl)->post($expiredUrl, [
+        'service_rating' => 5,
+        'accommodation_rating' => 5,
+        'environment_rating' => 5,
+        'rating' => 5,
+    ])
         ->assertSessionHasErrors('feedback');
     $this->assertDatabaseCount('reviews', 0);
 });
@@ -3214,13 +3226,13 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
         ->assertOk()
         ->assertSee('Submit payment details')
         ->assertSee('₱1,800.00')
+        ->assertSee('action="'.route('guest.bookings.payments.store', $booking->booking_id).'"', false)
+        ->assertSee('enctype="multipart/form-data"', false)
         ->assertSee('min="1800.00"', false)
         ->assertSee('max="3600.00"', false)
-        ->assertSee('QR code placeholder')
-        ->assertSee('0976 123 4567')
-        ->assertSee('STEP 1:')
-        ->assertSee('MCTBS Sample Account')
-        ->assertSee('0000 1234 5678')
+        ->assertSee('Choose payment method')
+        ->assertSee('Use the GCash details from the property. Enter the reference and attach proof.')
+        ->assertSee('Use the bank details from the property. Enter the reference and attach proof.')
         ->assertDontSee('Sample GCash details · dry run')
         ->assertDontSee('Sample bank details · dry run');
 
@@ -4633,9 +4645,11 @@ test('owner can check in a paid confirmed guest before a future arrival date', f
         ->post(route('owner.bookings.check-in', $booking->booking_id), [
             'guest_details_confirmed' => '1',
         ])
-        ->assertRedirect(route('owner.dashboard'));
+        ->assertRedirect(route('owner.dashboard'))
+        ->assertSessionHas('success', 'Guest checked in successfully.');
 
     expect($booking->fresh()->status)->toBe(BookingStatus::CHECKED_IN)
+        ->and($booking->fresh()->check_in->toDateString())->toBe($arrivalDate->toDateString())
         ->and($booking->fresh()->checked_in_at)->not->toBeNull();
 });
 

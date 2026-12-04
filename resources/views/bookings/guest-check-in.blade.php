@@ -173,6 +173,9 @@
                 @else
                     <div class="card-header">Complete Booking Check-in</div>
                     <div class="card-body">
+                        @if (! $booking->isCheckInDateReached())
+                            <p class="form-hint">Scheduled check-in is {{ $booking->check_in->format('M j, Y') }}. Early check-in is available at your discretion.</p>
+                        @endif
                         <p class="text-muted">Verify the guest headcount and complete check-in when the declared counts are correct.</p> <br>
                         <form method="POST" action="{{ route($dashboardPrefix.'.bookings.check-in', $booking->booking_id) }}">
                             @csrf
@@ -184,7 +187,7 @@
                                 </span>
                             </label>
                             @error('guest_details_confirmed')<p class="form-hint text-danger">{{ $message }}</p>@enderror
-                            <button type="submit" class="btn btn-primary">Confirm Details &amp; Complete Check-in</button>
+                            <button type="submit" class="btn btn-primary">{{ $booking->isCheckInDateReached() ? 'Confirm Details & Complete Check-in' : 'Confirm Details & Complete Early Check-in' }}</button>
                         </form>
                     </div>
                 @endif

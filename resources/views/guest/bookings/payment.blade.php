@@ -121,7 +121,6 @@
             border-top: 1px solid var(--border);
             padding-top: 12px;
         }
-        .downpayment-livewire-form,
         .downpayment-form {
             display: contents;
         }
@@ -196,11 +195,77 @@
                     </section>
                 </div>
             @else
-                <livewire:guest.downpayment-form
-                    :booking="$booking"
-                    :downpayment-amount="$downpaymentAmount"
-                    :remaining-balance="$remainingBalance"
-                />
+                <form id="downpayment-form" class="downpayment-form" method="POST" action="{{ route('guest.bookings.payments.store', $booking->booking_id) }}" enctype="multipart/form-data">
+                    @csrf
+                    <section class="card">
+                        <div class="card-header">Choose payment method</div>
+                        <div class="card-body">
+                            <p class="form-hint">Select how you paid.</p>
+                            <div class="downpayment-method-tabs">
+                                <input class="downpayment-method-input" id="downpayment-gcash" type="radio" name="payment_method" value="GCash" @checked(old('payment_method', 'GCash') === 'GCash') required>
+                                <label class="downpayment-method-tab" for="downpayment-gcash">
+                                    <i class="fa fa-mobile-alt" aria-hidden="true"></i> GCash
+                                </label>
+                                <input class="downpayment-method-input" id="downpayment-bank" type="radio" name="payment_method" value="Bank Transfer" @checked(old('payment_method') === 'Bank Transfer')>
+                                <label class="downpayment-method-tab" for="downpayment-bank">
+                                    <i class="fa fa-university" aria-hidden="true"></i> Bank Transfer
+                                </label>
+                                <div class="policy-box downpayment-method-instructions downpayment-method-instructions-gcash">
+                                    Use the GCash details from the property. Enter the reference and attach proof.
+                                </div>
+                                <div class="policy-box downpayment-method-instructions downpayment-method-instructions-bank">
+                                    Use the bank details from the property. Enter the reference and attach proof.
+                                </div>
+                                <div class="policy-box downpayment-method-instructions downpayment-method-instructions-default">
+                                    Choose GCash or Bank Transfer for instructions.
+                                </div>
+                            </div>
+                            @error('payment_method')<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                        </div>
+                    </section>
+
+                    <section class="card">
+                        <div class="card-header">Submit payment details</div>
+                        <div class="card-body">
+                            <div class="flex-between fw-bold fs-lg mb-2">
+                                <span>Downpayment due</span>
+                                <strong>₱{{ number_format($downpaymentAmount, 2) }}</strong>
+                            </div>
+                            @if ($errors->any())
+                                <div class="alert alert-danger" role="alert">
+                                    <ul class="mb-0">
+                                        @foreach ($errors->all() as $error)
+                                            <li>{{ $error }}</li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @endif
+                            <div class="form-group">
+                                <label for="downpayment-amount">Amount (₱)</label>
+                                <input id="downpayment-amount" name="amount" type="number" inputmode="decimal" value="{{ old('amount', number_format($downpaymentAmount, 2, '.', '')) }}" min="{{ number_format($downpaymentAmount, 2, '.', '') }}" max="{{ number_format($remainingBalance, 2, '.', '') }}" step="0.01" required>
+                                <small class="form-hint">Minimum downpayment: ₱{{ number_format($downpaymentAmount, 2) }}.</small>
+                                @error('amount')<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                            </div>
+                            <div class="form-group">
+                                <label for="downpayment-reference">Reference number</label>
+                                <input id="downpayment-reference" name="reference_number" type="text" value="{{ old('reference_number') }}" maxlength="100">
+                                @error('reference_number')<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                            </div>
+                            <div class="form-group">
+                                <label for="downpayment-proof">Payment proof (JPG, PNG, or PDF)</label>
+                                <input id="downpayment-proof" class="downpayment-file-input" name="payment_receipt" type="file" accept="image/jpeg,image/png,application/pdf" required>
+                                <small class="form-hint">Up to 5 MB.</small>
+                                @error('payment_receipt')<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                            </div>
+                            <div class="form-group">
+                                <label for="downpayment-notes">Notes</label>
+                                <textarea id="downpayment-notes" name="notes" rows="2" maxlength="1000">{{ old('notes') }}</textarea>
+                                @error('notes')<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-block">Submit Downpayment</button>
+                        </div>
+                    </section>
+                </form>
             @endif
 
             <div class="downpayment-breakdown-column">

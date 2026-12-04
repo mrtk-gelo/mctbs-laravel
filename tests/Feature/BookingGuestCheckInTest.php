@@ -306,19 +306,29 @@ test('check-in requires owner or staff confirmation of the ticket reference and 
         ->and($booking->fresh()->checked_in_at)->not->toBeNull();
 });
 
-test('check-in allows a confirmed booking before its scheduled check-in date', function () {
+test('owner can complete an early check-in while preserving the scheduled dates', function () {
     ['owner' => $owner, 'booking' => $booking] = makeBookingGuestCheckInScenario([
         ['full_name' => 'Future Guest'],
     ]);
     $booking->update(['check_in' => today()->addDay()]);
 
     $this->actingAs($owner)
-        ->post(route('owner.bookings.check-in', $booking->booking_id), [
-            'guest_details_confirmed' => '1',
-        ])
-        ->assertRedirect(route('owner.dashboard'));
+        ->get(route('owner.guests.check-in', $booking->booking_id))
+        ->assertSee('Early check-in is available at your discretion.')
+        ->assertSee('Confirm Details &amp; Complete Early Check-in', false);
+
+    $this->get(route('owner.dashboard'))
+        ->assertSee('Early check-in is available at your discretion.')
+        ->assertSee('Confirm early check-in');
+
+    $this->post(route('owner.bookings.check-in', $booking->booking_id), [
+        'guest_details_confirmed' => '1',
+    ])
+        ->assertRedirect(route('owner.dashboard'))
+        ->assertSessionHas('success', 'Guest checked in successfully.');
 
     expect($booking->fresh()->status)->toBe(BookingStatus::CHECKED_IN)
+        ->and($booking->fresh()->check_in->toDateString())->toBe(today()->addDay()->toDateString())
         ->and($booking->fresh()->checked_in_at)->not->toBeNull();
 });
 
