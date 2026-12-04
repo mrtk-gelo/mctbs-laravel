@@ -25,6 +25,16 @@
                 @endphp
                 <form method="POST" action="{{ route($routeName, $house) }}" enctype="multipart/form-data">
                     @csrf
+                    <div class="form-group">
+                        <label for="unit-template">Start with a template <span class="text-muted fs-sm">(optional)</span></label>
+                        <select id="unit-template" aria-describedby="unit-template-hint">
+                            <option value="">Enter unit details manually</option>
+                            <option value="solo" data-capacity="1" data-maximum-capacity="1" data-bed-arrangement="1 single bed" data-description="A compact private unit for one guest, with one single bed.">Solo</option>
+                            <option value="couple" data-capacity="2" data-maximum-capacity="2" data-bed-arrangement="1 queen bed" data-description="A comfortable unit for two guests, with one queen bed.">Couple</option>
+                            <option value="family" data-capacity="4" data-maximum-capacity="6" data-bed-arrangement="1 queen bed and 2 single beds" data-description="A spacious family unit for four standard guests and up to six guests, with a queen bed and two single beds.">Family</option>
+                        </select>
+                        <p id="unit-template-hint" class="form-hint">Choose a preset to fill capacity, bed arrangement, and description. You can edit every value before saving. Applying another preset may replace your edits.</p>
+                    </div>
                     <div class="form-row">
                         <div class="form-group" style="flex:2">
                             <label class="required">Unit type</label>
@@ -41,14 +51,19 @@
                     </div>
                     <div class="form-row">
                         <div class="form-group" style="flex:1">
-                            <label class="required">Capacity</label>
-                            <input type="number" name="capacity" value="{{ old('capacity', 1) }}" min="1" required>
+                            <label class="required" for="capacity">Standard capacity</label>
+                            <input id="capacity" type="number" name="capacity" value="{{ old('capacity', 1) }}" min="1" required>
                         </div>
                         <div class="form-group" style="flex:1">
                             <label class="required" for="maximum_capacity">Maximum counted guests</label>
                             <input id="maximum_capacity" type="number" name="maximum_capacity" value="{{ old('maximum_capacity', old('capacity', 1)) }}" min="{{ old('capacity', 1) }}" required>
                             <p class="form-hint">The maximum total guests, including free children.</p>
                         </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="bed_arrangement">Bed arrangement <span class="text-muted fs-sm">(optional)</span></label>
+                        <input id="bed_arrangement" type="text" name="bed_arrangement" value="{{ old('bed_arrangement') }}" maxlength="255">
+                        @error('bed_arrangement')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                     </div>
                     <div class="form-row unit-time-fields">
                         <div class="form-group" style="flex:1">
@@ -73,8 +88,8 @@
                         <p class="form-hint">Children through this age are free but still count toward maximum capacity. For example, enter 3 for ages 0–3.</p>
                     </div>
                     <div class="form-group">
-                        <label>Description</label>
-                        <textarea name="description" rows="4">{{ old('description') }}</textarea>
+                        <label for="description">Description</label>
+                        <textarea id="description" name="description" rows="4">{{ old('description') }}</textarea>
                     </div>
                     @include('owner.houses.partials.unit-extra-items', [
                         'addons' => old('addons', []),
@@ -97,4 +112,52 @@
             </div>
         </div>
     </div>
+
+    <script>
+        const unitTemplateSelect = document.getElementById('unit-template');
+        const templateCapacity = document.getElementById('capacity');
+        const templateMaximumCapacity = document.getElementById('maximum_capacity');
+        const templateBedArrangement = document.getElementById('bed_arrangement');
+        const templateDescription = document.getElementById('description');
+        const templateFields = [
+            templateCapacity,
+            templateMaximumCapacity,
+            templateBedArrangement,
+            templateDescription,
+        ];
+        let hasEditedTemplateFields = false;
+        let appliedUnitTemplate = '';
+
+        templateFields.forEach((field) => {
+            field.addEventListener('input', () => {
+                hasEditedTemplateFields = true;
+            });
+        });
+
+        templateCapacity.addEventListener('input', () => {
+            templateMaximumCapacity.min = templateCapacity.value || '1';
+        });
+
+        unitTemplateSelect.addEventListener('change', () => {
+            const selectedTemplate = unitTemplateSelect.selectedOptions[0];
+
+            if (!selectedTemplate.value) {
+                return;
+            }
+
+            if (hasEditedTemplateFields && !window.confirm('Applying this template will replace the capacity, bed arrangement, and description values you entered. Continue?')) {
+                unitTemplateSelect.value = appliedUnitTemplate;
+
+                return;
+            }
+
+            templateCapacity.value = selectedTemplate.dataset.capacity;
+            templateMaximumCapacity.value = selectedTemplate.dataset.maximumCapacity;
+            templateMaximumCapacity.min = templateCapacity.value;
+            templateBedArrangement.value = selectedTemplate.dataset.bedArrangement;
+            templateDescription.value = selectedTemplate.dataset.description;
+            hasEditedTemplateFields = false;
+            appliedUnitTemplate = selectedTemplate.value;
+        });
+    </script>
 </x-shell>
