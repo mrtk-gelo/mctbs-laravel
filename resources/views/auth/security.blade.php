@@ -97,6 +97,8 @@
                                     type="password"
                                     name="password"
                                     autocomplete="new-password"
+                                    minlength="8"
+                                    maxlength="15"
                                     aria-describedby="password-rules"
                                     required
                                 >
@@ -117,13 +119,15 @@
                                     type="password"
                                     name="password_confirmation"
                                     autocomplete="new-password"
+                                    minlength="8"
+                                    maxlength="15"
                                     required
                                 >
                             </div>
                         </div>
 
                         <small id="password-rules" class="form-hint">
-                            At least 8 characters, with uppercase and lowercase letters,
+                            8 to 15 characters, with uppercase and lowercase letters,
                             a number, and a symbol.
                         </small>
                     </fieldset>

@@ -151,7 +151,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const updateRequirements = () => {
             const password = passwordInput.value;
             const satisfiedRules = {
-                length: password.length >= 8,
+                length: password.length >= 8 && password.length <= 15,
                 uppercase: /[A-Z]/.test(password),
                 lowercase: /[a-z]/.test(password),
                 number: /[0-9]/.test(password),

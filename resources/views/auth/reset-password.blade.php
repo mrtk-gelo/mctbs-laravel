@@ -47,7 +47,7 @@
                     <label for="password">New password <span class="field-requirement">Required</span></label>
                     <div class="input-wrap">
                         <i class="fa fa-lock input-icon" aria-hidden="true"></i>
-                        <input id="password" type="password" name="password" autocomplete="new-password" data-password-input required>
+                        <input id="password" type="password" name="password" autocomplete="new-password" minlength="8" maxlength="15" data-password-input required>
                         <button type="button" class="password-toggle" data-password-toggle="password" aria-label="Show new password">
                             <i class="fa fa-eye" aria-hidden="true"></i>
                         </button>
@@ -55,7 +55,7 @@
                     <div class="auth-password-requirements" data-password-requirements>
                         <p>Password must contain:</p>
                         <ul>
-                            <li data-password-rule="length"><i class="fa fa-circle" aria-hidden="true"></i><span>At least 8 characters</span><span class="sr-only" data-password-rule-status>Not met</span></li>
+                            <li data-password-rule="length"><i class="fa fa-circle" aria-hidden="true"></i><span>8 to 15 characters</span><span class="sr-only" data-password-rule-status>Not met</span></li>
                             <li data-password-rule="uppercase"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one uppercase letter</span><span class="sr-only" data-password-rule-status>Not met</span></li>
                             <li data-password-rule="lowercase"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one lowercase letter</span><span class="sr-only" data-password-rule-status>Not met</span></li>
                             <li data-password-rule="number"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one number</span><span class="sr-only" data-password-rule-status>Not met</span></li>
@@ -69,7 +69,7 @@
                     <label for="password_confirmation">Confirm new password <span class="field-requirement">Required</span></label>
                     <div class="input-wrap">
                         <i class="fa fa-lock input-icon" aria-hidden="true"></i>
-                        <input id="password_confirmation" type="password" name="password_confirmation" autocomplete="new-password" required>
+                        <input id="password_confirmation" type="password" name="password_confirmation" autocomplete="new-password" minlength="8" maxlength="15" required>
                         <button type="button" class="password-toggle" data-password-toggle="password_confirmation" aria-label="Show password confirmation">
                             <i class="fa fa-eye" aria-hidden="true"></i>
                         </button>

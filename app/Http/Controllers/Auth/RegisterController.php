@@ -61,7 +61,7 @@ class RegisterController extends Controller
             'email' => $request->filled('token')
                 ? []
                 : ['required', 'email', Rule::unique('users', 'email')],
-            'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()->symbols()],
+            'password' => ['required', 'confirmed', Password::min(8)->max(15)->mixedCase()->numbers()->symbols()],
             'token' => ['nullable', 'string'],
         ], [
             'terms_accepted.accepted' => 'You must accept the Terms and Conditions to create an account.',

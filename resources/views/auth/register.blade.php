@@ -134,7 +134,7 @@
                         <label for="password">Password <span class="field-requirement">Required</span></label>
                         <div class="input-wrap">
                             <i class="fa fa-lock input-icon"></i>
-                            <input id="password" type="password" name="password" placeholder="••••••••" autocomplete="new-password" data-password-input required>
+                            <input id="password" type="password" name="password" placeholder="••••••••" autocomplete="new-password" minlength="8" maxlength="15" data-password-input required>
                             <button type="button" class="password-toggle" aria-label="Toggle password visibility" onclick="const input = document.getElementById('password'); const value = input.type === 'password'; input.type = value ? 'text' : 'password'; this.innerHTML = value ? '<i class=\'fa fa-eye-slash\'></i>' : '<i class=\'fa fa-eye\'></i>';">
                                 <i class="fa fa-eye"></i>
                             </button>
@@ -142,7 +142,7 @@
                         <div class="auth-password-requirements" data-password-requirements>
                             <p>Password must contain:</p>
                             <ul>
-                                <li data-password-rule="length"><i class="fa fa-circle" aria-hidden="true"></i><span>At least 8 characters</span><span class="sr-only" data-password-rule-status>Not met</span></li>
+                                <li data-password-rule="length"><i class="fa fa-circle" aria-hidden="true"></i><span>8 to 15 characters</span><span class="sr-only" data-password-rule-status>Not met</span></li>
                                 <li data-password-rule="uppercase"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one uppercase letter</span><span class="sr-only" data-password-rule-status>Not met</span></li>
                                 <li data-password-rule="lowercase"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one lowercase letter</span><span class="sr-only" data-password-rule-status>Not met</span></li>
                                 <li data-password-rule="number"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one number</span><span class="sr-only" data-password-rule-status>Not met</span></li>
@@ -158,7 +158,7 @@
                         <label for="password_confirmation">Confirm Password <span class="field-requirement">Required</span></label>
                         <div class="input-wrap">
                             <i class="fa fa-lock input-icon"></i>
-                            <input id="password_confirmation" type="password" name="password_confirmation" placeholder="••••••••" autocomplete="new-password" required>
+                            <input id="password_confirmation" type="password" name="password_confirmation" placeholder="••••••••" autocomplete="new-password" minlength="8" maxlength="15" required>
                         </div>
                         @error('password_confirmation')
                             <div class="field-error">{{ $message }}</div>
