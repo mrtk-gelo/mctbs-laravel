@@ -16,7 +16,10 @@ use Illuminate\Validation\ValidationException;
 
 class BookingService
 {
-    public function __construct(private BookingWorkflowService $workflow) {}
+    public function __construct(
+        private BookingWorkflowService $workflow,
+        private OwnerAvailabilityService $ownerAvailability
+    ) {}
 
     /**
      * Dates that cannot be booked for this unit: anything from today
@@ -187,6 +190,10 @@ class BookingService
                 ->whereKey($unit->unit_id)
                 ->firstOrFail()
                 ->house_id;
+            $house = TransientHouse::query()->whereKey($houseId)->firstOrFail();
+            $lockedOwner = $this->ownerAvailability->lockOwnerForBooking($house->owner_id);
+            $this->ownerAvailability->ensureAcceptingBookings($lockedOwner);
+
             $lockedHouse = TransientHouse::query()
                 ->whereKey($houseId)
                 ->lockForUpdate()
@@ -195,16 +202,11 @@ class BookingService
                 ->where('unit_id', $unit->unit_id)
                 ->lockForUpdate()
                 ->firstOrFail();
-            $ownerIsActive = DB::table('users')
-                ->where('user_id', $lockedHouse->owner_id)
-                ->where('is_active', true)
-                ->exists();
-
             if ($lockedUnit->house_id !== $lockedHouse->house_id
+                || $lockedHouse->owner_id !== $lockedOwner->user_id
                 || $lockedHouse->archived_at !== null
                 || $lockedUnit->archived_at !== null
-                || $lockedUnit->status !== 'Available'
-                || ! $ownerIsActive) {
+                || $lockedUnit->status !== 'Available') {
                 throw ValidationException::withMessages([
                     'check_in' => 'This unit is no longer available for booking.',
                 ]);
