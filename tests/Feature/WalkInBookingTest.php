@@ -599,18 +599,32 @@ test('walk-in can check in today and submit one review from the feedback token w
         'token' => basename($feedbackUrl),
     ]);
     $this->from($feedbackUrl)
-        ->post($feedbackRoute, ['rating' => 5, 'comment' => 'Good stay.'])
+        ->post($feedbackRoute, [
+            'service_rating' => 5,
+            'accommodation_rating' => 4,
+            'environment_rating' => 5,
+            'rating' => 5,
+            'comment' => 'Good stay.',
+        ])
         ->assertRedirect($feedbackUrl)
         ->assertSessionHas('success');
 
     $this->assertDatabaseHas('reviews', [
         'booking_id' => $booking->booking_id,
         'user_id' => null,
+        'service_rating' => 5,
+        'accommodation_rating' => 4,
+        'environment_rating' => 5,
         'rating' => 5,
         'comment' => 'Good stay.',
     ]);
     $this->from($feedbackUrl)
-        ->post($feedbackRoute, ['rating' => 4])
+        ->post($feedbackRoute, [
+            'service_rating' => 4,
+            'accommodation_rating' => 4,
+            'environment_rating' => 4,
+            'rating' => 4,
+        ])
         ->assertSessionHasErrors('feedback');
     expect(Review::query()->where('booking_id', $booking->booking_id)->count())->toBe(1);
     $this->get(route('guest.feedback.show', ['booking' => $booking->booking_id, 'token' => 'invalid']))

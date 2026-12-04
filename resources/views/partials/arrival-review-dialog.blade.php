@@ -143,6 +143,9 @@
         @endif
 
         @if ($allowCheckIn)
+            @if (! $booking->isCheckInDateReached())
+                <p class="arrival-review-note"><i class="fa fa-circle-info" aria-hidden="true"></i> Scheduled arrival is {{ $booking->check_in->format('M j, Y') }}. Early check-in is available at your discretion.</p>
+            @endif
             <p class="arrival-review-note"><i class="fa fa-circle-info" aria-hidden="true"></i> Use the full Guest Check-in page for headcount corrections or other stay management.</p>
             <a href="{{ route($dashboardPrefix.'.guests.check-in', $booking->booking_id) }}" class="arrival-review-manage-link">Open full Guest Check-in</a>
             <form method="POST" action="{{ route($dashboardPrefix.'.bookings.check-in', $booking->booking_id) }}" class="arrival-review-form">
@@ -153,7 +156,7 @@
                 </label>
                 <div class="arrival-review-actions">
                     <button type="button" class="btn btn-outline" data-close-arrival-review>Cancel</button>
-                    <button type="submit" class="btn btn-primary">Confirm and check in</button>
+                    <button type="submit" class="btn btn-primary">{{ $booking->isCheckInDateReached() ? 'Confirm and check in' : 'Confirm early check-in' }}</button>
                 </div>
             </form>
         @else

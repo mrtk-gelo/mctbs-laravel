@@ -102,6 +102,11 @@ class Booking extends Model
             && $this->checked_out_at->toDateString() < $this->check_out->toDateString();
     }
 
+    public function isCheckInDateReached(): bool
+    {
+        return ! $this->check_in->copy()->startOfDay()->gt(today()->startOfDay());
+    }
+
     public function displayGuestEmail(): ?string
     {
         return $this->guest?->email ?? $this->walk_in_email;

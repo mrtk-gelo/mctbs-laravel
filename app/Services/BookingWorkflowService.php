@@ -494,12 +494,6 @@ class BookingWorkflowService
                 ]);
             }
 
-            if ($lockedBooking->check_in->copy()->startOfDay()->gt(today()->startOfDay())) {
-                throw ValidationException::withMessages([
-                    'check_in' => 'Check-in can only be completed on or after the booking check-in date.',
-                ]);
-            }
-
             if (! $guestDetailsConfirmed) {
                 throw ValidationException::withMessages([
                     'guest_details_confirmed' => 'Confirm the booking reference and guest headcount before completing check-in.',

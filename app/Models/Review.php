@@ -12,19 +12,48 @@ class Review extends Model
 
     protected $primaryKey = 'review_id';
 
-    protected $fillable = ['booking_id', 'unit_id', 'user_id', 'rating', 'comment'];
+    protected $fillable = [
+        'booking_id',
+        'unit_id',
+        'user_id',
+        'rating',
+        'service_rating',
+        'accommodation_rating',
+        'environment_rating',
+        'comment',
+    ];
 
-    protected $casts = ['rating' => 'integer'];
+    protected $casts = [
+        'rating' => 'integer',
+        'service_rating' => 'integer',
+        'accommodation_rating' => 'integer',
+        'environment_rating' => 'integer',
+    ];
 
     protected static function booted(): void
     {
         static::saving(function (Review $review): void {
-            $rating = filter_var($review->getAttributes()['rating'] ?? null, FILTER_VALIDATE_INT);
+            $ratingFields = [
+                'rating' => 'The rating',
+                'service_rating' => 'The service rating',
+                'accommodation_rating' => 'The accommodation rating',
+                'environment_rating' => 'The environment rating',
+            ];
 
-            if ($rating === false || $rating < 1 || $rating > 5) {
-                throw ValidationException::withMessages([
-                    'rating' => 'The rating must be between 1 and 5.',
-                ]);
+            foreach ($ratingFields as $field => $label) {
+                $value = $review->getAttributes()[$field] ?? null;
+
+                if ($field !== 'rating' && $value === null) {
+                    continue;
+                }
+
+                $rating = filter_var($value, FILTER_VALIDATE_INT);
+
+                if ($rating === false || $rating < 1 || $rating > 5) {
+                    throw ValidationException::withMessages([
+                        $field => $label.' must be between 1 and 5.',
+                    ]);
+                }
             }
         });
     }

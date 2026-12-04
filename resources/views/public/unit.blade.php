@@ -83,7 +83,7 @@
             <span style="color:var(--text)">{{ $unit->unit_type }}</span>
         </div>
 
-        <div class="row" style="align-items:flex-start">
+        <div class="row mobile-stack-row" style="align-items:flex-start">
 
             <div class="col-2 unit-detail-column" style="display:flex;flex-direction:column;gap:28px">
 
@@ -182,11 +182,7 @@
                                         <strong>{{ $review->displayGuestName() }}</strong>
                                         <span class="text-muted fs-sm">{{ $review->created_at->format('M j, Y') }}</span>
                                     </div>
-                                    <div aria-label="{{ $review->rating }} out of 5 stars" style="color:var(--accent);margin-top:4px">
-                                        @for ($star = 1; $star <= $review->rating; $star++)
-                                            <i class="fa fa-star" aria-hidden="true"></i>
-                                        @endfor
-                                    </div>
+                                    @include('partials.review-ratings', ['review' => $review])
                                     @if ($review->comment)
                                         <p style="margin:8px 0 0">{{ $review->comment }}</p>
                                     @endif

@@ -232,7 +232,8 @@
                     @if ($booking->review)
                         <article>
                             <strong>Current review · {{ $booking->review->displayGuestName() }}</strong>
-                            <div class="text-muted fs-sm">{{ $booking->review->created_at->format('M j, Y') }} · {{ $booking->review->rating }} out of 5</div>
+                            <div class="text-muted fs-sm">{{ $booking->review->created_at->format('M j, Y') }}</div>
+                            @include('partials.review-ratings', ['review' => $booking->review])
                             @if ($booking->review->comment)
                                 <p class="mb-0 mt-2">{{ $booking->review->comment }}</p>
                             @endif
