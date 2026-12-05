@@ -3727,3 +3727,76 @@ select:focus-visible {
         min-height: 250px;
     }
 }
+
+@keyframes mctbs-page-enter {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .page-wrapper {
+        animation: mctbs-page-enter 220ms ease-out;
+    }
+
+    .btn:active:not(:disabled),
+    .btn-outline-sm:active:not(:disabled),
+    .btn-primary-sm:active:not(:disabled) {
+        transform: translateY(1px);
+    }
+}
+
+@media (max-width: 767px) {
+    .tabs {
+        max-width: 100%;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: thin;
+    }
+
+    .tab-btn {
+        flex: 0 0 auto;
+        min-height: 44px;
+    }
+
+    .btn,
+    .btn-outline-sm,
+    .btn-primary-sm {
+        min-height: 44px;
+    }
+
+    .btn-group,
+    .booking-modal-actions,
+    .management-property-actions,
+    .report-header-actions {
+        flex-wrap: wrap;
+    }
+
+    .page-header h1 {
+        overflow-wrap: anywhere;
+        font-size: clamp(22px, 6vw, 28px);
+    }
+
+    .card-header {
+        overflow-wrap: anywhere;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html:focus-within {
+        scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
+    }
+}

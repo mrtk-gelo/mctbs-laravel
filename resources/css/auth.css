@@ -927,12 +927,36 @@ button, input {
     }
 }
 
+@keyframes mctbs-auth-enter {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+.auth-card {
+    animation: mctbs-auth-enter 220ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .left-subheader.is-typing::after,
     .register-progress-track span,
     .register-progress-steps li,
-    .register-progress-number {
+    .register-progress-number,
+    .auth-card {
         animation: none;
         transition: none;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
     }
 }
