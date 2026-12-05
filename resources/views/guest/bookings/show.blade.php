@@ -173,9 +173,15 @@
                                     <div class="card-body">
                                         <div class="flex-between">
                                             <strong>Damage assessment · {{ $damage->item_name ?: $damage->description }}</strong>
-                                            <span class="badge badge-pending">{{ $damage->settlement_status }}</span>
+                                            <span class="badge badge-pending">{{ $damage->displaySettlementStatus($outstandingBalance) }}</span>
                                         </div>
                                         <p class="mb-1">{{ $damage->description }}@if ($damage->severity) · {{ $damage->severity }}@endif</p>
+                                        @if ($damage->condition_before)
+                                            <p class="mb-1"><strong>Condition before:</strong> {{ $damage->condition_before }}</p>
+                                        @endif
+                                        @if ($damage->condition_after)
+                                            <p class="mb-1"><strong>Condition after:</strong> {{ $damage->condition_after }}</p>
+                                        @endif
                                         @if ($damage->proposed_amount === null)
                                             <p class="mb-1">Historical damage record only. No evidence-based proposal or charge has been recorded.</p>
                                         @else
@@ -187,6 +193,7 @@
                                         @endif
                                         @if ($damage->settlement_status === \App\Models\DamageReport::SETTLEMENT_AGREED)
                                             <p class="mb-1"><strong>Final agreed amount: ₱{{ number_format((float) $damage->agreed_amount, 2) }}</strong></p>
+                                            <p class="mb-1"><strong>Payment status:</strong> {{ $damage->paymentStatusLabel($outstandingBalance) }}. Payment is tracked through the overall booking balance.</p>
                                         @elseif ($damage->settlement_status === \App\Models\DamageReport::SETTLEMENT_WAIVED)
                                             <p class="mb-1"><strong>No charge — waived by the property.</strong></p>
                                         @endif

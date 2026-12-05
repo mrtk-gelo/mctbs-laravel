@@ -105,9 +105,15 @@
                         <div class="card-body">
                             <div class="flex-between">
                                 <strong>{{ $damageReport->item_name ?: $damageReport->description }}</strong>
-                                <span class="badge badge-pending">{{ $damageReport->settlement_status }}</span>
+                                <span class="badge badge-pending">{{ $damageReport->displaySettlementStatus($netBalance) }}</span>
                             </div>
                             <p class="mb-1">{{ $damageReport->description }}@if ($damageReport->severity) · {{ $damageReport->severity }}@endif</p>
+                            @if ($damageReport->condition_before)
+                                <p class="mb-1"><strong>Condition before:</strong> {{ $damageReport->condition_before }}</p>
+                            @endif
+                            @if ($damageReport->condition_after)
+                                <p class="mb-1"><strong>Condition after:</strong> {{ $damageReport->condition_after }}</p>
+                            @endif
                             @if ($damageReport->proposed_amount === null)
                                 <p class="mb-1">Historical damage record only. No evidence-based proposal or charge is recorded. Submit a new assessment if appropriate.</p>
                             @else
@@ -116,6 +122,7 @@
                             @endif
                             @if ($damageReport->settlement_status === \App\Models\DamageReport::SETTLEMENT_AGREED)
                                 <p class="mb-1"><strong>Final agreed amount: ₱{{ number_format((float) $damageReport->agreed_amount, 2) }}</strong></p>
+                                <p class="mb-1"><strong>Payment status:</strong> {{ $damageReport->paymentStatusLabel($netBalance) }}. Payment is tracked through the overall booking balance.</p>
                             @elseif ($damageReport->settlement_status === \App\Models\DamageReport::SETTLEMENT_WAIVED)
                                 <p class="mb-1"><strong>Charge waived</strong></p>
                             @endif
@@ -454,6 +461,16 @@
                     </div>
                     <div class="booking-fields-grid">
                         <div class="form-group">
+                            <label for="damage-condition-before">Condition before (if known)</label>
+                            <textarea id="damage-condition-before" name="condition_before" rows="2" maxlength="1000">{{ old('condition_before') }}</textarea>
+                        </div>
+                        <div class="form-group">
+                            <label for="damage-condition-after">Condition after (observed)</label>
+                            <textarea id="damage-condition-after" name="condition_after" rows="2" maxlength="1000">{{ old('condition_after') }}</textarea>
+                        </div>
+                    </div>
+                    <div class="booking-fields-grid">
+                        <div class="form-group">
                             <label class="required" for="damage-severity">Severity</label>
                             <select id="damage-severity" name="severity" required>
                                 @foreach (['Minor', 'Moderate', 'Severe', 'Missing'] as $severity)
@@ -539,7 +556,7 @@
                 }, true);
             });
 
-            @if ($errors->hasAny(['item_name', 'unit_damage_item_id', 'description', 'severity', 'proposed_amount', 'assessment_explanation', 'evidence']) || collect($errors->keys())->contains(fn ($key) => str_starts_with($key, 'evidence.')))
+            @if ($errors->hasAny(['item_name', 'unit_damage_item_id', 'description', 'condition_before', 'condition_after', 'severity', 'proposed_amount', 'assessment_explanation', 'evidence']) || collect($errors->keys())->contains(fn ($key) => str_starts_with($key, 'evidence.')))
                 document.getElementById('damage-items-dialog')?.showModal();
             @endif
         })();

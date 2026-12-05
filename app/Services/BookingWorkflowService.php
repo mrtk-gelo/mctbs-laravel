@@ -1476,6 +1476,8 @@ class BookingWorkflowService
         ?int $unitDamageItemId,
         string $itemName,
         string $description,
+        ?string $conditionBefore,
+        ?string $conditionAfter,
         string $severity,
         float $proposedAmount,
         string $assessmentExplanation,
@@ -1492,6 +1494,8 @@ class BookingWorkflowService
                 $unitDamageItemId,
                 $itemName,
                 $description,
+                $conditionBefore,
+                $conditionAfter,
                 $severity,
                 $proposedAmount,
                 $assessmentExplanation,
@@ -1543,6 +1547,12 @@ class BookingWorkflowService
                     'unit_damage_item_id' => $unitDamageItem?->unit_damage_item_id,
                     'reported_by' => $actor->user_id,
                     'description' => trim($description),
+                    'condition_before' => $conditionBefore !== null && trim($conditionBefore) !== ''
+                        ? trim($conditionBefore)
+                        : null,
+                    'condition_after' => $conditionAfter !== null && trim($conditionAfter) !== ''
+                        ? trim($conditionAfter)
+                        : null,
                     'item_name' => trim($itemName),
                     'item_key' => $itemKey,
                     'severity' => $severity,
@@ -1808,6 +1818,8 @@ class BookingWorkflowService
         return [
             'item_name' => $report->item_name,
             'description' => $report->description,
+            'condition_before' => $report->condition_before,
+            'condition_after' => $report->condition_after,
             'severity' => $report->severity,
             'proposed_amount' => $report->proposed_amount === null ? null : (float) $report->proposed_amount,
             'agreed_amount' => $report->agreed_amount === null ? null : (float) $report->agreed_amount,

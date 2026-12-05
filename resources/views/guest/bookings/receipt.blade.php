@@ -192,10 +192,17 @@
                                 @if ($damage->proposed_amount === null)
                                     <small>Historical record only; no evidence-based proposal or charge was recorded.</small>
                                 @else
-                                    <small>Proposed: ₱{{ number_format((float) $damage->proposed_amount, 2) }} · {{ $damage->settlement_status }}</small>
+                                    <small>Proposed: ₱{{ number_format((float) $damage->proposed_amount, 2) }} · {{ $damage->displaySettlementStatus($financialSummary['outstandingBalance']) }}</small>
+                                @endif
+                                @if ($damage->condition_before)
+                                    <small>Condition before: {{ $damage->condition_before }}</small>
+                                @endif
+                                @if ($damage->condition_after)
+                                    <small>Condition after: {{ $damage->condition_after }}</small>
                                 @endif
                                 @if ($damage->proposed_amount !== null && $damage->settlement_status === \App\Models\DamageReport::SETTLEMENT_AGREED)
                                     <small>Final agreed amount: ₱{{ number_format((float) $damage->agreed_amount, 2) }}</small>
+                                    <small>Payment status: {{ $damage->paymentStatusLabel($financialSummary['outstandingBalance']) }} (tracked through booking payments)</small>
                                 @elseif ($damage->proposed_amount !== null && $damage->settlement_status === \App\Models\DamageReport::SETTLEMENT_WAIVED)
                                     <small>Waived; no charge.</small>
                                 @elseif ($damage->proposed_amount !== null)

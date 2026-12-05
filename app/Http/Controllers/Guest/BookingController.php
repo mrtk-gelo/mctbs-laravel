@@ -191,6 +191,7 @@ class BookingController extends Controller
             'nights' => $booking->stayNights(),
             'checkoutTotal' => $checkoutTotal,
             'verifiedPaymentTotal' => $verifiedPaymentTotal,
+            'outstandingBalance' => BookingFinancialContract::outstandingBalance($booking),
             'hasUnderReviewPayment' => $hasUnderReviewPayment,
         ];
     }

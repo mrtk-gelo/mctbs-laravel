@@ -965,6 +965,8 @@ test('one booking request accepts separate stays without reserving or pricing th
         ->and($booking->stays()->count())->toBe(2)
         ->and($booking->stayNights())->toBe(4)
         ->and($booking->total_price)->toBe('7200.00')
+        ->and($booking->downpaymentAmount())->toBe(3600.0)
+        ->and($booking->payments)->toHaveCount(0)
         ->and($booking->check_in->toDateString())->toBe($firstCheckIn->toDateString())
         ->and($booking->check_out->toDateString())->toBe($firstCheckOut->toDateString());
 
@@ -982,6 +984,91 @@ test('one booking request accepts separate stays without reserving or pricing th
         'adult_count' => 1,
         'child_count' => 0,
     ]))->toThrow(ValidationException::class);
+});
+
+test('guest sees which selected stay dates are unavailable and can correct them', function () {
+    Mail::fake();
+    ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $firstCheckIn = today()->addDays(10);
+    $firstCheckOut = $firstCheckIn->copy()->addDays(2);
+    $secondCheckIn = today()->addDays(20);
+    $secondCheckOut = $secondCheckIn->copy()->addDays(2);
+    $unavailableCheckIn = today()->addDays(30);
+    $unavailableCheckOut = $unavailableCheckIn->copy()->addDays(2);
+
+    UnitCalendar::create([
+        'unit_id' => $unit->unit_id,
+        'date' => $unavailableCheckIn->copy()->addDay()->toDateString(),
+        'status' => 'Unavailable',
+        'note' => 'Maintenance',
+    ]);
+
+    $this->actingAs($guest);
+    $component = Livewire::test(BookingForm::class, ['unit' => $unit])
+        ->set('checkIn', $firstCheckIn->toDateString())
+        ->set('checkOut', $firstCheckOut->toDateString())
+        ->set('additionalStayPeriods', [
+            [
+                'check_in' => $secondCheckIn->toDateString(),
+                'check_out' => $secondCheckOut->toDateString(),
+            ],
+            [
+                'check_in' => $unavailableCheckIn->toDateString(),
+                'check_out' => $unavailableCheckOut->toDateString(),
+            ],
+        ])
+        ->set('ackPolicy', true)
+        ->call('submit')
+        ->assertHasErrors(['additionalStayPeriods.1.check_in'])
+        ->assertSee(
+            'Stay period 3 (check-in '.$unavailableCheckIn->toDateString().', check-out '
+                .$unavailableCheckOut->toDateString().') includes an unavailable date. Choose different dates.'
+        );
+
+    expect(Booking::query()->count())->toBe(0);
+
+    $correctedCheckIn = today()->addDays(40);
+    $correctedCheckOut = $correctedCheckIn->copy()->addDays(2);
+    $component
+        ->set('additionalStayPeriods.1.check_in', $correctedCheckIn->toDateString())
+        ->set('additionalStayPeriods.1.check_out', $correctedCheckOut->toDateString())
+        ->call('submit')
+        ->assertHasNoErrors();
+
+    $booking = Booking::query()->where('status', BookingStatus::PENDING)->firstOrFail();
+    expect($booking->stayRanges())->toBe([
+        ['check_in' => $firstCheckIn->toDateString(), 'check_out' => $firstCheckOut->toDateString()],
+        ['check_in' => $secondCheckIn->toDateString(), 'check_out' => $secondCheckOut->toDateString()],
+        ['check_in' => $correctedCheckIn->toDateString(), 'check_out' => $correctedCheckOut->toDateString()],
+    ]);
+});
+
+test('guest sees the stay periods that overlap and cannot submit the booking', function () {
+    ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $firstCheckIn = today()->addDays(10);
+    $firstCheckOut = $firstCheckIn->copy()->addDays(5);
+    $overlappingCheckIn = $firstCheckIn->copy()->addDays(4);
+    $overlappingCheckOut = $firstCheckIn->copy()->addDays(7);
+
+    $this->actingAs($guest);
+    Livewire::test(BookingForm::class, ['unit' => $unit])
+        ->set('checkIn', $firstCheckIn->toDateString())
+        ->set('checkOut', $firstCheckOut->toDateString())
+        ->set('additionalStayPeriods', [[
+            'check_in' => $overlappingCheckIn->toDateString(),
+            'check_out' => $overlappingCheckOut->toDateString(),
+        ]])
+        ->set('ackPolicy', true)
+        ->call('submit')
+        ->assertHasErrors(['additionalStayPeriods.0.check_in'])
+        ->assertSee(
+            'Stay period 2 (check-in '.$overlappingCheckIn->toDateString().', check-out '
+                .$overlappingCheckOut->toDateString().') must follow stay period 1 (check-in '
+                .$firstCheckIn->toDateString().', check-out '.$firstCheckOut->toDateString()
+                .') to avoid overlapping dates.'
+        );
+
+    expect(Booking::query()->count())->toBe(0);
 });
 
 test('unit check-in and checkout times use the same display format', function () {
@@ -5993,7 +6080,7 @@ test('damage proposals require evidence and are not billed until the guest agree
     $stove = UnitDamageItem::create([
         'unit_id' => $unit->unit_id,
         'name' => 'Electric stove',
-        'price' => 0,
+        'price' => 3500,
     ]);
 
     $this->actingAs($owner)
@@ -6014,6 +6101,8 @@ test('damage proposals require evidence and are not billed until the guest agree
         'unit_damage_item_id' => $stove->unit_damage_item_id,
         'item_name' => 'Electric stove',
         'description' => 'The control knob is cracked but remains attached.',
+        'condition_before' => 'The knob was intact at check-in.',
+        'condition_after' => 'The knob is cracked but remains attached.',
         'severity' => 'Minor',
         'proposed_amount' => 250,
         'assessment_explanation' => 'The proposed amount reflects the observed repair cost rather than full replacement.',
@@ -6027,13 +6116,23 @@ test('damage proposals require evidence and are not billed until the guest agree
         ->and($assessment->settlement_status)->toBe(DamageReport::SETTLEMENT_PROPOSED)
         ->and($assessment->unit_price)->toBeNull()
         ->and($assessment->evidence)->toHaveCount(1)
+        ->and($assessment->condition_before)->toBe('The knob was intact at check-in.')
+        ->and($assessment->condition_after)->toBe('The knob is cracked but remains attached.')
+        ->and($assessment->events->first()->after_state['condition_before'])->toBe('The knob was intact at check-in.')
         ->and($booking->fresh()->amountDueAtCheckout())->toBe(3600.0);
 
     $this->actingAs($guest)
         ->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
         ->assertSee('The control knob is cracked but remains attached.')
+        ->assertSee('Condition before:')
+        ->assertSee('The knob was intact at check-in.')
+        ->assertSee('Condition after:')
+        ->assertSee('The knob is cracked but remains attached.')
         ->assertSee('Proposed amount: ₱250.00')
+        ->assertSee('The proposed amount reflects the observed repair cost rather than full replacement.')
+        ->assertSee('View evidence: stove.jpg')
+        ->assertSee('class="badge badge-pending">Pending</span>', false)
         ->assertSee('Agree to proposed amount')
         ->assertSee('Not included in amount due');
 
@@ -6278,6 +6377,7 @@ test('owner can verify discounts, record checkout payment, complete stay, issue 
 });
 
 test('disputed assessments can settle partially or be waived without automatic charges', function () {
+    Mail::fake();
     Storage::fake('local');
     ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $booking = Booking::create([
@@ -6324,6 +6424,26 @@ test('disputed assessments can settle partially or be waived without automatic c
             'AssessmentDisputed',
             'SettlementRecorded',
         ]);
+
+    $this->actingAs($guest)
+        ->get(route('guest.bookings.show', $booking->booking_id))
+        ->assertSee('Payment status:')
+        ->assertSee('Pending with the booking balance')
+        ->assertSee('class="badge badge-pending">Agreed</span>', false);
+
+    $this->actingAs($owner)
+        ->post(route('owner.bookings.checkout.payments', $booking->booking_id), [
+            'payment_method' => 'Cash',
+            'amount' => 1150,
+            'reference_number' => 'DAMAGE-SETTLEMENT-001',
+        ])->assertRedirect(route('owner.bookings.checkout', $booking->booking_id));
+
+    expect($chair->fresh()->paymentStatusLabel($booking->fresh()->outstandingBalance()))
+        ->toBe('Paid through verified booking payments');
+    $this->actingAs($guest)
+        ->get(route('guest.bookings.show', $booking->booking_id))
+        ->assertSee('Payment status: Paid through verified booking payments')
+        ->assertSee('class="badge badge-pending">Paid</span>', false);
 
     $this->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
         'item_name' => 'Room key',

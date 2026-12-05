@@ -45,6 +45,8 @@ class DamageReport extends Model
         'unit_damage_item_id',
         'reported_by',
         'description',
+        'condition_before',
+        'condition_after',
         'item_name',
         'item_key',
         'severity',
@@ -131,5 +133,33 @@ class DamageReport extends Model
         return $this->settlement_status === self::SETTLEMENT_AGREED
             && $this->agreed_amount !== null
             && (float) $this->agreed_amount > 0;
+    }
+
+    public function displaySettlementStatus(float $bookingOutstandingBalance): string
+    {
+        if ($this->proposed_amount === null) {
+            return 'Historical';
+        }
+
+        if ($this->settlement_status === self::SETTLEMENT_PROPOSED) {
+            return 'Pending';
+        }
+
+        if ($this->isIncludedInFinalAmount() && $bookingOutstandingBalance <= 0) {
+            return 'Paid';
+        }
+
+        return $this->settlement_status;
+    }
+
+    public function paymentStatusLabel(float $bookingOutstandingBalance): ?string
+    {
+        if (! $this->isIncludedInFinalAmount()) {
+            return null;
+        }
+
+        return $bookingOutstandingBalance <= 0
+            ? 'Paid through verified booking payments'
+            : 'Pending with the booking balance';
     }
 }

@@ -222,13 +222,17 @@ class BookingService
 
                 if ($dateRangeConflict === 'blocked') {
                     throw ValidationException::withMessages([
-                        'stay_periods' => 'Stay period '.($index + 1).' contains dates that are unavailable.',
+                        "stay_periods.{$index}.check_in" => 'Stay period '.($index + 1)
+                            .' (check-in '.$stayRange['check_in'].', check-out '.$stayRange['check_out']
+                            .') includes an unavailable date. Choose different dates.',
                     ]);
                 }
 
                 if ($dateRangeConflict === 'booking') {
                     throw ValidationException::withMessages([
-                        'stay_periods' => 'Stay period '.($index + 1).' overlaps an active booking.',
+                        "stay_periods.{$index}.check_in" => 'Stay period '.($index + 1)
+                            .' (check-in '.$stayRange['check_in'].', check-out '.$stayRange['check_out']
+                            .') overlaps an active reservation. Choose different dates.',
                     ]);
                 }
             }
@@ -538,8 +542,13 @@ class BookingService
 
             if ($index > 0
                 && Carbon::parse($checkIn)->lt(Carbon::parse($normalizedRanges[$index - 1]['check_out']))) {
+                $previousStayRange = $normalizedRanges[$index - 1];
+
                 throw ValidationException::withMessages([
-                    'stay_periods' => 'Stay periods must be ordered and must not overlap.',
+                    "stay_periods.{$index}.check_in" => 'Stay period '.($index + 1)
+                        .' (check-in '.$checkIn.', check-out '.$checkOut.') must follow stay period '.$index
+                        .' (check-in '.$previousStayRange['check_in'].', check-out '
+                        .$previousStayRange['check_out'].') to avoid overlapping dates.',
                 ]);
             }
 

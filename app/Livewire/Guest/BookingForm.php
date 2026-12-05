@@ -234,6 +234,7 @@ class BookingForm extends Component
 
     public function submit(BookingService $bookingService): RedirectResponse|Redirector|null
     {
+        $this->resetErrorBag();
         $this->validate();
 
         if (! $this->validateGuestCapacity()) {
@@ -267,17 +268,24 @@ class BookingForm extends Component
             ]);
         } catch (ValidationException $e) {
             foreach ($e->errors() as $field => $messages) {
-                $componentField = str_starts_with($field, 'pwd_ids.')
-                    ? 'pwdIds.'.substr($field, strlen('pwd_ids.'))
-                    : match ($field) {
-                        'guests' => 'freeChildCount',
-                        'check_in' => 'checkIn',
-                        'stay_periods' => $this->additionalStayPeriods === []
-                            ? 'checkIn'
-                            : 'additionalStayPeriods.0.check_in',
-                        'pwd_ids' => 'pwdIds',
-                        default => $field,
-                    };
+                if (preg_match('/\Astay_periods\.(\d+)\./', $field, $matches) === 1) {
+                    $stayIndex = (int) $matches[1];
+                    $componentField = $stayIndex === 0
+                        ? 'checkIn'
+                        : 'additionalStayPeriods.'.($stayIndex - 1).'.check_in';
+                } else {
+                    $componentField = str_starts_with($field, 'pwd_ids.')
+                        ? 'pwdIds.'.substr($field, strlen('pwd_ids.'))
+                        : match ($field) {
+                            'guests' => 'freeChildCount',
+                            'check_in' => 'checkIn',
+                            'stay_periods' => $this->additionalStayPeriods === []
+                                ? 'checkIn'
+                                : 'additionalStayPeriods.0.check_in',
+                            'pwd_ids' => 'pwdIds',
+                            default => $field,
+                        };
+                }
                 $this->addError($componentField, $messages[0]);
             }
 
