@@ -12,10 +12,14 @@
         @forelse ($pinnedMessages as $pinnedMessage)
             @php
                 $pinnedSenderName = match ($pinnedMessage->sender_type) {
-                    'assistant' => 'MCTBS Connect · automated answer',
+                    'assistant' => $conversation->house->name.' · automated answer',
                     'system' => 'MCTBS Connect',
                     'visitor' => $visitorName ?? 'Public visitor',
-                    default => trim(($pinnedMessage->sender?->first_name ?? '').' '.($pinnedMessage->sender?->last_name ?? '')) ?: 'Property team',
+                    default => $pinnedMessage->sender_id !== null
+                        && $conversation->guest_user_id !== null
+                        && (int) $pinnedMessage->sender_id === (int) $conversation->guest_user_id
+                            ? trim(($pinnedMessage->sender?->first_name ?? '').' '.($pinnedMessage->sender?->last_name ?? '')) ?: 'Guest'
+                            : $conversation->house->name,
                 };
             @endphp
             <article class="chat-pinned-item" data-pinned-message-id="{{ $pinnedMessage->message_id }}">

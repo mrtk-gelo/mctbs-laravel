@@ -177,6 +177,23 @@ button, input {
     letter-spacing: 0.2px;
 }
 
+.left-subheader.is-typing::after {
+    display: inline-block;
+    width: 1px;
+    height: 1em;
+    margin-left: 3px;
+    background: currentColor;
+    content: '';
+    vertical-align: -0.12em;
+    animation: auth-typewriter-caret 0.8s steps(2, end) infinite;
+}
+
+@keyframes auth-typewriter-caret {
+    50% {
+        opacity: 0;
+    }
+}
+
 .auth-right {
     display: flex;
     align-items: center;
@@ -188,6 +205,21 @@ button, input {
 .auth-card {
     width: 100%;
     max-width: 440px;
+}
+
+.auth-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 20px;
+    color: var(--gray-500);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.auth-back-link:hover {
+    color: var(--amber-700);
 }
 
 .card-eyebrow {
@@ -312,6 +344,55 @@ button, input {
     font-size: 12px;
 }
 
+.auth-password-requirements {
+    margin-top: 8px;
+    color: var(--gray-500);
+    font-size: 12px;
+}
+
+.auth-password-requirements p {
+    margin: 0 0 5px;
+    font-weight: 600;
+}
+
+.auth-password-requirements ul {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.auth-password-requirements li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--gray-500);
+}
+
+.auth-password-requirements li i {
+    width: 14px;
+    color: var(--gray-400);
+}
+
+.auth-password-requirements li[data-valid="true"] {
+    color: #15803d;
+}
+
+.auth-password-requirements li[data-valid="true"] i {
+    color: var(--green-500);
+}
+
+.auth-password-requirements .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+}
+
 .input-wrap {
     position: relative;
 }
@@ -408,8 +489,15 @@ button, input {
     color: var(--amber-600);
 }
 
+.terms-consent-help {
+    margin: -12px 0 16px 23px;
+    color: var(--gray-500);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
 .terms-error {
-    margin: -12px 0 16px;
+    margin: -10px 0 16px 23px;
 }
 
 .terms-dialog {
@@ -464,6 +552,12 @@ button, input {
     max-height: calc(80vh - 142px);
     padding: 22px 24px;
     overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.terms-dialog-content:focus-visible {
+    outline: 2px solid var(--amber-500);
+    outline-offset: -3px;
 }
 
 .terms-dialog-content section + section {
@@ -482,8 +576,8 @@ button, input {
     line-height: 1.65;
 }
 
-.terms-dialog-content .terms-draft-notice {
-    margin-bottom: 20px;
+.terms-dialog-content .terms-scroll-hint {
+    margin-top: 24px;
     padding: 11px 13px;
     border: 1px solid var(--amber-100);
     border-radius: 9px;
@@ -564,6 +658,179 @@ button, input {
     color: var(--amber-700);
 }
 
+.auth-right--register {
+    padding: 26px 32px;
+}
+
+.auth-card--register {
+    max-width: 520px;
+}
+
+.auth-register-form {
+    margin-top: 14px;
+}
+
+.auth-card--register .auth-back-link {
+    margin-bottom: 14px;
+}
+
+.auth-card--register .card-subtitle {
+    margin-bottom: 14px;
+}
+
+.auth-register-form [data-register-stage][hidden] {
+    display: none !important;
+}
+
+.register-progress {
+    margin-bottom: 14px;
+}
+
+.register-progress-track {
+    height: 4px;
+    margin-bottom: 14px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: var(--gray-100);
+}
+
+.register-progress-track span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--amber-500);
+    transition: width 0.25s ease;
+}
+
+.register-progress-steps {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.register-progress-steps li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--gray-400);
+    font-size: 12px;
+    font-weight: 600;
+    transition: color 0.2s ease;
+}
+
+.register-progress-number {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    place-items: center;
+    border: 1px solid var(--gray-200);
+    border-radius: 50%;
+    background: var(--white);
+    color: var(--gray-500);
+    font-size: 12px;
+    transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.register-progress-steps li.is-current,
+.register-progress-steps li.is-complete {
+    color: var(--amber-700);
+}
+
+.register-progress-steps li.is-current .register-progress-number,
+.register-progress-steps li.is-complete .register-progress-number {
+    border-color: var(--amber-500);
+    background: var(--amber-500);
+    color: var(--white);
+}
+
+.register-progress-status {
+    margin: 10px 0 0;
+    color: var(--gray-500);
+    font-size: 12px;
+}
+
+.register-step-title {
+    margin: 0 0 14px;
+    color: var(--gray-700);
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.auth-register-form .form-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.auth-register-form .form-field {
+    margin-bottom: 14px;
+}
+
+.auth-register-form .form-field label {
+    margin-bottom: 6px;
+}
+
+.auth-register-form .form-field input {
+    padding-top: 11px;
+    padding-bottom: 11px;
+}
+
+.auth-register-form .auth-password-requirements ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 12px;
+}
+
+.auth-register-form .terms-consent {
+    margin-bottom: 14px;
+}
+
+.auth-card--register .divider {
+    margin: 18px 0;
+}
+
+.register-next-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+}
+
+.register-step-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.register-step-actions .btn-signin {
+    flex: 1;
+}
+
+.btn-register-back {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 13px 15px;
+    border: 1px solid var(--gray-200);
+    border-radius: 12px;
+    background: var(--white);
+    color: var(--gray-700);
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
+}
+
+.btn-register-back:hover {
+    border-color: var(--amber-300);
+    background: var(--amber-50);
+    color: var(--amber-700);
+}
+
 @media (max-width: 900px) {
     .auth-wrapper {
         grid-template-columns: 1fr;
@@ -577,10 +844,95 @@ button, input {
     .auth-right {
         padding: 32px 24px 44px;
     }
+
+    .auth-right--register {
+        align-items: flex-start;
+        padding: 20px 20px 24px;
+    }
+
+    .auth-left--register {
+        min-height: 0;
+        padding: 16px 20px;
+    }
+
+    .auth-left--register .left-content {
+        display: grid;
+        grid-template-columns: 64px minmax(0, 1fr);
+        align-items: center;
+        gap: 0 12px;
+        max-width: 560px;
+        text-align: left;
+    }
+
+    .auth-left--register .brand-logo {
+        grid-column: 1;
+        grid-row: 1 / span 2;
+        width: 64px;
+        height: 64px;
+        margin: 0;
+        border-radius: 16px;
+    }
+
+    .auth-left--register .brand-logo img {
+        width: 58px;
+    }
+
+    .auth-left--register .left-heading {
+        grid-column: 2;
+        font-size: clamp(16px, 5vw, 21px);
+        line-height: 1.15;
+    }
+
+    .auth-left--register .heading-accent {
+        display: none;
+    }
+
+    .auth-left--register .left-subheader {
+        grid-column: 2;
+        margin: 4px 0 0;
+        font-size: 12px;
+        line-height: 1.35;
+    }
 }
 
 @media (max-width: 520px) {
     .form-row {
         grid-template-columns: 1fr;
+    }
+
+    .auth-register-form .form-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+
+    .register-progress-steps li {
+        gap: 6px;
+        font-size: 11px;
+    }
+
+    .register-step-actions {
+        gap: 9px;
+    }
+
+    .btn-register-back {
+        padding-right: 12px;
+        padding-left: 12px;
+    }
+}
+
+@media (max-width: 360px) {
+    .auth-register-form .form-row,
+    .auth-register-form .auth-password-requirements ul {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .left-subheader.is-typing::after,
+    .register-progress-track span,
+    .register-progress-steps li,
+    .register-progress-number {
+        animation: none;
+        transition: none;
     }
 }

@@ -41,7 +41,8 @@ test('opening a conversation clears unread messages for that user only', functio
         ->get(route('owner.conversations.show', $conversation->conversation_id))
         ->assertOk();
 
-    expect($ownerNotification->fresh()->is_read)->toBeTrue();
+    expect($ownerNotification->fresh()->is_read)->toBeTrue()
+        ->and($ownerNotification->fresh()->read_at)->not->toBeNull();
 
     $ownerParticipant = $conversation->participants()->where('user_id', $owner->user_id)->firstOrFail();
     expect($ownerParticipant->last_read_message_id)->toBe($conversation->messages()->max('message_id'));

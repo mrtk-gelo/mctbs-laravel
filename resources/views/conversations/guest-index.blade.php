@@ -27,7 +27,7 @@
                     <h2>How can we help?</h2>
                     <p>Choose the property you have a question about. The team will reply here, and your conversation will stay in your chat history.</p>
 
-                    <form method="POST" action="{{ route('guest.conversations.store') }}" class="chat-start-form">
+                    <form method="POST" action="{{ route('guest.conversations.store') }}" class="chat-start-form" enctype="multipart/form-data">
                         @csrf
                         <div class="chat-form-field">
                             <label class="form-label required" for="house_id">Property</label>
@@ -49,6 +49,16 @@
                             <label class="form-label required" for="message">Your message</label>
                             <textarea class="form-control" id="message" name="message" rows="4" maxlength="5000" required placeholder="Write your question here...">{{ old('message') }}</textarea>
                             @error('message')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
+                        </div>
+                        <div class="chat-form-field">
+                            <label class="chat-attachment-input">
+                                <i class="fa fa-image" aria-hidden="true"></i>
+                                <span>Add photos</span>
+                                <input type="file" name="attachments[]" accept="image/jpeg,image/png,image/webp" multiple>
+                            </label>
+                            <small class="chat-attachment-hint">Up to 3 JPG, PNG, or WebP photos, 10 MB each.</small>
+                            @error('attachments')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
+                            @error('attachments.*')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
                         </div>
 
                         <button class="btn btn-primary chat-submit-button" type="submit">

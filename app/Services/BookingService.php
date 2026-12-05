@@ -17,7 +17,10 @@ use Illuminate\Validation\ValidationException;
 
 class BookingService
 {
-    public function __construct(private BookingWorkflowService $workflow) {}
+    public function __construct(
+        private BookingWorkflowService $workflow,
+        private OwnerAvailabilityService $ownerAvailability
+    ) {}
 
     /**
      * Dates that cannot be booked for this unit: anything from today
@@ -90,7 +93,22 @@ class BookingService
             ? max(0, $payingGuestCount - $standardCapacity)
             : 0;
         $extraGuestFee = (float) ($unit->extra_guest_fee ?? 0);
-        $roomSubtotal = $pricingMode === 'Per Head'
+        $pricingTierType = null;
+        $pricingTiers = null;
+
+        if ($pricingMode === 'Mixed') {
+            $pricingTiers = $unit->pricing_tiers ?? [];
+            $selectedTier = collect($pricingTiers)
+                ->filter(fn (array $tier): bool => (int) $tier['min_guest_count'] <= $payingGuestCount)
+                ->sortByDesc('min_guest_count')
+                ->first() ?? $pricingTiers[0];
+            $pricingTierType = $selectedTier['pricing_type'];
+            $nightlyRate = (float) $selectedTier['price'];
+        }
+
+        $chargesPerHead = $pricingMode === 'Per Head'
+            || ($pricingMode === 'Mixed' && $pricingTierType === 'per_head');
+        $roomSubtotal = $chargesPerHead
             ? round($nights * $nightlyRate * $payingGuestCount, 2)
             : round($nights * $nightlyRate, 2);
         $extraGuestTotal = round($extraGuestCount * $extraGuestFee * $nights, 2);
@@ -99,6 +117,8 @@ class BookingService
         return [
             'nights' => $nights,
             'pricing_mode' => $pricingMode,
+            'pricing_tiers' => $pricingTiers,
+            'pricing_tier_type' => $pricingTierType,
             'nightly_rate' => $nightlyRate,
             'room_subtotal' => $roomSubtotal,
             'extra_guest_count' => $extraGuestCount,
@@ -118,7 +138,8 @@ class BookingService
             return [];
         }
 
-        if ($pricing['pricing_mode'] === 'Per Head') {
+        if ($pricing['pricing_mode'] === 'Per Head'
+            || ($pricing['pricing_mode'] === 'Mixed' && $pricing['pricing_tier_type'] === 'per_head')) {
             $shareCents = (int) round((float) $pricing['nightly_rate'] * (int) $pricing['nights'] * 100);
 
             return array_fill(0, $payingGuestCount, number_format($shareCents / 100, 2, '.', ''));
@@ -189,6 +210,10 @@ class BookingService
                 ->whereKey($unit->unit_id)
                 ->firstOrFail()
                 ->house_id;
+            $house = TransientHouse::query()->whereKey($houseId)->firstOrFail();
+            $lockedOwner = $this->ownerAvailability->lockOwnerForBooking($house->owner_id);
+            $this->ownerAvailability->ensureAcceptingBookings($lockedOwner);
+
             $lockedHouse = TransientHouse::query()
                 ->whereKey($houseId)
                 ->lockForUpdate()
@@ -197,16 +222,11 @@ class BookingService
                 ->where('unit_id', $unit->unit_id)
                 ->lockForUpdate()
                 ->firstOrFail();
-            $ownerIsActive = DB::table('users')
-                ->where('user_id', $lockedHouse->owner_id)
-                ->where('is_active', true)
-                ->exists();
-
             if ($lockedUnit->house_id !== $lockedHouse->house_id
+                || $lockedHouse->owner_id !== $lockedOwner->user_id
                 || $lockedHouse->archived_at !== null
                 || $lockedUnit->archived_at !== null
-                || $lockedUnit->status !== 'Available'
-                || ! $ownerIsActive) {
+                || $lockedUnit->status !== 'Available') {
                 throw ValidationException::withMessages([
                     'check_in' => 'This unit is no longer available for booking.',
                 ]);
@@ -264,6 +284,8 @@ class BookingService
                 'child_count' => $data['child_count'],
                 'total_price' => $pricing['total'],
                 'pricing_mode' => $pricing['pricing_mode'],
+                'pricing_tiers' => $pricing['pricing_tiers'],
+                'pricing_tier_type' => $pricing['pricing_tier_type'],
                 'nightly_rate' => $pricing['nightly_rate'],
                 'room_subtotal' => $pricing['room_subtotal'],
                 'extra_guest_count' => $pricing['extra_guest_count'],

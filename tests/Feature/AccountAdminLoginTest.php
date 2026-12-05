@@ -21,7 +21,7 @@ function createAccountAdminLoginTestUser(string $role, string $email, bool $isAc
 }
 
 it('allows account admins to sign in through the dedicated account admin page', function (): void {
-    $accountAdmin = createAccountAdminLoginTestUser('Account Admin', 'account-admin-login@example.com');
+    $accountAdmin = createAccountAdminLoginTestUser('Account Admin', 'accadmin@mctbs.com');
 
     $this->get(route('login'))
         ->assertOk()
@@ -46,10 +46,11 @@ it('allows account admins to sign in through the dedicated account admin page', 
         ->assertOk()
         ->assertSee('Account Admin Dashboard')
         ->assertSee('class="topnav"', false)
-        ->assertSee(route('accadmin.owners.deactivated'), false)
         ->assertSee(route('accadmin.backups.index'), false)
         ->assertDontSee('aa-app', false)
-        ->assertSee('Manage Owners')
+        ->assertDontSee(route('accadmin.owners.deactivated'), false)
+        ->assertSee('Invite an Owner')
+        ->assertDontSee('Manage Owners')
         ->assertDontSee('Database backups');
 
     $this->get(route('accadmin.backups.index'))

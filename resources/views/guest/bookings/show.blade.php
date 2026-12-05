@@ -94,17 +94,17 @@
                     ? $activeGuests->where('is_free_child', false)->count()
                     : null;
                 $nightlyRate = (float) ($booking->nightly_rate ?? $booking->unit->price);
-                $roomQuantity = ($booking->pricing_mode ?? 'Per Unit') === 'Per Head'
+                $roomQuantity = $booking->usesPerHeadPricing()
                     ? ($payingGuestCount === null ? 'Paying guests as booked' : $payingGuestCount.' paying guests').' × '.$nights.' nights'
                     : $nights.' nights';
                 $roomPrice = '₱'.number_format($nightlyRate, 2)
-                    .(($booking->pricing_mode ?? 'Per Unit') === 'Per Head' ? ' / guest / night' : ' / unit / night');
+                    .($booking->usesPerHeadPricing() ? ' / guest / night' : ' / unit / night');
             @endphp
         </div>
 
         <livewire:guest.booking-status :booking="$booking" :key="'guest-booking-status-'.$booking->booking_id" />
 
-        <div class="row">
+        <div class="row mobile-stack-row">
             <div class="col-2">
                 <div class="card mb-3">
                     <div class="card-header">Booking Details</div>

@@ -79,17 +79,17 @@ test('an unsupported guest question creates a human handoff message', function (
 
     $systemMessage = $conversation->messages()->where('message_type', 'system')->first();
     expect($systemMessage->sender_id)->toBeNull()
-        ->and($systemMessage->message)->toBe('Your message has been received. A member of our team will assist you as soon as possible.')
+        ->and($systemMessage->message)->toBe('Thank you for reaching out. Our staff will respond as soon as possible.')
         ->and($conversation->fresh()->status)->toBe('pending_staff');
 
     $this->actingAs($guest)
         ->get(route('guest.conversations.show', $conversation->conversation_id))
-        ->assertSee('Your message has been received. A member of our team will assist you as soon as possible.');
+        ->assertSee('Thank you for reaching out. Our staff will respond as soon as possible.');
 
     $this->actingAs($owner)
         ->get(route('owner.conversations.show', $conversation->conversation_id))
         ->assertSee('Can you make a special exception?')
-        ->assertDontSee('Your message has been received. A member of our team will assist you as soon as possible.');
+        ->assertDontSee('Thank you for reaching out. Our staff will respond as soon as possible.');
 });
 
 test('owners can manage assistance content only for their own property', function () {

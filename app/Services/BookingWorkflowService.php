@@ -45,7 +45,10 @@ use Throwable;
 
 class BookingWorkflowService
 {
-    public function __construct(private readonly BookingTicketDeliveryService $ticketDelivery) {}
+    public function __construct(
+        private readonly BookingTicketDeliveryService $ticketDelivery,
+        private readonly OwnerAvailabilityService $ownerAvailability
+    ) {}
 
     public function notifyBookingRequested(Booking $booking, Unit $unit, User $guest): void
     {
@@ -103,11 +106,20 @@ class BookingWorkflowService
         $this->authorizeHouse($actor, $booking->unit->house);
         $acceptedBooking = DB::transaction(function () use ($booking): Booking {
             $houseId = Unit::query()->whereKey($booking->unit_id)->firstOrFail()->house_id;
+            $house = TransientHouse::query()->whereKey($houseId)->firstOrFail();
+            $lockedOwner = $this->ownerAvailability->lockOwnerForBooking($house->owner_id, 'booking');
+            $this->ownerAvailability->ensureAcceptingBookings($lockedOwner, 'booking');
+
             $house = TransientHouse::query()->whereKey($houseId)->lockForUpdate()->firstOrFail();
+            if ($house->owner_id !== $lockedOwner->user_id) {
+                throw ValidationException::withMessages(['booking' => 'This property is no longer available for booking.']);
+            }
+
             $unit = Unit::query()->whereKey($booking->unit_id)->lockForUpdate()->firstOrFail();
             $booking = Booking::query()->whereKey($booking->booking_id)->lockForUpdate()->firstOrFail();
 
             if ($unit->house_id !== $house->house_id
+                || $booking->unit_id !== $unit->unit_id
                 || $house->archived_at !== null
                 || $unit->archived_at !== null) {
                 throw ValidationException::withMessages(['booking' => 'Archived houses or units cannot accept booking requests.']);
@@ -320,7 +332,25 @@ class BookingWorkflowService
         abort_unless($booking->user_id === $guest->user_id, 404);
 
         return DB::transaction(function () use ($booking, $data): Payment {
+            $houseId = Unit::query()->whereKey($booking->unit_id)->firstOrFail()->house_id;
+            $house = TransientHouse::query()->whereKey($houseId)->firstOrFail();
+            $lockedOwner = $this->ownerAvailability->lockOwnerForBooking($house->owner_id, 'payment');
+            $this->ownerAvailability->ensureAcceptingBookings($lockedOwner, 'payment');
+
+            $lockedHouse = TransientHouse::query()->whereKey($houseId)->lockForUpdate()->firstOrFail();
+            if ($lockedHouse->owner_id !== $lockedOwner->user_id) {
+                throw ValidationException::withMessages(['payment' => 'This property is no longer available for booking.']);
+            }
+
+            $lockedUnit = Unit::query()->whereKey($booking->unit_id)->lockForUpdate()->firstOrFail();
             $lockedBooking = Booking::query()->whereKey($booking->booking_id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedUnit->house_id !== $lockedHouse->house_id
+                || $lockedBooking->unit_id !== $lockedUnit->unit_id) {
+                throw ValidationException::withMessages([
+                    'payment' => 'This property is no longer available for booking.',
+                ]);
+            }
 
             if ($lockedBooking->status !== BookingStatus::ACCEPTED) {
                 throw ValidationException::withMessages([
@@ -383,11 +413,24 @@ class BookingWorkflowService
 
         $bookingWasConfirmed = false;
         $reviewedPayment = DB::transaction(function () use ($payment, $booking, $actor, $status, $notes, &$bookingWasConfirmed): Payment {
-            Unit::query()->whereKey($booking->unit_id)->lockForUpdate()->firstOrFail();
+            $houseId = Unit::query()->whereKey($booking->unit_id)->firstOrFail()->house_id;
+            $house = TransientHouse::query()->whereKey($houseId)->firstOrFail();
+            $lockedOwner = $this->ownerAvailability->lockOwnerForBooking($house->owner_id, 'payment');
+            $this->ownerAvailability->ensureAcceptingBookings($lockedOwner, 'payment');
+
+            $lockedHouse = TransientHouse::query()->whereKey($houseId)->lockForUpdate()->firstOrFail();
+            if ($lockedHouse->owner_id !== $lockedOwner->user_id) {
+                throw ValidationException::withMessages(['payment' => 'This property is no longer available for booking.']);
+            }
+
+            $lockedUnit = Unit::query()->whereKey($booking->unit_id)->lockForUpdate()->firstOrFail();
             $booking = Booking::query()->whereKey($booking->booking_id)->lockForUpdate()->firstOrFail();
             $payment = Payment::query()->whereKey($payment->payment_id)->lockForUpdate()->firstOrFail();
 
-            if (! in_array($booking->status, [BookingStatus::ACCEPTED, BookingStatus::CONFIRMED], true)
+            if ($lockedUnit->house_id !== $lockedHouse->house_id
+                || $booking->unit_id !== $lockedUnit->unit_id
+                || $payment->booking_id !== $booking->booking_id
+                || ! in_array($booking->status, [BookingStatus::ACCEPTED, BookingStatus::CONFIRMED], true)
                 || $payment->payment_status !== PaymentStatus::UNDER_REVIEW) {
                 throw ValidationException::withMessages(['payment' => 'This payment is no longer awaiting review.']);
             }
@@ -920,6 +963,7 @@ class BookingWorkflowService
             $pricingUnit->pricing_mode = $booking->pricing_mode ?? 'Per Unit';
             $pricingUnit->price = $nightlyRate;
             $pricingUnit->extra_guest_fee = $extraGuestFee;
+            $pricingUnit->pricing_tiers = $booking->pricing_tiers ?? $unit->pricing_tiers;
             $pricing = $bookingService->calculate(
                 $pricingUnit,
                 $checkIn->toDateString(),
@@ -949,6 +993,8 @@ class BookingWorkflowService
             $booking->adult_count = $adultCount;
             $booking->child_count = $childCount;
             $booking->pricing_mode = $pricing['pricing_mode'];
+            $booking->pricing_tiers = $pricing['pricing_tiers'];
+            $booking->pricing_tier_type = $pricing['pricing_tier_type'];
             $booking->nightly_rate = $pricing['nightly_rate'];
             $booking->room_subtotal = $pricing['room_subtotal'];
             $booking->extra_guest_fee = $pricing['extra_guest_fee'];

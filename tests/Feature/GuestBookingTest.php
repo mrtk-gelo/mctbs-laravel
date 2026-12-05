@@ -2,7 +2,6 @@
 
 use App\Exports\BookingReportExport;
 use App\Livewire\Guest\BookingForm;
-use App\Livewire\Guest\DownpaymentForm;
 use App\Livewire\NotificationBell;
 use App\Mail\BookingAccepted;
 use App\Mail\BookingFeedbackRequested;
@@ -33,6 +32,7 @@ use App\Services\BookingTicketDeliveryService;
 use App\Services\BookingWorkflowService;
 use App\Support\BookingStatus;
 use App\Support\PaymentStatus;
+use App\Support\ReportExportLayout;
 use App\Support\UnitTimeFormatter;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -311,7 +311,7 @@ test('a guest cannot reuse a payment reference number from another payment', fun
     ]))->toThrow(ValidationException::class);
 });
 
-test('the downpayment form checks duplicate references on blur and keeps the entered payment details', function () {
+test('payment form shows validation feedback for duplicate references and keeps entered details', function () {
     ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $booking = app(BookingService::class)->createBooking($guest, $unit, [
         'check_in' => now()->addDays(5)->toDateString(),
@@ -341,39 +341,26 @@ test('the downpayment form checks duplicate references on blur and keeps the ent
         'reference_number' => 'DUPLICATE-REF-001',
     ]);
 
-    $this->actingAs($guest);
     Storage::fake('local');
-    Livewire::test(DownpaymentForm::class, [
-        'booking' => $booking,
-        'downpaymentAmount' => 1800,
-        'remainingBalance' => 3600,
-    ])
-        ->set('paymentMethod', 'GCash')
-        ->set('amount', '1800')
-        ->set('paymentReceipt', UploadedFile::fake()->image('proof.png'))
-        ->set('referenceNumber', 'duplicate-ref-001')
-        ->assertHasErrors('referenceNumber')
-        ->assertSee('Reference number already used.')
-        ->assertSee('downpayment-proof-preview', false)
-        ->assertSet('referenceNumber', 'duplicate-ref-001')
-        ->assertSet('amount', '1800')
-        ->call('submit')
-        ->assertHasErrors('referenceNumber')
-        ->assertSet('referenceNumber', 'duplicate-ref-001')
-        ->assertSet('amount', '1800')
-        ->set('referenceNumber', 'UNIQUE-REF-002')
-        ->assertHasNoErrors('referenceNumber')
-        ->call('submit')
-        ->assertRedirect(route('guest.bookings.show', $booking->booking_id));
 
-    $this->assertDatabaseHas('payments', [
-        'booking_id' => $booking->booking_id,
-        'reference_number' => 'UNIQUE-REF-002',
-        'payment_status' => PaymentStatus::UNDER_REVIEW,
-    ]);
-    $payment = $booking->payments()->firstOrFail();
-    expect($payment->payment_receipt)->toStartWith('payment-proofs/');
-    Storage::disk('local')->assertExists($payment->payment_receipt);
+    $this->actingAs($guest)
+        ->from(route('guest.bookings.payment', $booking->booking_id))
+        ->post(route('guest.bookings.payments.store', $booking->booking_id), [
+            'payment_method' => 'GCash',
+            'amount' => 1800,
+            'reference_number' => 'duplicate-ref-001',
+            'payment_receipt' => UploadedFile::fake()->image('proof.png'),
+        ])
+        ->assertRedirect(route('guest.bookings.payment', $booking->booking_id))
+        ->assertSessionHasErrors('reference_number');
+
+    $this->get(route('guest.bookings.payment', $booking->booking_id))
+        ->assertSee('Reference number already used.')
+        ->assertSee('value="duplicate-ref-001"', false)
+        ->assertSee('value="1800"', false);
+
+    $this->assertDatabaseCount('payments', 1);
+    Storage::disk('local')->assertDirectoryEmpty('payment-proofs');
 });
 
 test('downpayment submission requires an allowed proof file', function () {
@@ -778,6 +765,74 @@ test('per-head bookings charge paying guests only and discount each verified gue
         ->and($booking->fresh()->nightly_rate)->toBe('500.00')
         ->and($booking->fresh()->extra_guest_fee)->toBe('0.00')
         ->and($booking->fresh()->total_price)->toBe('1800.00');
+});
+
+test('mixed pricing selects guest-count tiers and retains the booking price snapshot', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario(2);
+    $tiers = [
+        ['min_guest_count' => 1, 'pricing_type' => 'fixed', 'price' => '2000.00'],
+        ['min_guest_count' => 3, 'pricing_type' => 'per_head', 'price' => '400.00'],
+        ['min_guest_count' => 5, 'pricing_type' => 'per_head', 'price' => '350.00'],
+    ];
+    $unit->update([
+        'maximum_capacity' => 100,
+        'pricing_mode' => 'Mixed',
+        'pricing_tiers' => $tiers,
+        'price' => '2000.00',
+    ]);
+
+    $pricingService = app(BookingService::class);
+    $checkIn = now()->addDays(3)->toDateString();
+    $checkOut = now()->addDays(5)->toDateString();
+
+    $twoGuestPricing = $pricingService->calculate($unit, $checkIn, $checkOut, 2);
+    $threeGuestPricing = $pricingService->calculate($unit, $checkIn, $checkOut, 3);
+    $fiveGuestPricing = $pricingService->calculate($unit, $checkIn, $checkOut, 5);
+
+    expect($twoGuestPricing['pricing_tier_type'])->toBe('fixed')
+        ->and($twoGuestPricing['nightly_rate'])->toBe(2000.0)
+        ->and($twoGuestPricing['total'])->toBe(4000.0)
+        ->and($threeGuestPricing['pricing_tier_type'])->toBe('per_head')
+        ->and($threeGuestPricing['nightly_rate'])->toBe(400.0)
+        ->and($threeGuestPricing['total'])->toBe(2400.0)
+        ->and($fiveGuestPricing['pricing_tier_type'])->toBe('per_head')
+        ->and($fiveGuestPricing['nightly_rate'])->toBe(350.0)
+        ->and($fiveGuestPricing['total'])->toBe(3500.0);
+
+    $booking = $pricingService->createBooking($guest, $unit, [
+        'check_in' => $checkIn,
+        'check_out' => $checkOut,
+        'adult_count' => 4,
+        'child_count' => 0,
+        'senior_count' => 0,
+        'pwd_count' => 0,
+        'senior_ids' => [],
+        'pwd_ids' => [],
+    ]);
+    $unit->update([
+        'pricing_tiers' => [
+            ['min_guest_count' => 1, 'pricing_type' => 'fixed', 'price' => '9000.00'],
+            ['min_guest_count' => 3, 'pricing_type' => 'per_head', 'price' => '999.00'],
+        ],
+        'price' => '9000.00',
+    ]);
+
+    $updatedBooking = app(BookingWorkflowService::class)->editBooking(
+        $owner,
+        $booking->booking_id,
+        [
+            'check_in' => $checkIn,
+            'check_out' => now()->addDays(6)->toDateString(),
+        ],
+        'Extend the stay.',
+        $pricingService
+    );
+
+    expect($booking->fresh()->pricing_mode)->toBe('Mixed')
+        ->and($booking->fresh()->pricing_tiers)->toBe($tiers)
+        ->and($booking->fresh()->pricing_tier_type)->toBe('per_head')
+        ->and($booking->fresh()->nightly_rate)->toBe('400.00')
+        ->and($updatedBooking->fresh()->total_price)->toBe('4800.00');
 });
 
 test('the booking form shows the maximum-capacity error without replacing entered guest counts', function () {
@@ -2072,7 +2127,8 @@ test('owner can record a categorized refund for a cancelled booking', function (
         ->and($refund->processedBy->is($owner))->toBeTrue();
 
     $this->get(route('owner.bookings.show', $booking->booking_id))
-        ->assertSee('Refund issued: ₱1,200.00');
+        ->assertSee('Refund issued: ₱1,200.00')
+        ->assertDontSee('value="Senior/PWD Discount"', false);
 });
 
 test('guest feedback saves a review and notifies the owner and assigned staff', function () {
@@ -2117,6 +2173,9 @@ test('guest feedback saves a review and notifies the owner and assigned staff', 
     ])->assertRedirect($feedbackUrl);
     $this->get($feedbackUrl)->assertSee('How was your stay?')->assertSee('Submit feedback');
     $this->post($feedbackUrl, [
+        'service_rating' => 5,
+        'accommodation_rating' => 4,
+        'environment_rating' => 5,
         'rating' => 5,
         'comment' => 'We had a lovely stay.',
     ])->assertRedirect($feedbackUrl);
@@ -2126,6 +2185,9 @@ test('guest feedback saves a review and notifies the owner and assigned staff', 
         'booking_id' => $booking->booking_id,
         'user_id' => $guest->user_id,
         'unit_id' => $unit->unit_id,
+        'service_rating' => 5,
+        'accommodation_rating' => 4,
+        'environment_rating' => 5,
         'rating' => 5,
         'comment' => 'We had a lovely stay.',
     ]);
@@ -2140,7 +2202,12 @@ test('guest feedback saves a review and notifies the owner and assigned staff', 
         'type' => 'review_submitted',
     ]);
     $this->get($feedbackUrl)->assertOk()->assertSee('This feedback link has already been used');
-    $this->post($feedbackUrl, ['rating' => 4])
+    $this->post($feedbackUrl, [
+        'service_rating' => 4,
+        'accommodation_rating' => 4,
+        'environment_rating' => 4,
+        'rating' => 4,
+    ])
         ->assertSessionHasErrors('feedback');
     expect(Review::query()->where('booking_id', $booking->booking_id)->count())->toBe(1);
 
@@ -2200,13 +2267,25 @@ test('historical feedback remains readable and prevents a duplicate canonical re
         'is_active' => true,
     ]);
     $this->actingAs($otherGuest)
-        ->post($feedbackUrl, ['rating' => 5, 'comment' => 'Unauthorized.'])
+        ->post($feedbackUrl, [
+            'service_rating' => 5,
+            'accommodation_rating' => 5,
+            'environment_rating' => 5,
+            'rating' => 5,
+            'comment' => 'Unauthorized.',
+        ])
         ->assertForbidden();
 
     $this->actingAs($guest)
         ->get($feedbackUrl)
         ->assertSee('This feedback link has already been used');
-    $this->post($feedbackUrl, ['rating' => 5, 'comment' => 'Duplicate.'])
+    $this->post($feedbackUrl, [
+        'service_rating' => 5,
+        'accommodation_rating' => 5,
+        'environment_rating' => 5,
+        'rating' => 5,
+        'comment' => 'Duplicate.',
+    ])
         ->assertSessionHasErrors('feedback');
 
     expect($booking->fresh()->legacyFeedback()->first()->feedback_id)->toBe($legacyFeedback->feedback_id)
@@ -2243,7 +2322,12 @@ test('expired and invalid feedback links display clear messages', function () {
     $this->get($expiredUrl)->assertSee('This feedback link has expired.');
     $this->get(route('guest.feedback.show', ['booking' => $booking->booking_id, 'token' => 'wrong-token']))
         ->assertSee('This feedback link is invalid or has expired.');
-    $this->from($expiredUrl)->post($expiredUrl, ['rating' => 5])
+    $this->from($expiredUrl)->post($expiredUrl, [
+        'service_rating' => 5,
+        'accommodation_rating' => 5,
+        'environment_rating' => 5,
+        'rating' => 5,
+    ])
         ->assertSessionHasErrors('feedback');
     $this->assertDatabaseCount('reviews', 0);
 });
@@ -2791,6 +2875,8 @@ test('owner report downloads include the shared filters and filtered tables', fu
         'from_date' => $year.'-01-01',
         'to_date' => $year.'-12-31',
     ];
+    $companyName = config('mail.from.name', 'MCTBS');
+    $preparedBy = trim($owner->first_name.' '.$owner->last_name);
 
     $excelResponse = $this->actingAs($owner)
         ->get(route('owner.reports.excel', $filters))
@@ -2806,7 +2892,7 @@ test('owner report downloads include the shared filters and filtered tables', fu
         'to_date' => $filters['to_date'],
     ]);
     $excelContent = Maatwebsite\Excel\Facades\Excel::raw(
-        new BookingReportExport($report),
+        new BookingReportExport($report, $companyName, $preparedBy),
         Excel::XLSX
     );
     $temporaryFile = tmpfile();
@@ -2828,28 +2914,52 @@ test('owner report downloads include the shared filters and filtered tables', fu
         'Revenue per Quarter',
         'Booking Activity',
     ])
-        ->and($revenueSheet->getCell('A1')->getValue())->toContain('MCTBS Booking Report')
-        ->and($revenueSheet->getCell('A1')->getValue())->toContain($house->name)
-        ->and($revenueSheet->getCell('A2')->getValue())->toContain('Generated:')
-        ->and($revenueSheet->getCell('A3')->getValue())->toBe('Refunds: -₱250.00')
-        ->and($revenueSheet->getCell('D4')->getValue())->toBe('Net Revenue (after refunds)')
-        ->and($revenueSheet->getCell('C5')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00')
-        ->and($revenueSheet->getFreezePane())->toBe('A5')
-        ->and((float) $revenueSheet->getCell('C5')->getValue())->toBe(-250.0)
-        ->and($revenueSheet->getCell('C5')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
-        ->and($revenueSheet->getStyle('A4')->getFill()->getStartColor()->getRGB())->toBe('6B3A14')
-        ->and($revenueSheet->getStyle('A4')->getFont()->getColor()->getRGB())->toBe('FFFFFF')
-        ->and($revenueSheet->getCell('A6')->getValue())->toBe('Total')
-        ->and((float) $revenueSheet->getCell('D6')->getValue())->toBe(1000.0)
-        ->and($revenueSheet->getStyle('A6')->getFont()->getBold())->toBeTrue()
+        ->and($revenueSheet->getCell('A2')->getValue())->toBe($companyName)
+        ->and($revenueSheet->getCell('A3')->getValue())->toBe(
+            'Revenue Report for January 1, '.$year.' to December 31, '.$year
+        )
+        ->and($revenueSheet->getCell('A4')->getValue())->toContain('Generated:')
+        ->and($revenueSheet->getCell('A5')->getValue())->toBe('Refunds: -₱250.00')
+        ->and($revenueSheet->getCell('D6')->getValue())->toBe('Net Revenue (after refunds)')
+        ->and($revenueSheet->getCell('C7')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00')
+        ->and($revenueSheet->getFreezePane())->toBe('A7')
+        ->and((float) $revenueSheet->getCell('C7')->getValue())->toBe(-250.0)
+        ->and($revenueSheet->getCell('C7')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
+        ->and($revenueSheet->getStyle('A6')->getFill()->getStartColor()->getRGB())->toBe('6B3A14')
+        ->and($revenueSheet->getStyle('A6')->getFont()->getColor()->getRGB())->toBe('FFFFFF')
+        ->and($revenueSheet->getCell('A8')->getValue())->toBe('Total')
+        ->and((float) $revenueSheet->getCell('D8')->getValue())->toBe(1000.0)
+        ->and($revenueSheet->getStyle('A8')->getFont()->getBold())->toBeTrue()
         ->and($revenueSheet->getColumnDimension('A')->getWidth())->toBe(28.0)
-        ->and($revenueSheetXml)->toMatch('/<c r="C5"[^>]*><v>-250\.0<\/v><\/c>/')
-        ->and($houseSheet->getCell('D4')->getValue())->toBe('Net Revenue (after refunds)')
-        ->and($unitSheet->getCell('E4')->getValue())->toBe('Net Revenue (after refunds)')
-        ->and($unitSheet->getCell('D5')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
-        ->and($quarterSheet->getCell('A5')->getValue())->toBe('Q1')
-        ->and($quarterSheet->getCell('C5')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00');
+        ->and($revenueSheet->getCell('A9')->getValue())->toBe('Prepared By')
+        ->and($revenueSheet->getCell('A10')->getValue())->toBe($preparedBy)
+        ->and($revenueSheet->getDrawingCollection())->toHaveCount(1)
+        ->and($revenueSheet->getPageSetup()->getOrientation())->toBe('landscape')
+        ->and($revenueSheet->getPageSetup()->getFitToWidth())->toBe(1)
+        ->and($revenueSheetXml)->toMatch('/<c r="C7"[^>]*><v>-250\.0<\/v><\/c>/')
+        ->and($houseSheet->getCell('D6')->getValue())->toBe('Net Revenue (after refunds)')
+        ->and($unitSheet->getCell('E6')->getValue())->toBe('Net Revenue (after refunds)')
+        ->and($unitSheet->getCell('D7')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
+        ->and($quarterSheet->getCell('A7')->getValue())->toBe('Q1')
+        ->and($quarterSheet->getCell('C7')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00')
+        ->and($quarterSheet->getCell('A3')->getValue())->toBe(
+            'Revenue per Quarter Report for January 1, '.$year.' to December 31, '.$year
+        );
     fclose($temporaryFile);
+
+    $pdfHtml = view('bookings.reports-export', [
+        ...$report,
+        'companyName' => $companyName,
+        'reportTitle' => ReportExportLayout::title('Booking and Revenue', $report['fromDate'], $report['toDate']),
+        'preparedBy' => $preparedBy,
+    ])->render();
+    expect($pdfHtml)
+        ->toContain('class="report-header"')
+        ->toContain('img/mctbs-icon-512.png')
+        ->toContain($companyName)
+        ->toContain('Booking and Revenue Report for January 1, '.$year.' to December 31, '.$year)
+        ->toContain('<strong>Prepared By</strong>')
+        ->toContain($preparedBy);
 
     $pdfResponse = $this->get(route('owner.reports.pdf', $filters));
     $pdfResponse->assertOk()
@@ -2883,6 +2993,11 @@ test('owner cannot filter reports to a house they do not manage', function () {
             'house_id' => $otherHouse->house_id,
         ]))
         ->assertNotFound();
+});
+
+test('report titles show a single selected reporting date', function () {
+    expect(ReportExportLayout::title('Revenue', '2026-12-04', '2026-12-04'))
+        ->toBe('Revenue Report as of December 4, 2026');
 });
 
 test('opening a booking notification redirects to its booking and marks it read', function () {
@@ -3301,13 +3416,13 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
         ->assertOk()
         ->assertSee('Submit payment details')
         ->assertSee('₱1,800.00')
+        ->assertSee('action="'.route('guest.bookings.payments.store', $booking->booking_id).'"', false)
+        ->assertSee('enctype="multipart/form-data"', false)
         ->assertSee('min="1800.00"', false)
         ->assertSee('max="3600.00"', false)
-        ->assertSee('QR code placeholder')
-        ->assertSee('0976 123 4567')
-        ->assertSee('STEP 1:')
-        ->assertSee('MCTBS Sample Account')
-        ->assertSee('0000 1234 5678')
+        ->assertSee('Choose payment method')
+        ->assertSee('Use the GCash details from the property. Enter the reference and attach proof.')
+        ->assertSee('Use the bank details from the property. Enter the reference and attach proof.')
         ->assertDontSee('Sample GCash details · dry run')
         ->assertDontSee('Sample bank details · dry run');
 
@@ -4720,9 +4835,11 @@ test('owner can check in a paid confirmed guest before a future arrival date', f
         ->post(route('owner.bookings.check-in', $booking->booking_id), [
             'guest_details_confirmed' => '1',
         ])
-        ->assertRedirect(route('owner.dashboard'));
+        ->assertRedirect(route('owner.dashboard'))
+        ->assertSessionHas('success', 'Guest checked in successfully.');
 
     expect($booking->fresh()->status)->toBe(BookingStatus::CHECKED_IN)
+        ->and($booking->fresh()->check_in->toDateString())->toBe($arrivalDate->toDateString())
         ->and($booking->fresh()->checked_in_at)->not->toBeNull();
 });
 
@@ -5083,6 +5200,10 @@ test('refunds for checked-in guests cannot exceed payments after previous refund
         'payment_status' => PaymentStatus::VERIFIED,
         'payment_date' => now(),
     ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.guests.check-in', $booking->booking_id))
+        ->assertDontSee('value="Senior/PWD Discount"', false);
 
     $this->actingAs($owner)
         ->post(route('owner.guests.refunds.store', $booking->booking_id), [
@@ -6601,6 +6722,7 @@ test('verified checkout discount refunds the excess from a full downpayment paym
         'booking_id' => $booking->booking_id,
         'payment_id' => Payment::where('booking_id', $booking->booking_id)->value('payment_id'),
         'amount' => '720.00',
+        'refund_category' => 'Senior/PWD Discount',
         'refund_status' => 'Pending',
     ]);
 

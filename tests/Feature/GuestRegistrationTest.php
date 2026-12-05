@@ -45,15 +45,35 @@ test('guest registration creates an account and provides the public browsing and
         ->assertSee('New');
 });
 
-test('registration labels required fields and describes the enforced password requirements', function () {
+test('registration labels required fields and shows live password requirements', function () {
     $this->get(route('register'))
         ->assertOk()
+        ->assertSee('data-register-initial-step="1"', false)
+        ->assertSee('data-register-stage="1"', false)
+        ->assertSee('data-register-stage="2"', false)
+        ->assertSee('data-register-next', false)
+        ->assertSee('data-register-back', false)
+        ->assertSee('data-register-account-link', false)
+        ->assertSee('data-typewriter', false)
         ->assertSee('First Name')
         ->assertSee('Last Name')
         ->assertSee('field-requirement">Required', false)
         ->assertSee('Phone Number')
         ->assertSee('field-requirement">Optional', false)
-        ->assertSee('At least 8 characters, with uppercase (A-Z) and lowercase letters (a-z), a number (0-9), and a symbol (!@#$%^&*()-+).', false);
+        ->assertSee('data-password-requirements', false)
+        ->assertSee('minlength="8" maxlength="15"', false)
+        ->assertSee('8 to 15 characters')
+        ->assertSee('At least one uppercase letter')
+        ->assertSee('At least one lowercase letter')
+        ->assertSee('At least one number')
+        ->assertSee('At least one symbol')
+        ->assertSee('data-auth-back', false);
+
+    $this->get(route('login'))
+        ->assertOk()
+        ->assertSee('data-auth-back', false)
+        ->assertSee('data-typewriter', false)
+        ->assertSee('A modern booking system designed for Baguio transient house services.');
 });
 
 test('registration rejects passwords that do not include a symbol', function () {
@@ -62,15 +82,47 @@ test('registration rejects passwords that do not include a symbol', function () 
             'first_name' => 'New',
             'last_name' => 'Guest',
             'email' => 'weak-password@example.com',
-            'password' => 'GuestPassword123',
-            'password_confirmation' => 'GuestPassword123',
+            'password' => 'GuestPass123',
+            'password_confirmation' => 'GuestPass123',
             'terms_accepted' => '1',
         ])
         ->assertRedirect(route('register'))
         ->assertSessionHasErrors('password');
 
+    $this->get(route('register'))
+        ->assertSee('data-register-initial-step="2"', false);
+
     $this->assertDatabaseMissing('users', ['email' => 'weak-password@example.com']);
 });
+
+test('registration accepts passwords from 8 to 15 characters only', function (string $password, bool $isAccepted) {
+    $email = 'password-length-'.strlen($password).'@example.com';
+
+    $response = $this->from(route('register'))
+        ->post(route('register.store'), [
+            'first_name' => 'New',
+            'last_name' => 'Guest',
+            'email' => $email,
+            'password' => $password,
+            'password_confirmation' => $password,
+            'terms_accepted' => '1',
+        ]);
+
+    if ($isAccepted) {
+        $response->assertRedirect(route('home'));
+
+        $user = User::where('email', $email)->firstOrFail();
+        expect(Hash::check($password, $user->password))->toBeTrue();
+    } else {
+        $response->assertRedirect(route('register'))->assertSessionHasErrors('password');
+        $this->assertDatabaseMissing('users', ['email' => $email]);
+    }
+})->with([
+    '7 characters' => ['Abcde1!', false],
+    '8 characters' => ['Abcdef1!', true],
+    '15 characters' => ['Abcdefghijk1!XY', true],
+    '16 characters' => ['Abcdefghijk1!XYZ', false],
+]);
 
 test('an existing guest can log in and see their bookings from the finalized schema', function () {
     $guest = User::create([
@@ -172,14 +224,22 @@ test('guest signup rejects an email already registered to another account', func
     $this->assertDatabaseCount('users', 1);
 });
 
-test('registration requires consent to the terms and shows the draft terms modal', function () {
+test('registration requires consent and presents complete scroll-gated terms', function () {
     $this->get(route('register'))
         ->assertOk()
         ->assertSee('name="terms_accepted"', false)
         ->assertSee('Terms and Conditions')
         ->assertSee('id="registration-terms"', false)
-        ->assertSee('Transient listings and booking requests')
-        ->assertSee('Draft terms for MCTBS');
+        ->assertSee('data-terms-scroll', false)
+        ->assertSee('disabled aria-describedby="terms-consent-help terms-consent-feedback"', false)
+        ->assertSee('Guest and property-owner responsibilities')
+        ->assertSee('Booking requests and reservation confirmation')
+        ->assertSee('Payments and cancellations')
+        ->assertSee('Reviews and proper use of MCTBS')
+        ->assertSee('Personal information')
+        ->assertSee('termsContent.addEventListener(\'scroll\', enableTermsAcceptanceAtEnd)', false)
+        ->assertSee('termsCheckbox.disabled = false;', false)
+        ->assertDontSee('Draft terms for MCTBS');
 
     $this->from(route('register'))
         ->post(route('register.store'), [
@@ -193,6 +253,23 @@ test('registration requires consent to the terms and shows the draft terms modal
         ->assertSessionHasErrors('terms_accepted');
 
     $this->assertDatabaseMissing('users', ['email' => 'terms-guest@example.com']);
+});
+
+test('registration rejects a request that explicitly declines the terms even when browser checks are bypassed', function () {
+    $this->from(route('register'))
+        ->post(route('register.store'), [
+            'first_name' => 'New',
+            'last_name' => 'Guest',
+            'email' => 'declined-terms@example.com',
+            'password' => 'GuestPass123!',
+            'password_confirmation' => 'GuestPass123!',
+            'terms_accepted' => '0',
+        ])
+        ->assertRedirect(route('register'))
+        ->assertSessionHasErrors('terms_accepted')
+        ->assertSessionHas('errors', fn ($errors) => $errors->get('terms_accepted')[0] === 'Please accept the Terms and Conditions before creating an account.');
+
+    $this->assertDatabaseMissing('users', ['email' => 'declined-terms@example.com']);
 });
 
 test('logging out ends the guest session and protected pages require authentication', function () {

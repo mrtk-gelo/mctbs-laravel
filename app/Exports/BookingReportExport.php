@@ -9,7 +9,11 @@ class BookingReportExport implements WithMultipleSheets
     /**
      * @param  array<string, mixed>  $report
      */
-    public function __construct(private array $report) {}
+    public function __construct(
+        private array $report,
+        private string $companyName,
+        private string $preparedBy
+    ) {}
 
     /**
      * @return array<int, BookingReportSheetExport>
@@ -28,6 +32,8 @@ class BookingReportExport implements WithMultipleSheets
             'Revenue',
             [ucfirst($this->report['period']), 'Payments received', 'Refunds', 'Net Revenue (after refunds)'],
             $periodRows,
+            $this->companyName,
+            $this->preparedBy,
             true
         );
 
@@ -40,7 +46,9 @@ class BookingReportExport implements WithMultipleSheets
         $sheets[] = $this->financialSheet(
             'Revenue per House',
             ['House', 'Payments received', 'Refunds', 'Net Revenue (after refunds)'],
-            $houseRows
+            $houseRows,
+            $this->companyName,
+            $this->preparedBy
         );
 
         $unitRows = array_map(fn (array $row): array => [
@@ -53,7 +61,9 @@ class BookingReportExport implements WithMultipleSheets
         $sheets[] = $this->financialSheet(
             'Revenue per Unit',
             ['Unit', 'House', 'Payments received', 'Refunds', 'Net Revenue (after refunds)'],
-            $unitRows
+            $unitRows,
+            $this->companyName,
+            $this->preparedBy
         );
 
         if ($this->report['period'] === 'annually') {
@@ -66,7 +76,9 @@ class BookingReportExport implements WithMultipleSheets
             $sheets[] = $this->financialSheet(
                 'Revenue per Quarter',
                 ['Quarter', 'Payments received', 'Refunds', 'Net Revenue (after refunds)'],
-                $quarterRows
+                $quarterRows,
+                $this->companyName,
+                $this->preparedBy
             );
         }
 
@@ -87,7 +99,9 @@ class BookingReportExport implements WithMultipleSheets
             $this->report,
             ['House', 'Month with most check-ins', 'Check-ins in busiest month', 'Top booked dates'],
             $activityRows,
-            [30, 28, 25, 60]
+            [30, 28, 25, 60],
+            $this->companyName,
+            $this->preparedBy
         );
 
         return $sheets;
@@ -97,14 +111,22 @@ class BookingReportExport implements WithMultipleSheets
      * @param  array<int, string>  $headings
      * @param  array<int, array<int, string|int|float|null>>  $rows
      */
-    private function financialSheet(string $title, array $headings, array $rows, bool $showRefundSummary = false): BookingReportSheetExport
-    {
+    private function financialSheet(
+        string $title,
+        array $headings,
+        array $rows,
+        string $companyName,
+        string $preparedBy,
+        bool $showRefundSummary = false
+    ): BookingReportSheetExport {
         return new BookingReportSheetExport(
             $title,
             $this->report,
             $headings,
             $rows,
             count($headings) === 5 ? [28, 28, 20, 18, 30] : [28, 22, 18, 30],
+            $companyName,
+            $preparedBy,
             count($headings) === 5 ? [3, 4, 5] : [2, 3, 4],
             [count($headings) === 5 ? 4 : 3],
             $this->totalsRow($rows, count($headings)),

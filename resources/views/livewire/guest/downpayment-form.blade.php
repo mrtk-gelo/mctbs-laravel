@@ -13,6 +13,9 @@
                     <label class="downpayment-method-tab" for="downpayment-bank">
                         <i class="fa fa-university" aria-hidden="true"></i> Bank Transfer
                     </label>
+                    <button type="button" class="downpayment-method-tab downpayment-method-paymongo" title="PayMongo integration coming soon">
+                        PayMongo (Coming soon)
+                    </button>
                     <div class="policy-box downpayment-method-instructions downpayment-method-instructions-gcash">
                         <div class="downpayment-gcash-details">
                             <div class="downpayment-qr-placeholder" aria-label="QR code image placeholder">

@@ -97,6 +97,8 @@
                                     type="password"
                                     name="password"
                                     autocomplete="new-password"
+                                    minlength="8"
+                                    maxlength="15"
                                     aria-describedby="password-rules"
                                     required
                                 >
@@ -117,13 +119,15 @@
                                     type="password"
                                     name="password_confirmation"
                                     autocomplete="new-password"
+                                    minlength="8"
+                                    maxlength="15"
                                     required
                                 >
                             </div>
                         </div>
 
                         <small id="password-rules" class="form-hint">
-                            At least 8 characters, with uppercase and lowercase letters,
+                            8 to 15 characters, with uppercase and lowercase letters,
                             a number, and a symbol.
                         </small>
                     </fieldset>
@@ -158,7 +162,23 @@
                         </small>
                     </div>
                 </div>
+                @if ($errors->has('deactivation'))
+                    <div class="alert alert-danger" role="alert">
+                        <strong>{{ $errors->first('deactivation') }}</strong>
 
+                        @if (session('deactivation_blockers'))
+                            <ul class="mb-0 mt-2">
+                                @foreach (session('deactivation_blockers') as $blocker)
+                                    <li>
+                                        {{ $blocker['summary'] }}
+                                        <br>
+                                        <small>{{ $blocker['guidance'] }}</small>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </div>
+                @endif
                 <form method="POST"
                       action="{{ route('profile.deactivate') }}"
                       onsubmit="return confirm('Deactivate your account? You will be logged out and cannot access MCTBS until an Account Admin restores it.')">

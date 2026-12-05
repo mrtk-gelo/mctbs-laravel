@@ -78,6 +78,22 @@ test('a guest can start a conversation and only the property owner can access it
         ])
         ->assertRedirect();
 
+    $messageCursor = (int) $conversation->messages()->max('message_id');
+    $this->actingAs($owner)
+        ->post(route('owner.conversations.store', $conversation->conversation_id), [
+            'message' => 'We look forward to hosting you.',
+        ])
+        ->assertRedirect();
+    $this->actingAs($guest)
+        ->get(route('guest.conversations.index'))
+        ->assertSee('aria-label="1 unread messages"', false);
+    $this->actingAs($guest)
+        ->getJson(route('guest.conversations.updates', [
+            'conversationId' => $conversation->conversation_id,
+            'after' => $messageCursor,
+        ]))
+        ->assertJsonPath('messages.0.senderName', $house->name);
+
     $this->actingAs($otherOwner)
         ->get(route('owner.conversations.show', $conversation->conversation_id))
         ->assertForbidden();
@@ -117,7 +133,7 @@ test('conversation updates return only new messages and mark them read', functio
         ->toBe($newMessage->message_id);
 });
 
-test('conversation archiving is reversible but deletion is permanent for the deleting participant', function () {
+test('conversation archiving is reversible and a guest can reuse their existing conversation after deletion', function () {
     Mail::fake();
     $owner = conversationUser('Owner', 'owner-folders@example.com');
     $guest = conversationUser('Guest', 'guest-folders@example.com');
@@ -178,36 +194,37 @@ test('conversation archiving is reversible but deletion is permanent for the del
             'message' => 'Starting a new conversation after deleting the old one.',
         ])
         ->assertRedirect();
-    $freshConversation = Conversation::query()
+    $reusedConversation = Conversation::query()
         ->where('guest_user_id', $guest->user_id)
-        ->where('conversation_id', '!=', $conversation->conversation_id)
         ->firstOrFail();
+    expect($reusedConversation->conversation_id)->toBe($conversation->conversation_id);
 
     app(ConversationService::class)->sendMessage($owner, $conversation, 'A reply to the old conversation.');
 
     $this->actingAs($guest)
         ->get(route('guest.conversations.index'))
-        ->assertSee('Fresh question')
-        ->assertDontSee('Private folder topic');
+        ->assertSee('Private folder topic');
+    $this->actingAs($guest)
+        ->get(route('guest.conversations.show', $conversation->conversation_id))
+        ->assertSee('Starting a new conversation after deleting the old one.');
     $this->actingAs($owner)
         ->get(route('owner.conversations.index'))
-        ->assertSee('Private folder topic')
-        ->assertSee('Fresh question');
+        ->assertSee('Private folder topic');
     $this->actingAs($owner)
-        ->post(route('owner.conversations.delete', $freshConversation->conversation_id))
+        ->post(route('owner.conversations.delete', $conversation->conversation_id))
         ->assertRedirect(route('owner.conversations.index', ['folder' => 'inbox']));
     $this->actingAs($owner)
-        ->get(route('owner.conversations.show', $freshConversation->conversation_id))
+        ->get(route('owner.conversations.show', $conversation->conversation_id))
         ->assertForbidden();
     $this->actingAs($guest)
-        ->get(route('guest.conversations.show', $freshConversation->conversation_id))
-        ->assertSee('Fresh question');
+        ->get(route('guest.conversations.show', $conversation->conversation_id))
+        ->assertSee('Private folder topic')
+        ->assertSee('A reply to the old conversation.');
 
     expect($conversation->fresh())->not->toBeNull()
         ->and($conversation->participants()->where('user_id', $owner->user_id)->value('archived_at'))->toBeNull()
-        ->and($conversation->participants()->where('user_id', $guest->user_id)->value('deleted_at'))->not->toBeNull()
-        ->and($freshConversation->participants()->where('user_id', $owner->user_id)->value('deleted_at'))->not->toBeNull()
-        ->and($freshConversation->participants()->where('user_id', $guest->user_id)->value('deleted_at'))->toBeNull();
+        ->and($conversation->participants()->where('user_id', $owner->user_id)->value('deleted_at'))->not->toBeNull()
+        ->and($conversation->participants()->where('user_id', $guest->user_id)->value('deleted_at'))->toBeNull();
 });
 
 test('staff can access only conversations for an invited property', function () {
@@ -285,7 +302,7 @@ test('staff replies without assigning or resolving a property conversation', fun
         ->and($conversation->messages()->where('message', 'We can help with that.')->exists())->toBeTrue();
 });
 
-test('owner inbox filters all, unread, and anonymous guest conversations', function () {
+test('owner inbox filters all, unread, and guest conversations', function () {
     Mail::fake();
     $owner = conversationUser('Owner', 'owner-inbox-filter@example.com');
     $guest = conversationUser('Guest', 'registered-inbox-guest@example.com');
@@ -311,7 +328,8 @@ test('owner inbox filters all, unread, and anonymous guest conversations', funct
         ->assertSee('Unread')
         ->assertSee('Guest')
         ->assertSee('Registered guest question')
-        ->assertSee('Anonymous Visitor');
+        ->assertSee('Anonymous Visitor')
+        ->assertSee('aria-label="1 unread messages"', false);
 
     $this->actingAs($owner)
         ->get(route('owner.conversations.index', ['filter' => 'unread']))
@@ -321,7 +339,8 @@ test('owner inbox filters all, unread, and anonymous guest conversations', funct
     $this->actingAs($owner)
         ->get(route('owner.conversations.index', ['filter' => 'guest']))
         ->assertSee('Anonymous Visitor')
-        ->assertDontSee('Registered guest question');
+        ->assertSee('Registered guest question')
+        ->assertSee('No account');
 });
 
 test('owners can start conversations only with registered guests booked at their properties', function () {
@@ -563,11 +582,12 @@ test('guest contextual assistance uses only the guest booking and does not mutat
     $ownerChatResponse = $this->actingAs($owner)
         ->get(route('owner.conversations.show', $conversation->conversation_id))
         ->assertSee('Your latest booking payment status is '.PaymentStatus::VERIFIED.'.')
+        ->assertSee($house->name)
         ->assertSee('data-sender-type="assistant"', false)
         ->assertSee('rows="1"', false)
         ->assertDontSee('Your reply is visible only to you and the property team.');
     expect(preg_match(
-        '/<article\s+class="chat-message-row chat-message-row--incoming"\s+data-message-id="'.$paymentAnswer->message_id.'"/',
+        '/<article\s+class="chat-message-row chat-message-row--outgoing"\s+data-message-id="'.$paymentAnswer->message_id.'"/',
         $ownerChatResponse->getContent()
     ))->toBe(1);
 });

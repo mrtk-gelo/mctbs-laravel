@@ -184,6 +184,9 @@
                             <p class="fw-bold mb-1">{{ $selectedUnit->unit_type }}</p>
                             <p class="text-muted fs-sm">{{ $selectedUnit->house->name }}</p>
                             <p class="text-muted fs-sm">Standard: {{ $selectedUnit->capacity }} guests | Max: {{ $selectedUnit->maximum_capacity ?? $selectedUnit->capacity }} guests</p>
+                            @if ($selectedUnit->pricing_mode === 'Mixed')
+                                <p class="text-muted fs-sm">Mixed guest pricing applies automatically to the paying guest count.</p>
+                            @endif
                             @if ($summary)
                                 <hr class="divider">
                                 <div class="walk-in-price-line">

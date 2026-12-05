@@ -63,7 +63,7 @@ class PasswordResetController extends Controller
             'password' => [
                 'required',
                 'confirmed',
-                PasswordRule::min(8)->mixedCase()->numbers()->symbols(),
+                PasswordRule::min(8)->max(15)->mixedCase()->numbers()->symbols(),
             ],
         ]);
 

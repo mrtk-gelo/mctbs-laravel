@@ -181,7 +181,10 @@
                     <div class="card-header">Complete Booking Check-in</div>
                     <div class="card-body">
                         @if ($canCheckIn)
-                            <p class="text-muted">Verify the guest headcount and complete check-in for the scheduled stay period.</p> <br>
+                            @if ($nextStay->check_in->isFuture())
+                                <p class="form-hint">Scheduled check-in is {{ $nextStay->check_in->format('M j, Y') }}. Early check-in is available at your discretion.</p>
+                            @endif
+                            <p class="text-muted">Verify the guest headcount and complete check-in when the declared counts are correct.</p> <br>
                             <form method="POST" action="{{ route($dashboardPrefix.'.bookings.check-in', $booking->booking_id) }}">
                                 @csrf
                                 <label class="form-group required">
@@ -192,7 +195,7 @@
                                     </span>
                                 </label>
                                 @error('guest_details_confirmed')<p class="form-hint text-danger">{{ $message }}</p>@enderror
-                                <button type="submit" class="btn btn-primary">Confirm Details &amp; Complete Check-in</button>
+                                <button type="submit" class="btn btn-primary">{{ $nextStay->check_in->isFuture() ? 'Confirm Details & Complete Early Check-in' : 'Confirm Details & Complete Check-in' }}</button>
                             </form>
                         @elseif ($nextStay)
                             <p class="text-muted">The next scheduled stay period begins {{ $nextStay->check_in->format('M j, Y') }}. Check-in will be available during that period.</p>
@@ -315,7 +318,7 @@
                     <label class="required" for="refund-category">Category</label>
                     <select id="refund-category" name="category" required>
                         <option value="">Select a category</option>
-                        @foreach (['Early Departure', 'Cancellation', 'Senior/PWD Discount', 'Overpayment or Duplicate', 'Courtesy Refund', 'Other'] as $category)
+                        @foreach (['Early Departure', 'Cancellation', 'Overpayment or Duplicate', 'Courtesy Refund', 'Other'] as $category)
                             <option value="{{ $category }}" @selected(old('category') === $category)>{{ $category }}</option>
                         @endforeach
                     </select>

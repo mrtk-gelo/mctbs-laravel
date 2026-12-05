@@ -19,6 +19,10 @@
 
     <div class="auth-right">
         <div class="auth-card">
+            <a class="auth-back-link" href="{{ route('home') }}" data-auth-back>
+                <i class="fa fa-arrow-left" aria-hidden="true"></i> Go back
+            </a>
+
             <div class="card-eyebrow"><span class="card-eyebrow-dot"></span> Secure account recovery</div>
             <h2 class="card-title">Choose a new password</h2>
             <p class="card-subtitle">Set a strong password you have not used for this account before.</p>
@@ -43,12 +47,21 @@
                     <label for="password">New password <span class="field-requirement">Required</span></label>
                     <div class="input-wrap">
                         <i class="fa fa-lock input-icon" aria-hidden="true"></i>
-                        <input id="password" type="password" name="password" autocomplete="new-password" required>
+                        <input id="password" type="password" name="password" autocomplete="new-password" minlength="8" maxlength="15" data-password-input required>
                         <button type="button" class="password-toggle" data-password-toggle="password" aria-label="Show new password">
                             <i class="fa fa-eye" aria-hidden="true"></i>
                         </button>
                     </div>
-                    <span class="field-hint">At least 8 characters, with uppercase (A-Z) and lowercase letters (a-z), a number (0-9), and a symbol (!@#$%^&*()-+).</span>
+                    <div class="auth-password-requirements" data-password-requirements>
+                        <p>Password must contain:</p>
+                        <ul>
+                            <li data-password-rule="length"><i class="fa fa-circle" aria-hidden="true"></i><span>8 to 15 characters</span><span class="sr-only" data-password-rule-status>Not met</span></li>
+                            <li data-password-rule="uppercase"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one uppercase letter</span><span class="sr-only" data-password-rule-status>Not met</span></li>
+                            <li data-password-rule="lowercase"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one lowercase letter</span><span class="sr-only" data-password-rule-status>Not met</span></li>
+                            <li data-password-rule="number"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one number</span><span class="sr-only" data-password-rule-status>Not met</span></li>
+                            <li data-password-rule="symbol"><i class="fa fa-circle" aria-hidden="true"></i><span>At least one symbol</span><span class="sr-only" data-password-rule-status>Not met</span></li>
+                        </ul>
+                    </div>
                     @error('password')<div class="field-error" role="alert">{{ $message }}</div>@enderror
                 </div>
 
@@ -56,7 +69,7 @@
                     <label for="password_confirmation">Confirm new password <span class="field-requirement">Required</span></label>
                     <div class="input-wrap">
                         <i class="fa fa-lock input-icon" aria-hidden="true"></i>
-                        <input id="password_confirmation" type="password" name="password_confirmation" autocomplete="new-password" required>
+                        <input id="password_confirmation" type="password" name="password_confirmation" autocomplete="new-password" minlength="8" maxlength="15" required>
                         <button type="button" class="password-toggle" data-password-toggle="password_confirmation" aria-label="Show password confirmation">
                             <i class="fa fa-eye" aria-hidden="true"></i>
                         </button>

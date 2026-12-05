@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Services\OwnerAvailabilityService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -47,7 +48,7 @@ class ProfileController extends Controller
     {
         $validated = $request->validate([
             'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()->symbols()],
+            'password' => ['required', 'confirmed', Password::min(8)->max(15)->mixedCase()->numbers()->symbols()],
         ]);
 
         $request->user()->update(['password' => $validated['password']]);
@@ -55,24 +56,51 @@ class ProfileController extends Controller
         return redirect()->route('profile.security')->with('success', 'Your password has been updated.');
     }
 
-    public function deactivate(Request $request): RedirectResponse
-    {
+    public function deactivate(
+        Request $request,
+        OwnerAvailabilityService $availability
+    ): RedirectResponse {
         $request->validate([
             'current_password' => ['required', 'current_password'],
         ]);
+
         $user = $request->user();
         abort_unless($user->role?->name === 'Owner', 403);
 
-        DB::transaction(function () use ($user): void {
-            $user->update([
+        $blockers = DB::transaction(function () use ($user, $availability): array {
+            $lockedOwner = $availability->lockOwnerForDeactivation($user->user_id);
+
+            $blockers = $availability->deactivationBlockers($lockedOwner);
+
+            // Only block deactivation when at least one obligation exists.
+            if (array_sum($blockers) > 0) {
+                return $blockers;
+            }
+
+            $lockedOwner->update([
                 'is_active' => false,
                 'deactivated_at' => now(),
-                'deactivated_by' => $user->user_id,
+                'deactivated_by' => $lockedOwner->user_id,
             ]);
-            DB::table('sessions')->where('user_id', $user->user_id)->delete();
+
+            DB::table('sessions')
+                ->where('user_id', $lockedOwner->user_id)
+                ->delete();
+
+            return [];
         });
 
+        if (array_sum($blockers) > 0) {
+            return redirect()
+                ->route('profile.security')
+                ->withErrors([
+                    'deactivation' => $availability->deactivationBlockedMessage($blockers),
+                ])
+                ->with('deactivation_blockers', $blockers);
+        }
+
         Auth::logout();
+
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 

@@ -81,11 +81,11 @@
                 ? $activeGuests->where('is_free_child', false)->count()
                 : null;
             $nightlyRate = (float) ($booking->nightly_rate ?? $booking->unit->price);
-            $roomQuantity = ($booking->pricing_mode ?? 'Per Unit') === 'Per Head'
+            $roomQuantity = $booking->usesPerHeadPricing()
                 ? ($payingGuestCount === null ? 'Paying guests as booked' : $payingGuestCount.' paying guests').' × '.$nights.' nights'
                 : $nights.' nights';
             $roomPrice = '₱'.number_format($nightlyRate, 2)
-                .(($booking->pricing_mode ?? 'Per Unit') === 'Per Head' ? ' / guest / night' : ' / unit / night');
+                .($booking->usesPerHeadPricing() ? ' / guest / night' : ' / unit / night');
             $approvedDiscountTotal = \App\Support\BookingFinancialContract::approvedDiscounts($booking);
         @endphp
         <div class="booking-details-layout">
@@ -275,7 +275,8 @@
                     @if ($booking->review)
                         <article>
                             <strong>Current review · {{ $booking->review->displayGuestName() }}</strong>
-                            <div class="text-muted fs-sm">{{ $booking->review->created_at->format('M j, Y') }} · {{ $booking->review->rating }} out of 5</div>
+                            <div class="text-muted fs-sm">{{ $booking->review->created_at->format('M j, Y') }}</div>
+                            @include('partials.review-ratings', ['review' => $booking->review])
                             @if ($booking->review->comment)
                                 <p class="mb-0 mt-2">{{ $booking->review->comment }}</p>
                             @endif
@@ -367,7 +368,7 @@
                             <label class="required" for="refund-category">Category</label>
                             <select id="refund-category" name="category" required>
                                 <option value="">Select a category</option>
-                                @foreach (['Early Departure', 'Cancellation', 'Senior/PWD Discount', 'Overpayment or Duplicate', 'Courtesy Refund', 'Other'] as $category)
+                                @foreach (['Early Departure', 'Cancellation', 'Overpayment or Duplicate', 'Courtesy Refund', 'Other'] as $category)
                                     <option value="{{ $category }}" @selected(old('category') === $category)>{{ $category }}</option>
                                 @endforeach
                             </select>

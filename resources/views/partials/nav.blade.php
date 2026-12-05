@@ -14,7 +14,6 @@
                 @case('Account Admin')
                     <a href="{{ route('accadmin.dashboard') }}" class="{{ ($activePage ?? '') === 'dashboard' ? 'active' : '' }}"><i class="fa fa-gauge"></i> Dashboard</a>
                     <a href="{{ route('accadmin.owners.index') }}" class="{{ ($activePage ?? '') === 'owners' ? 'active' : '' }}"><i class="fa fa-users"></i> Owners</a>
-                    <a href="{{ route('accadmin.owners.deactivated') }}" class="{{ ($activePage ?? '') === 'deactivated-owners' ? 'active' : '' }}"><i class="fa fa-user-slash"></i> Deactivated</a>
                     <a href="{{ route('accadmin.backups.index') }}" class="{{ ($activePage ?? '') === 'backups' ? 'active' : '' }}"><i class="fa fa-database"></i> Backups</a>
                     @break
 
@@ -32,7 +31,6 @@
                     <a href="{{ route('staff.houses.index') }}" class="{{ in_array($activePage ?? '', ['houses', 'units'], true) ? 'active' : '' }}"><i class="fa fa-building"></i> Properties</a>
                     <a href="{{ route('staff.bookings.index') }}" class="{{ ($activePage ?? '') === 'bookings' ? 'active' : '' }}"><i class="fa fa-calendar-check"></i> Bookings</a>
                     <a href="{{ route('staff.bookings.index', ['section' => 'calendar']) }}" class="{{ ($activePage ?? '') === 'calendar' ? 'active' : '' }}"><i class="fa fa-calendar"></i> Calendar</a>
-                    <a href="{{ route('staff.bookings.index', ['section' => 'reports']) }}" class="{{ ($activePage ?? '') === 'reports' ? 'active' : '' }}"><i class="fa fa-chart-bar"></i> Reports</a>
                     @break
 
                 @case('Guest')

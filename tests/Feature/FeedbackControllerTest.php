@@ -8,6 +8,7 @@ use App\Models\Unit;
 use App\Models\User;
 use App\Support\BookingStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
 
@@ -67,32 +68,87 @@ function makeFeedbackScenario(bool $walkIn = false): array
 }
 
 it('accepts a valid rating and comment once and displays a professional success state', function () {
-    ['guest' => $guest, 'booking' => $booking, 'token' => $token] = makeFeedbackScenario();
+    ['owner' => $owner, 'guest' => $guest, 'unit' => $unit, 'booking' => $booking, 'token' => $token] = makeFeedbackScenario();
 
-    $this->actingAs($guest)
-        ->get(route('guest.feedback.show', ['booking' => $booking->booking_id, 'token' => $token]))
-        ->assertSee('Rate your stay')
+    $feedbackPage = $this->actingAs($guest)
+        ->get(route('guest.feedback.show', ['booking' => $booking->booking_id, 'token' => $token]));
+    $feedbackPage
+        ->assertSee('Service')
+        ->assertSee('Room / Accommodation')
+        ->assertSee('Environment')
+        ->assertSee('Overall Experience')
+        ->assertSee('1 = Poor · 2 = Fair · 3 = Average · 4 = Good · 5 = Excellent')
         ->assertSee('Share what went well')
         ->assertSee('Submit feedback')
-        ->assertSee('feedback-rating-option', false);
+        ->assertSee('feedback-rating-option', false)
+        ->assertSee('name="service_rating"', false)
+        ->assertSee('name="accommodation_rating"', false)
+        ->assertSee('name="environment_rating"', false)
+        ->assertSee('name="rating"', false);
+    expect(substr_count($feedbackPage->getContent(), '1 = Poor · 2 = Fair · 3 = Average · 4 = Good · 5 = Excellent'))
+        ->toBe(1);
 
     $this->post(route('guest.feedback.store', ['booking' => $booking->booking_id, 'token' => $token]), [
+        'service_rating' => 4,
+        'accommodation_rating' => 3,
+        'environment_rating' => 2,
         'rating' => 5,
         'comment' => 'Lovely <b>stay</b>.',
     ])->assertRedirect(route('guest.feedback.show', ['booking' => $booking->booking_id, 'token' => $token]))
         ->assertSessionHas('success', 'Thank you for sharing your feedback.');
 
-    expect(Review::query()->where('booking_id', $booking->booking_id)->value('rating'))->toBe(5);
+    $review = Review::query()->where('booking_id', $booking->booking_id)->firstOrFail();
+    expect($review->rating)->toBe(5)
+        ->and($review->service_rating)->toBe(4)
+        ->and($review->accommodation_rating)->toBe(3)
+        ->and($review->environment_rating)->toBe(2);
 
     $this->get(route('guest.feedback.show', ['booking' => $booking->booking_id, 'token' => $token]))
         ->assertSee('Thank you for sharing your feedback.')
         ->assertSee('5 / 5')
+        ->assertSee('Service')
+        ->assertSee('4 / 5')
+        ->assertSee('Room / Accommodation')
+        ->assertSee('3 / 5')
+        ->assertSee('Environment')
+        ->assertSee('2 / 5')
         ->assertSee('Lovely &lt;b&gt;stay&lt;/b&gt;', false)
         ->assertDontSee('<b>stay</b>', false);
 
     $this->get(route('guest.feedback.show', ['booking' => $booking->booking_id, 'token' => $token]))
         ->assertSee('already been used')
         ->assertDontSee('name="rating"', false);
+
+    $this->get(route('public.unit', $unit))
+        ->assertSee('Service')
+        ->assertSee('Room / Accommodation')
+        ->assertSee('Environment')
+        ->assertSee('Overall Experience');
+
+    $this->actingAs($owner)
+        ->get(route('owner.bookings.show', $booking->booking_id))
+        ->assertSee('Service')
+        ->assertSee('Room / Accommodation')
+        ->assertSee('Environment')
+        ->assertSee('Overall Experience');
+});
+
+it('rejects missing and invalid category ratings', function () {
+    ['guest' => $guest, 'booking' => $booking, 'token' => $token] = makeFeedbackScenario();
+    $url = route('guest.feedback.store', ['booking' => $booking->booking_id, 'token' => $token]);
+
+    $this->actingAs($guest)
+        ->post($url, ['rating' => 5])
+        ->assertSessionHasErrors(['service_rating', 'accommodation_rating', 'environment_rating']);
+
+    $this->post($url, [
+        'service_rating' => 0,
+        'accommodation_rating' => 6,
+        'environment_rating' => 'Excellent',
+        'rating' => 5,
+    ])->assertSessionHasErrors(['service_rating', 'accommodation_rating', 'environment_rating']);
+
+    expect(Review::query()->where('booking_id', $booking->booking_id)->exists())->toBeFalse();
 });
 
 it('rejects expired links and avoids revealing walk-in booking details for invalid links', function () {
@@ -105,6 +161,9 @@ it('rejects expired links and avoids revealing walk-in booking details for inval
         ->assertDontSee('name="rating"', false);
 
     $this->post(route('guest.feedback.store', ['booking' => $booking->booking_id, 'token' => $token]), [
+        'service_rating' => 4,
+        'accommodation_rating' => 4,
+        'environment_rating' => 4,
         'rating' => 4,
         'comment' => 'Too late.',
     ])->assertSessionHasErrors('feedback');
@@ -134,4 +193,31 @@ it('does not disclose a used review for an invalid feedback token', function () 
             'token' => 'not-the-token',
         ]))->assertSee('This feedback link is invalid or has expired.')
         ->assertDontSee('already been used');
+
+    $this->get(route('guest.feedback.show', [
+        'booking' => $booking->booking_id,
+        'token' => $token,
+    ]))->assertSee('Overall Experience')
+        ->assertSee('4 / 5')
+        ->assertDontSee('Room / Accommodation');
+});
+
+it('rejects category ratings outside the supported range when saving directly', function () {
+    ['guest' => $guest, 'unit' => $unit, 'booking' => $booking] = makeFeedbackScenario();
+    $reviewAttributes = [
+        'booking_id' => $booking->booking_id,
+        'unit_id' => $unit->unit_id,
+        'user_id' => $guest->user_id,
+        'rating' => 4,
+        'service_rating' => 4,
+        'accommodation_rating' => 4,
+        'environment_rating' => 4,
+    ];
+
+    foreach (['service_rating', 'accommodation_rating', 'environment_rating'] as $ratingField) {
+        expect(fn () => Review::create([...$reviewAttributes, $ratingField => 6]))
+            ->toThrow(ValidationException::class);
+    }
+
+    expect(Review::query()->where('booking_id', $booking->booking_id)->exists())->toBeFalse();
 });

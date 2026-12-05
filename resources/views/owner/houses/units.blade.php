@@ -17,10 +17,6 @@
                 <a href="{{ route('owner.houses.units.create', $house) }}" class="btn btn-primary">
                     <i class="fa fa-plus"></i> Add Unit
                 </a>
-            @else
-                <a href="{{ route('staff.houses.units.create', $house) }}" class="btn btn-primary">
-                    <i class="fa fa-plus"></i> Add Unit
-                </a>
             @endif
         </div>
 
