@@ -99,6 +99,7 @@ class LoginController extends Controller
 
         $greetingName = $user->role?->name === 'Account Admin' ? 'Admin' : $user->first_name;
         session()->flash('success', "Welcome back, {$greetingName}!");
+        session()->flash('page_loader_flow', 'login');
 
         if ($accountAdminOnly) {
             return redirect()->route('accadmin.dashboard');
@@ -113,6 +114,6 @@ class LoginController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect()->route('home');
+        return redirect()->route('home')->with('page_loader_flow', 'logout');
     }
 }

@@ -25,10 +25,12 @@ it('allows account admins to sign in through the dedicated account admin page', 
 
     $this->get(route('login'))
         ->assertOk()
+        ->assertDontSee('data-page-loader', false)
         ->assertDontSee(route('accadmin.login'), false);
 
     $this->get(route('accadmin.login'))
         ->assertOk()
+        ->assertDontSee('data-page-loader', false)
         ->assertSee('Welcome back, Admin')
         ->assertSee('Account Admin sign in')
         ->assertSee(route('accadmin.login.store'), false);
@@ -38,12 +40,16 @@ it('allows account admins to sign in through the dedicated account admin page', 
         'password' => 'ValidPassword123!',
     ])
         ->assertRedirect(route('accadmin.dashboard'))
-        ->assertSessionHas('success', 'Welcome back, Admin!');
+        ->assertSessionHas('success', 'Welcome back, Admin!')
+        ->assertSessionHas('page_loader_flow', 'login');
 
     $this->assertAuthenticatedAs($accountAdmin);
 
     $this->get(route('accadmin.dashboard'))
         ->assertOk()
+        ->assertSee('data-page-loader', false)
+        ->assertSee('Welcome back to')
+        ->assertSee('data-minimum-duration="1500"', false)
         ->assertSee('Account Admin Dashboard')
         ->assertSee('class="topnav"', false)
         ->assertSee(route('accadmin.backups.index'), false)
