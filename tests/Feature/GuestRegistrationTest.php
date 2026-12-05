@@ -263,6 +263,9 @@ test('logging out ends the guest session and protected pages require authenticat
 
     $this->assertGuest();
     $this->get(route('home'))
+        ->assertSee('See you again')
+        ->assertDontSee('Welcome to')
+        ->assertSee('data-minimum-duration="1500"', false)
         ->assertSee('Log in')
         ->assertSee('Register')
         ->assertDontSee('Signed');
@@ -287,8 +290,12 @@ test('visiting logout does not end the session while posting logout does', funct
         ->assertRedirect(route('home'));
 
     $this->assertAuthenticatedAs($guest);
+    $this->get(route('home'))
+        ->assertDontSee('See you again');
 
-    $this->post('/logout')->assertRedirect(route('home'));
+    $this->post('/logout')
+        ->assertRedirect(route('home'))
+        ->assertSessionHas('show_logout_loader', true);
 
     $this->assertGuest();
 });

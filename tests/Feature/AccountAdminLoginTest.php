@@ -25,10 +25,16 @@ it('allows account admins to sign in through the dedicated account admin page', 
 
     $this->get(route('login'))
         ->assertOk()
+        ->assertSee('data-page-loader', false)
+        ->assertSee('Welcome to')
+        ->assertSee('data-minimum-duration="1500"', false)
         ->assertDontSee(route('accadmin.login'), false);
 
     $this->get(route('accadmin.login'))
         ->assertOk()
+        ->assertSee('data-page-loader', false)
+        ->assertSee('Welcome to')
+        ->assertSee('data-minimum-duration="1500"', false)
         ->assertSee('Welcome back, Admin')
         ->assertSee('Account Admin sign in')
         ->assertSee(route('accadmin.login.store'), false);

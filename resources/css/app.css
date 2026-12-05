@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './legacy.css';
+@import './page-loader.css';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../**/*.blade.php';
@@ -9,137 +10,6 @@
     --font-sans: 'DM Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 
-}
-
-.page-loader {
-    position: fixed;
-    z-index: 9999;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background:
-        radial-gradient(ellipse at 12% 18%, rgb(245 158 11 / 18%), transparent 32%),
-        radial-gradient(ellipse at 86% 82%, rgb(180 83 9 / 14%), transparent 34%),
-        linear-gradient(135deg, var(--bg) 0%, var(--card) 52%, #fef3c7 100%);
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 650ms cubic-bezier(.22, 1, .36, 1), visibility 0s linear 650ms;
-}
-
-.page-loader::before,
-.page-loader::after {
-    position: absolute;
-    width: clamp(220px, 32vw, 460px);
-    aspect-ratio: 1;
-    border-radius: 50%;
-    filter: blur(46px);
-    opacity: .42;
-    pointer-events: none;
-    content: '';
-}
-
-.page-loader::before {
-    top: -16%;
-    left: -10%;
-    background: radial-gradient(circle, rgb(245 158 11 / 30%), transparent 68%);
-    animation: page-loader-ambient 9s ease-in-out infinite alternate;
-}
-
-.page-loader::after {
-    right: -12%;
-    bottom: -20%;
-    background: radial-gradient(circle, rgb(180 83 9 / 24%), transparent 68%);
-    animation: page-loader-ambient 11s ease-in-out -2s infinite alternate-reverse;
-}
-
-html.has-page-loader .page-loader {
-    opacity: 1;
-    visibility: visible;
-    transition: opacity 650ms cubic-bezier(.22, 1, .36, 1);
-}
-
-.page-loader.is-dismissed {
-    pointer-events: none;
-    opacity: 0;
-    visibility: hidden;
-    transition: opacity 650ms cubic-bezier(.22, 1, .36, 1), visibility 0s linear 650ms;
-}
-
-.page-loader.is-finishing .page-loader-progress-bar {
-    width: 100%;
-    transform: translateX(0);
-    animation: none;
-}
-
-.page-loader-content {
-    position: relative;
-    z-index: 1;
-    display: grid;
-    justify-items: center;
-    gap: 8px;
-    padding: 28px;
-    color: var(--primary);
-    text-align: center;
-    animation: page-loader-arrive 650ms cubic-bezier(.2, .75, .3, 1) both;
-}
-
-.page-loader-emblem {
-    position: relative;
-    display: grid;
-    width: min(240px, 72vw);
-    aspect-ratio: 16 / 9;
-    place-items: center;
-    margin-bottom: 8px;
-    padding: 12px 18px;
-    border: 1px solid rgb(146 64 14 / 16%);
-    border-radius: 18px;
-    background: linear-gradient(135deg, var(--primary-dk), var(--primary) 58%, var(--accent-dk));
-    box-shadow: 0 12px 26px rgb(146 64 14 / 20%);
-    animation: page-loader-arrive 600ms cubic-bezier(.2, .75, .3, 1) both;
-}
-
-.page-loader-emblem img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    animation: page-loader-pulse 2.2s ease-in-out infinite;
-}
-
-.page-loader-welcome {
-    color: var(--text-muted);
-    font-size: clamp(18px, 2.5vw, 22px);
-    font-weight: 700;
-    letter-spacing: .14em;
-    opacity: 0;
-    text-transform: uppercase;
-    animation: page-loader-text-arrive 400ms ease-out 180ms forwards;
-}
-
-.page-loader-message {
-    color: var(--text-muted);
-    font-size: 14px;
-    opacity: 0;
-    animation: page-loader-text-arrive 400ms ease-out 360ms forwards;
-}
-
-.page-loader-progress {
-    position: relative;
-    overflow: hidden;
-    width: min(220px, 70vw);
-    height: 5px;
-    margin-top: 12px;
-    border-radius: 999px;
-    background: rgb(180 83 9 / 16%);
-}
-
-.page-loader-progress-bar {
-    display: block;
-    width: 38%;
-    height: 100%;
-    border-radius: inherit;
-    background: linear-gradient(90deg, var(--primary-lt), var(--accent), var(--primary));
-    animation: page-loader-progress 1.15s ease-in-out infinite;
-    transition: width 300ms ease-out;
 }
 
 .transient-results-container {
@@ -307,28 +177,6 @@ html.has-page-loader .page-loader {
     animation-delay: 260ms;
 }
 
-@keyframes page-loader-arrive {
-    from {
-        opacity: 0;
-        transform: translateY(12px) scale(.96);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0) scale(1);
-    }
-}
-
-@keyframes page-loader-ambient {
-    from {
-        transform: translate3d(-16px, -8px, 0) scale(.94);
-    }
-
-    to {
-        transform: translate3d(20px, 14px, 0) scale(1.08);
-    }
-}
-
 @keyframes page-transition-enter {
     from {
         opacity: .45;
@@ -338,34 +186,6 @@ html.has-page-loader .page-loader {
     to {
         opacity: 1;
         transform: translateY(0);
-    }
-}
-
-@keyframes page-loader-text-arrive {
-    from {
-        opacity: 0;
-        transform: translateY(7px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-@keyframes page-loader-progress {
-    from {
-        transform: translateX(-150%);
-    }
-
-    to {
-        transform: translateX(350%);
-    }
-}
-
-@keyframes page-loader-pulse {
-    50% {
-        transform: scale(.92);
     }
 }
 
@@ -384,38 +204,14 @@ html.has-page-loader .page-loader {
         display: none;
     }
 
-    .page-loader::before,
-    .page-loader::after {
-        width: 58vw;
-        filter: blur(34px);
-    }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .page-loader,
-    html.has-page-loader .page-loader,
-    .page-loader.is-dismissed {
-        transition: none;
-    }
-
-    .page-loader-emblem img,
-    .page-loader-content,
-    .page-loader-emblem,
-    .page-loader-welcome,
-    .page-loader-message {
-        animation: none;
-        opacity: 1;
-    }
-
-    .page-loader::before,
-    .page-loader::after,
     .page-wrapper.is-entering > :not(style),
     .page-wrapper.is-entering > :not(style) * {
         animation: none;
     }
 
-    .page-loader.is-finishing .page-loader-progress-bar,
-    .page-loader-progress-bar,
     .transient-results-loading-indicator::after {
         animation: none;
         transition: none;

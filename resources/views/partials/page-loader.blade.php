@@ -1,23 +1,12 @@
 @php
-    $loaderCopy = match (true) {
-        request()->routeIs('public.transients') => [
-            'welcome' => 'Find a Baguio stay',
-            'message' => 'Browse transient homes across Baguio City.',
-        ],
-        request()->routeIs('public.house') => [
-            'welcome' => 'Explore this home',
-            'message' => 'See its spaces, amenities, and guest reviews.',
-        ],
-        request()->routeIs('public.unit') => [
-            'welcome' => 'Your stay starts here',
-            'message' => 'Take a closer look at this space.',
-        ],
-        default => [
-            'welcome' => 'Welcome to',
-            'message' => 'Discover your Baguio escape',
-        ],
+    $isLoginPage = request()->routeIs('login', 'accadmin.login');
+    $isLogoutLanding = request()->routeIs('home') && session('show_logout_loader', false);
+    $loaderGreeting = match (true) {
+        $isLoginPage => 'Welcome to',
+        $isLogoutLanding => 'See you again',
+        default => null,
     };
-    $minimumDisplayDuration = request()->routeIs('home') ? 1500 : 250;
+    $minimumDisplayDuration = $loaderGreeting ? 1500 : 0;
 @endphp
 
 <div
@@ -27,14 +16,15 @@
     data-finish-duration="300"
     data-transition-duration="650"
     role="status"
-    aria-label="{{ $loaderCopy['welcome'] }} MCTBS"
+    aria-label="{{ $loaderGreeting ? $loaderGreeting.' MCTBS' : 'MCTBS loading' }}"
 >
     <div class="page-loader-content">
-        <span class="page-loader-welcome">{{ $loaderCopy['welcome'] }}</span>
+        @if ($loaderGreeting)
+            <span class="page-loader-welcome">{{ $loaderGreeting }}</span>
+        @endif
         <span class="page-loader-emblem" aria-hidden="true">
             <img src="{{ asset('img/mctbs.png') }}" alt="">
         </span>
-        <span class="page-loader-message">{{ $loaderCopy['message'] }}</span>
         <span class="page-loader-progress" aria-hidden="true">
             <span class="page-loader-progress-bar"></span>
         </span>
