@@ -23,7 +23,7 @@
         <h2 class="management-section-title">{{ auth()->user()->role->name === 'Owner' ? 'Your Houses' : 'Assigned Houses' }}</h2>
         <div class="management-property-list">
             @forelse ($houses as $house)
-                <article class="management-property-card unit-card">
+                <article class="management-property-card management-house-card unit-card">
                     <div class="management-property-image">
                         @if ($house->cover_photo)
                             <img class="unit-card-img" src="{{ asset('storage/' . $house->cover_photo) }}" alt="{{ $house->name }} cover photo">

@@ -501,6 +501,15 @@ textarea { resize: vertical; min-height: 90px; }
 .availability-switch input:checked + .availability-slider::before { transform: translateX(18px); }
 .availability-switch input:focus-visible + .availability-slider { outline: 3px solid rgba(230,126,34,.3); outline-offset: 2px; }
 .availability-label { color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.management-house-card .management-property-image { overflow: hidden; aspect-ratio: 16 / 9; }
+.management-house-card .management-property-image .unit-card-img,
+.management-house-card .management-property-image .unit-card-img-placeholder { width: 100%; height: 100%; }
+.management-house-card .management-property-details { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; }
+.management-house-card .availability-control { flex-shrink: 0; padding: 7px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg); }
+.management-house-card .availability-label { min-width: 46px; text-align: left; }
+.management-house-card .house-card-meta { align-items: center; gap: 12px; }
+.management-house-card .management-property-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.management-house-card .management-property-actions .btn { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
 
 /* ── CALENDAR ── */
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
@@ -682,6 +691,11 @@ textarea { resize: vertical; min-height: 90px; }
   .management-property-details { gap: 10px; }
   .management-property-footer { align-items: flex-start; flex-direction: column; }
   .management-property-actions { width: 100%; }
+  .management-house-card .management-property-details { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .management-house-card .availability-control { justify-self: start; }
+  .management-house-card .house-card-meta { align-items: flex-start; gap: 12px; }
+  .management-house-card .management-property-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+  .management-house-card .management-property-actions .btn { padding-right: 10px; padding-left: 10px; font-size: 12px; }
 }
 
 /* ── CALENDAR TOOLTIP ── */
