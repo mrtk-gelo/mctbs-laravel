@@ -273,7 +273,8 @@ test('staff can proceed directly when declared headcount is correct without indi
         ->assertSee('value="1"', false)
         ->assertSee('value="0"', false)
         ->assertSee('Senior/PWD Verification')
-        ->assertSee('Confirm Details & Complete Check-in');
+        ->assertSee('Confirm Details & Complete Check-in')
+        ->assertSee('class="btn btn-success">Confirm Details &amp; Complete Check-in', false);
 
     $this->post(route('staff.bookings.check-in', $booking->booking_id), [
         'guest_details_confirmed' => '1',
@@ -319,7 +320,7 @@ test('owner can complete an early check-in while preserving the scheduled dates'
 
     $this->get(route('owner.dashboard'))
         ->assertSee('Early check-in is available at your discretion.')
-        ->assertSee('Confirm early check-in');
+        ->assertSee('class="btn btn-success">Confirm early check-in', false);
 
     $this->post(route('owner.bookings.check-in', $booking->booking_id), [
         'guest_details_confirmed' => '1',

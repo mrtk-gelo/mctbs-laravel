@@ -139,7 +139,7 @@
                 </label>
                 <div class="arrival-review-actions">
                     <button type="button" class="btn btn-outline" data-close-arrival-review>Cancel</button>
-                    <button type="submit" class="btn btn-primary">{{ $booking->isCheckInDateReached() ? 'Confirm and check in' : 'Confirm early check-in' }}</button>
+                    <button type="submit" class="btn btn-success">{{ $booking->isCheckInDateReached() ? 'Confirm and check in' : 'Confirm early check-in' }}</button>
                 </div>
             </form>
         @else

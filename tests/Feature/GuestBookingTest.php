@@ -5963,7 +5963,7 @@ test('guest check-in page supports confirmed and checked-in bookings while check
         ->assertSee('Add Amenities')
         ->assertSee('View Booking Details')
         ->assertSee('Send Feedback')
-        ->assertSee('Check-out')
+        ->assertSee('class="btn btn-success">Check-out</a>', false)
         ->assertDontSee('Close')
         ->assertDontSee('Guest Count')
         ->assertDontSee('Total reported guests')
