@@ -30,10 +30,10 @@
     aria-label="{{ $loaderCopy['welcome'] }} MCTBS"
 >
     <div class="page-loader-content">
+        <span class="page-loader-welcome">{{ $loaderCopy['welcome'] }}</span>
         <span class="page-loader-emblem" aria-hidden="true">
             <img src="{{ asset('img/mctbs.png') }}" alt="">
         </span>
-        <span class="page-loader-welcome">{{ $loaderCopy['welcome'] }}</span>
         <span class="page-loader-message">{{ $loaderCopy['message'] }}</span>
         <span class="page-loader-progress" aria-hidden="true">
             <span class="page-loader-progress-bar"></span>

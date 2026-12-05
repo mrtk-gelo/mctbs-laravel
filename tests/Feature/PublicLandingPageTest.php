@@ -15,6 +15,10 @@ test('the public home contains home and transient sections and returns ajax list
         ->assertSee('Welcome to')
         ->assertSee('src="'.asset('img/mctbs.png').'"', false)
         ->assertSee('Discover your Baguio escape')
+        ->assertSeeInOrder([
+            '<span class="page-loader-welcome">Welcome to</span>',
+            '<span class="page-loader-emblem" aria-hidden="true">',
+        ], false)
         ->assertDontSee('data-page-loader-skip', false)
         ->assertSee('page-loader-progress-bar', false)
         ->assertSee('data-minimum-duration="1500"', false)
