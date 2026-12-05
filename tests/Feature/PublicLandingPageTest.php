@@ -15,6 +15,9 @@ test('the public home contains home and transient sections and returns ajax list
         ->assertSee('Welcome to')
         ->assertSee('MCTBS')
         ->assertSee('Discover your Baguio escape')
+        ->assertSee('data-minimum-duration="1100"', false)
+        ->assertSee('data-search-loading', false)
+        ->assertSee('Updating transient homes')
         ->assertSee('data-scroll-section="home"', false)
         ->assertSee('data-scroll-section="transients"', false)
         ->assertSee('data-scroll-nav="transients"', false)
@@ -25,8 +28,58 @@ test('the public home contains home and transient sections and returns ajax list
         ->get(route('home', ['q' => 'Baguio']))
         ->assertOk()
         ->assertDontSee('data-page-loader', false)
+        ->assertDontSee('data-search-loading', false)
         ->assertSee('id="transient-results"', false)
         ->assertDontSee('<x-shell', false);
+});
+
+test('public transient browsing pages show route-specific loaders without delaying navigation', function () {
+    $owner = User::create([
+        'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
+        'first_name' => 'Browse',
+        'last_name' => 'Owner',
+        'email' => 'browse-owner@example.com',
+        'password' => 'OwnerPass123!',
+        'is_active' => true,
+    ]);
+    $house = TransientHouse::create([
+        'owner_id' => $owner->user_id,
+        'name' => 'Loader House',
+        'address' => '1 Loader Road',
+        'city' => 'Baguio',
+        'contact_number' => '5551234',
+        'is_active' => true,
+    ]);
+    $unit = Unit::create([
+        'house_id' => $house->house_id,
+        'unit_type' => 'Loader Unit',
+        'capacity' => 2,
+        'price' => 1000,
+        'status' => 'Available',
+    ]);
+
+    $this->get(route('public.transients'))
+        ->assertSee('data-page-loader', false)
+        ->assertSee('Find a Baguio stay')
+        ->assertSee('Browse transient homes across Baguio City.')
+        ->assertSee('data-minimum-duration="0"', false);
+
+    $this->get(route('public.house', $house))
+        ->assertSee('data-page-loader', false)
+        ->assertSee('Explore this home')
+        ->assertSee('See its spaces, amenities, and guest reviews.')
+        ->assertSee('data-minimum-duration="0"', false);
+
+    $this->get(route('public.unit', $unit))
+        ->assertSee('data-page-loader', false)
+        ->assertSee('Your stay starts here')
+        ->assertSee('Take a closer look at this space.')
+        ->assertSee('data-minimum-duration="0"', false);
+
+    $this->withHeader('X-Requested-With', 'XMLHttpRequest')
+        ->get(route('public.transients', ['q' => 'Baguio']))
+        ->assertDontSee('data-page-loader', false)
+        ->assertSee('id="transient-results"', false);
 });
 
 test('guest navigation places transient browsing before bookings and keeps bookings outside the home sections', function () {

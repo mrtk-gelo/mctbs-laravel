@@ -1,4 +1,7 @@
 @props(['title' => 'MCTBS', 'footer' => false, 'chatUnit' => null, 'chatHouse' => null])
+@php
+    $isPublicBrowsingPage = request()->routeIs('home', 'public.transients', 'public.house', 'public.unit');
+@endphp
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -16,6 +19,10 @@
 </head>
 <body>
 
+@if ($isPublicBrowsingPage)
+    @include('partials.page-loader')
+@endif
+
 {{ $nav }}
 
 <div class="page-wrapper">
@@ -28,7 +35,6 @@
     $chatRole = auth()->user()?->role?->name;
     $isGuestUser = $chatRole === 'Guest';
     $canUseChat = in_array($chatRole, ['Guest', 'Owner', 'Staff'], true);
-    $isPublicBrowsingPage = request()->routeIs('home', 'public.transients', 'public.house', 'public.unit');
     $isConversationPage = request()->routeIs(
         'guest.conversations.*',
         'owner.conversations.*',

@@ -1,17 +1,6 @@
 <x-shell title="Welcome | MCTBS" :footer="true">
     <x-slot:nav>@include('partials.nav', ['activePage' => 'home'])</x-slot:nav>
 
-    <div class="page-loader" data-page-loader role="status" aria-label="Welcome to MCTBS">
-        <div class="page-loader-content">
-            <span class="page-loader-emblem" aria-hidden="true">
-                <img src="{{ asset('img/mctbs-mark.png') }}" alt="">
-            </span>
-            <span class="page-loader-welcome">Welcome to</span>
-            <strong class="page-loader-brand">MCTBS</strong>
-            <span class="page-loader-message">Discover your Baguio escape</span>
-        </div>
-    </div>
-
     <section
         class="hero hero-home"
         id="home"
@@ -36,7 +25,7 @@
             <p>Find comfortable stays across Baguio with a refined search experience and beautifully presented listings.</p>
         </div>
         <div class="transients-search-card">
-            <form method="GET" action="{{ route('home') }}" class="google-search-bar" data-ajax-search data-results="#transient-results">
+            <form method="GET" action="{{ route('home') }}" class="google-search-bar" data-ajax-search data-results="#transient-results" data-loading="#transient-results-loading">
                 <div class="search-input-wrapper">
                     <input type="text" name="q" value="{{ $search }}" maxlength="100" placeholder="Search houses, locations, or descriptions..." aria-label="Search transient houses, locations, or descriptions">
                     <i class="fa fa-search search-icon"></i>
@@ -46,7 +35,10 @@
             <p class="alert alert-danger mt-2" data-search-error hidden></p>
         </div>
         <div class="transient-home-results">
-            @include('public.partials.transient-results')
+            <div class="transient-results-container">
+                @include('public.partials.transient-results')
+                @include('public.partials.transient-results-loading')
+            </div>
         </div>
     </section>
 </x-shell>

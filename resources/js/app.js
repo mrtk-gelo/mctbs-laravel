@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.documentElement.classList.add('has-page-loader');
         const minimumDisplayDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches
             ? 0
-            : 1100;
+            : Number(pageLoader.dataset.minimumDuration);
         const loaderShownAt = performance.now();
         let isDismissalScheduled = false;
         const dismissPageLoader = () => {
@@ -698,6 +698,9 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-ajax-search]').forEach((form) => {
         const input = form.querySelector('input[name="q"]');
         const results = document.querySelector(form.dataset.results);
+        const loadingIndicator = form.dataset.loading
+            ? document.querySelector(form.dataset.loading)
+            : null;
         const status = form.querySelector('[data-search-status]');
         const error = form.querySelector('[data-search-error]');
         let timer;
@@ -712,6 +715,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const requestController = new AbortController();
             controller = requestController;
             form.setAttribute('aria-busy', 'true');
+            results.setAttribute('aria-busy', 'true');
+            if (loadingIndicator) {
+                loadingIndicator.hidden = false;
+            }
             if (error) {
                 error.hidden = true;
                 error.textContent = '';
@@ -769,6 +776,10 @@ document.addEventListener('DOMContentLoaded', () => {
             } finally {
                 if (controller === requestController) {
                     form.removeAttribute('aria-busy');
+                    results.removeAttribute('aria-busy');
+                    if (loadingIndicator) {
+                        loadingIndicator.hidden = true;
+                    }
                 }
             }
         };
