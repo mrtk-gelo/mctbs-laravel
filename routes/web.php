@@ -390,6 +390,7 @@ Route::middleware(['auth', 'role:staff'])->prefix('staff')->name('staff.')->grou
     Route::post('/guests/{bookingId}/amenities', [BookingWorkflowController::class, 'addBookingAddons'])->name('guests.addons.store');
     Route::post('/guests/{bookingId}/amenities/{addonId}/quantity', [BookingWorkflowController::class, 'adjustBookingAddonQuantity'])->whereNumber('addonId')->name('guests.addons.quantity');
     Route::post('/guests/{bookingId}/feedback', [BookingWorkflowController::class, 'sendFeedbackRequest'])->name('guests.feedback.send');
+    Route::delete('/bookings/{bookingId}/feedback', [BookingWorkflowController::class, 'removeFeedback'])->name('bookings.feedback.destroy');
     Route::post('/bookings/{bookingId}/checkout/damages', [BookingWorkflowController::class, 'addCheckoutDamages'])->name('bookings.checkout.damages.store');
     Route::post('/bookings/{bookingId}/damage-reports/{damageId}/settlement', [BookingWorkflowController::class, 'recordDamageSettlement'])
         ->whereNumber('damageId')

@@ -2,6 +2,7 @@
 
 use App\Models\Booking;
 use App\Models\Feedback;
+use App\Models\Invitation;
 use App\Models\Review;
 use App\Models\Role;
 use App\Models\TransientHouse;
@@ -288,8 +289,8 @@ it('prevents owners from removing feedback on another owner property', function 
     expect(Review::query()->where('booking_id', $booking->booking_id)->exists())->toBeFalse();
 });
 
-it('prevents staff and guests from using the owner feedback removal route', function () {
-    ['guest' => $guest, 'booking' => $booking, 'unit' => $unit] = makeFeedbackScenario();
+it('allows assigned staff to remove feedback for their house', function () {
+    ['owner' => $owner, 'house' => $house, 'guest' => $guest, 'unit' => $unit, 'booking' => $booking, 'token' => $token] = makeFeedbackScenario();
     Review::create([
         'booking_id' => $booking->booking_id,
         'unit_id' => $unit->unit_id,
@@ -297,19 +298,89 @@ it('prevents staff and guests from using the owner feedback removal route', func
         'rating' => 2,
         'comment' => 'Keep this feedback.',
     ]);
+    Feedback::create([
+        'booking_id' => $booking->booking_id,
+        'unit_id' => $unit->unit_id,
+        'user_id' => $guest->user_id,
+        'rating' => 2,
+        'review' => 'Keep this legacy feedback.',
+        'status' => 'Submitted',
+    ]);
 
+    $staffRoleId = Role::query()->where('name', 'Staff')->firstOrFail()->role_id;
     $staff = User::create([
-        'role_id' => Role::query()->where('name', 'Staff')->firstOrFail()->role_id,
+        'role_id' => $staffRoleId,
         'first_name' => 'Property',
         'last_name' => 'Staff',
         'email' => 'feedback-staff@example.com',
         'password' => 'StaffPass123!',
         'is_active' => true,
     ]);
+    Invitation::create([
+        'invited_by' => $owner->user_id,
+        'house_id' => $house->house_id,
+        'role_id' => $staffRoleId,
+        'email' => $staff->email,
+        'token' => 'feedback-staff-assignment',
+        'used_at' => now(),
+        'expires_at' => now()->addDay(),
+    ]);
 
     $this->actingAs($staff)
-        ->delete(route('owner.bookings.feedback.destroy', $booking->booking_id))
-        ->assertForbidden();
+        ->get(route('staff.bookings.show', $booking->booking_id))
+        ->assertSee('Remove Feedback');
+
+    $this->delete(route('staff.bookings.feedback.destroy', $booking->booking_id))
+        ->assertRedirect()
+        ->assertSessionHas('success', 'The guest feedback and ratings were removed.');
+
+    expect(Review::query()->where('booking_id', $booking->booking_id)->exists())->toBeFalse()
+        ->and(Feedback::query()->where('booking_id', $booking->booking_id)->exists())->toBeFalse();
+
+    $booking->refresh();
+    expect($booking->feedback_token)->toBeNull()
+        ->and($booking->feedback_token_expires_at)->toBeNull();
+});
+
+it('prevents staff from removing feedback for another owner property', function () {
+    ['booking' => $booking] = makeFeedbackScenario();
+    ['owner' => $owner, 'house' => $house] = makeFeedbackScenario();
+
+    $staffRoleId = Role::query()->where('name', 'Staff')->firstOrFail()->role_id;
+    $staff = User::create([
+        'role_id' => $staffRoleId,
+        'first_name' => 'Property',
+        'last_name' => 'Staff',
+        'email' => 'other-house-feedback-staff@example.com',
+        'password' => 'StaffPass123!',
+        'is_active' => true,
+    ]);
+    Invitation::create([
+        'invited_by' => $owner->user_id,
+        'house_id' => $house->house_id,
+        'role_id' => $staffRoleId,
+        'email' => $staff->email,
+        'token' => 'other-house-feedback-staff-assignment',
+        'used_at' => now(),
+        'expires_at' => now()->addDay(),
+    ]);
+
+    $this->actingAs($staff)
+        ->delete(route('staff.bookings.feedback.destroy', $booking->booking_id))
+        ->assertNotFound();
+
+    expect(Review::query()->where('booking_id', $booking->booking_id)->exists())->toBeFalse();
+});
+
+it('prevents guests from removing feedback', function () {
+    ['guest' => $guest, 'unit' => $unit, 'booking' => $booking] = makeFeedbackScenario();
+    Review::create([
+        'booking_id' => $booking->booking_id,
+        'unit_id' => $unit->unit_id,
+        'user_id' => $guest->user_id,
+        'rating' => 2,
+        'comment' => 'Keep this feedback.',
+    ]);
 
     $this->actingAs($guest)
         ->delete(route('owner.bookings.feedback.destroy', $booking->booking_id))

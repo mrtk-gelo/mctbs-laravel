@@ -1362,7 +1362,7 @@ class BookingWorkflowController extends Controller
 
     public function removeFeedback(Request $request, int $bookingId, BookingWorkflowService $workflow): RedirectResponse
     {
-        abort_unless($request->user()->role?->name === 'Owner', 404);
+        abort_unless(in_array($request->user()->role?->name, ['Owner', 'Staff'], true), 404);
 
         $booking = Booking::query()
             ->with('unit.house')
