@@ -599,13 +599,26 @@ class BookingService
 
     /**
      * @param  array<int, array{check_in: string, check_out: string}>  $stayRanges
-     * @return array<string, int|float|string>
+     * @return array{
+     *     nights: int,
+     *     pricing_mode: string,
+     *     pricing_tiers: array<int, array<string, mixed>>|null,
+     *     pricing_tier_type: string|null,
+     *     nightly_rate: float,
+     *     room_subtotal: float,
+     *     extra_guest_count: int,
+     *     extra_guest_fee: float,
+     *     extra_guest_total: float,
+     *     total: float
+     * }
      */
     private function calculateStayRanges(Unit $unit, array $stayRanges, int $payingGuestCount): array
     {
         $pricing = [
             'nights' => 0,
             'pricing_mode' => $unit->pricing_mode ?? 'Per Unit',
+            'pricing_tiers' => $unit->pricing_tiers,
+            'pricing_tier_type' => null,
             'nightly_rate' => (float) $unit->price,
             'room_subtotal' => 0.0,
             'extra_guest_count' => 0,
@@ -622,6 +635,9 @@ class BookingService
                 $payingGuestCount
             );
             $pricing['nights'] += $stayPricing['nights'];
+            $pricing['pricing_tiers'] = $stayPricing['pricing_tiers'];
+            $pricing['pricing_tier_type'] = $stayPricing['pricing_tier_type'];
+            $pricing['nightly_rate'] = $stayPricing['nightly_rate'];
             $pricing['room_subtotal'] += $stayPricing['room_subtotal'];
             $pricing['extra_guest_count'] = $stayPricing['extra_guest_count'];
             $pricing['extra_guest_total'] += $stayPricing['extra_guest_total'];

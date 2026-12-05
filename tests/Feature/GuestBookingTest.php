@@ -672,6 +672,8 @@ test('Per Unit shares distribute the remainder to the final paying guest', funct
         ->all();
 
     expect($booking->room_subtotal)->toBe('50.00')
+        ->and($booking->pricing_tiers)->toBeNull()
+        ->and($booking->pricing_tier_type)->toBeNull()
         ->and($booking->extra_guest_count)->toBe(2)
         ->and($booking->extra_guest_total)->toBe('50.00')
         ->and($booking->total_price)->toBe('100.00')
