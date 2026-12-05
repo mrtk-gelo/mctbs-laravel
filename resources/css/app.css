@@ -49,25 +49,23 @@ html.has-page-loader .page-loader {
 .page-loader-emblem {
     position: relative;
     display: grid;
-    width: 96px;
-    height: 96px;
+    width: min(240px, 72vw);
+    aspect-ratio: 16 / 9;
     place-items: center;
-    margin-bottom: 7px;
+    margin-bottom: 8px;
+    padding: 12px 18px;
+    border: 1px solid rgb(146 64 14 / 16%);
+    border-radius: 18px;
+    background: linear-gradient(135deg, var(--primary-dk), var(--primary) 58%, var(--accent-dk));
+    box-shadow: 0 12px 26px rgb(146 64 14 / 20%);
     animation: page-loader-arrive 600ms cubic-bezier(.2, .75, .3, 1) both;
 }
 
 .page-loader-emblem img {
-    width: 62px;
-    height: 62px;
+    width: 100%;
+    height: 100%;
     object-fit: contain;
-    animation: page-loader-pulse 1.8s ease-in-out infinite;
-}
-
-.page-loader-brand {
-    font-size: clamp(32px, 8vw, 42px);
-    font-weight: 800;
-    letter-spacing: .16em;
-    line-height: 1.05;
+    animation: page-loader-pulse 2.2s ease-in-out infinite;
 }
 
 .page-loader-welcome {

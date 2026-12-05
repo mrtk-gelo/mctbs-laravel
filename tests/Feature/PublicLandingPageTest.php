@@ -13,7 +13,7 @@ test('the public home contains home and transient sections and returns ajax list
         ->assertOk()
         ->assertSee('data-page-loader', false)
         ->assertSee('Welcome to')
-        ->assertSee('MCTBS')
+        ->assertSee('src="'.asset('img/mctbs.png').'"', false)
         ->assertSee('Discover your Baguio escape')
         ->assertSee('page-loader-progress-bar', false)
         ->assertSee('data-minimum-duration="1100"', false)
