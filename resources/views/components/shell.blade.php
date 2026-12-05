@@ -1,6 +1,12 @@
-@props(['title' => 'MCTBS', 'footer' => false, 'chatUnit' => null, 'chatHouse' => null])
+@props(['title' => 'MCTBS', 'footer' => false, 'chatUnit' => null, 'chatHouse' => null, 'preloadImage' => null])
 @php
     $isPublicBrowsingPage = request()->routeIs('home', 'public.transients', 'public.house', 'public.unit');
+    $referer = request()->headers->get('referer');
+    $refererHost = $referer ? parse_url($referer, PHP_URL_HOST) : null;
+    $isSameSiteNavigation = is_string($refererHost)
+        && strcasecmp($refererHost, request()->getHost()) === 0;
+    $shouldShowPageLoader = (request()->routeIs('home') && ! $isSameSiteNavigation)
+        || session()->has('page_loader_flow');
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -22,7 +28,7 @@
 </head>
 <body>
 
-@if ($isPublicBrowsingPage)
+@if ($shouldShowPageLoader)
     @include('partials.page-loader')
 @endif
 
