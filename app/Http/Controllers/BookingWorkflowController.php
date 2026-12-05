@@ -1360,6 +1360,27 @@ class BookingWorkflowController extends Controller
         return $redirect->with('success', 'The feedback link was emailed to the guest.');
     }
 
+    public function removeFeedback(Request $request, int $bookingId, BookingWorkflowService $workflow): RedirectResponse
+    {
+        abort_unless($request->user()->role?->name === 'Owner', 404);
+
+        $booking = Booking::query()
+            ->with('unit.house')
+            ->findOrFail($bookingId);
+        abort_unless($workflow->canManageHouse($request->user(), $booking->unit->house), 404);
+
+        DB::transaction(function () use ($booking): void {
+            $booking->review()->delete();
+            $booking->legacyFeedback()->delete();
+            $booking->update([
+                'feedback_token' => null,
+                'feedback_token_expires_at' => null,
+            ]);
+        });
+
+        return back()->with('success', 'The guest feedback and ratings were removed.');
+    }
+
     public function archive(Request $request, int $bookingId, BookingWorkflowService $workflow): RedirectResponse
     {
         $validated = $request->validate([
