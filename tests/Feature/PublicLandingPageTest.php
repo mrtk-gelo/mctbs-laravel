@@ -11,6 +11,8 @@ uses(RefreshDatabase::class);
 test('the public home contains home and transient sections and returns ajax listing results', function () {
     $this->get(route('home'))
         ->assertOk()
+        ->assertSee('data-page-loader', false)
+        ->assertSee('Preparing your Baguio escape')
         ->assertSee('data-scroll-section="home"', false)
         ->assertSee('data-scroll-section="transients"', false)
         ->assertSee('data-scroll-nav="transients"', false)
@@ -20,6 +22,7 @@ test('the public home contains home and transient sections and returns ajax list
     $this->withHeader('X-Requested-With', 'XMLHttpRequest')
         ->get(route('home', ['q' => 'Baguio']))
         ->assertOk()
+        ->assertDontSee('data-page-loader', false)
         ->assertSee('id="transient-results"', false)
         ->assertDontSee('<x-shell', false);
 });

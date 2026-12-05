@@ -1,6 +1,32 @@
 import './bootstrap';
 
 document.addEventListener('DOMContentLoaded', () => {
+    const pageLoader = document.querySelector('[data-page-loader]');
+
+    if (pageLoader) {
+        document.documentElement.classList.add('has-page-loader');
+        let isDismissed = false;
+        const dismissPageLoader = () => {
+            if (isDismissed) {
+                return;
+            }
+
+            isDismissed = true;
+            pageLoader.classList.add('is-dismissed');
+            window.setTimeout(() => pageLoader.remove(), 350);
+        };
+
+        if (document.readyState === 'complete') {
+            dismissPageLoader();
+        } else {
+            const fallbackTimer = window.setTimeout(dismissPageLoader, 4000);
+            window.addEventListener('load', () => {
+                window.clearTimeout(fallbackTimer);
+                dismissPageLoader();
+            }, { once: true });
+        }
+    }
+
     const navigationEntry = performance.getEntriesByType('navigation')[0];
     const scrollPositionKey = () => `mctbs-scroll:${window.location.pathname}${window.location.search}`;
 

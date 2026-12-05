@@ -1,6 +1,16 @@
 <x-shell title="Welcome | MCTBS" :footer="true">
     <x-slot:nav>@include('partials.nav', ['activePage' => 'home'])</x-slot:nav>
 
+    <div class="page-loader" data-page-loader role="status" aria-label="Loading MCTBS">
+        <div class="page-loader-content">
+            <span class="page-loader-emblem" aria-hidden="true">
+                <img src="{{ asset('img/mctbs-mark.png') }}" alt="">
+            </span>
+            <strong class="page-loader-brand">MCTBS</strong>
+            <span class="page-loader-message">Preparing your Baguio escape</span>
+        </div>
+    </div>
+
     <section
         class="hero hero-home"
         id="home"
