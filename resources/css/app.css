@@ -3552,6 +3552,30 @@ select:focus-visible {
     color: var(--text-muted);
 }
 
+.profile-page .form-row {
+    gap: 20px;
+}
+
+.profile-page .form-hint,
+.profile-page .form-error {
+    margin-top: 8px;
+}
+
+.profile-page .form-error {
+    line-height: 1.45;
+}
+
+.profile-settings-form input:not([type="checkbox"]) {
+    transition: border-color .15s, box-shadow .15s;
+}
+
+.profile-settings-form input:not([type="checkbox"]):focus-visible {
+    outline: 2px solid rgb(180 83 9 / 24%);
+    outline-offset: 2px;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgb(180 83 9 / 10%);
+}
+
 .calendar-unit-list {
     max-height: none;
     overflow: visible;
