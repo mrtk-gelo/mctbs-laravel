@@ -75,7 +75,7 @@
         @endif
 
         @php
-            $nights = max(1, $booking->check_in->diffInDays($booking->check_out));
+            $nights = $booking->stayNights();
             $activeGuests = $booking->activeGuests;
             $payingGuestCount = $activeGuests->isNotEmpty()
                 ? $activeGuests->where('is_free_child', false)->count()
@@ -94,8 +94,11 @@
                 <div class="card-body">
                     <div class="fw-bold">{{ $booking->unit->unit_type }}</div>
                     <div class="text-muted fs-sm mb-3">{{ $booking->unit->house->name }} — {{ $booking->unit->house->city }}</div>
-                    <div class="flex-between mb-2"><span>Check-in</span><strong>{{ $booking->check_in->format('M j, Y') }}</strong></div>
-                    <div class="flex-between mb-2"><span>Check-out</span><strong>{{ $booking->check_out->format('M j, Y') }}</strong></div>
+                    <div class="mb-2"><span class="text-muted">Stay periods</span>
+                        @foreach ($booking->stayRanges() as $stayIndex => $stayRange)
+                            <strong class="d-block">Stay {{ $stayIndex + 1 }}: {{ \Carbon\Carbon::parse($stayRange['check_in'])->format('M j, Y') }} – {{ \Carbon\Carbon::parse($stayRange['check_out'])->format('M j, Y') }}</strong>
+                        @endforeach
+                    </div>
                     <div class="flex-between mb-2"><span>Nights</span><strong>{{ $nights }}</strong></div>
                     <div class="flex-between mb-2"><span>Guests</span><strong>{{ $booking->adult_count + $booking->child_count }}</strong></div>
                     <hr class="divider">

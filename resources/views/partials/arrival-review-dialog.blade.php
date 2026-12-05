@@ -42,7 +42,7 @@
             </div>
             <div class="arrival-review-detail">
                 <span>Arrival date</span>
-                <strong>{{ $booking->check_in->format('M j, Y') }}</strong>
+                <strong>{{ $booking->nextStay?->check_in->format('M j, Y') ?? $booking->check_in->format('M j, Y') }}</strong>
             </div>
             <div class="arrival-review-detail">
                 <span>Headcount</span>

@@ -5,12 +5,14 @@
             'title' => 'Add-on Amenities',
             'name_label' => 'Name',
             'items' => $addons,
+            'has_price' => true,
         ],
         [
             'field' => 'damage_items',
-            'title' => 'Damage Policies',
+            'title' => 'Affected Item Catalog',
             'name_label' => 'Item name',
             'items' => $damageItems,
+            'has_price' => false,
         ],
     ];
 @endphp
@@ -22,7 +24,13 @@
     @endphp
     <div class="form-group" data-unit-item-group>
         <h3>{{ $section['title'] }}</h3>
-        <p class="form-hint">Optional. Add as many rows as needed.</p>
+        <p class="form-hint">
+            @if ($field === 'damage_items')
+                Optional item names help owners identify affected property; they do not set a penalty or automatic charge.
+            @else
+                Optional. Add as many rows as needed.
+            @endif
+        </p>
         <div data-unit-item-list>
             @foreach ($items as $index => $item)
                 <div class="form-row" data-unit-item-row data-index="{{ $index }}">
@@ -33,6 +41,7 @@
                             <p class="form-hint text-danger">{{ $message }}</p>
                         @enderror
                     </div>
+                    @if ($section['has_price'])
                     <div class="form-group" style="flex:1">
                         <label class="required" for="{{ $field }}_{{ $index }}_price">Price (₱)</label>
                         <input id="{{ $field }}_{{ $index }}_price" type="number" name="{{ $field }}[{{ $index }}][price]" value="{{ $item['price'] }}" min="0" step="0.01" required>
@@ -40,6 +49,7 @@
                             <p class="form-hint text-danger">{{ $message }}</p>
                         @enderror
                     </div>
+                    @endif
                     <div class="form-group" style="align-self:flex-end">
                         <button type="button" class="btn btn-outline" data-remove-unit-item>Remove</button>
                     </div>
@@ -56,10 +66,12 @@
                     <label class="required" for="{{ $field }}___INDEX___name">{{ $section['name_label'] }}</label>
                     <input id="{{ $field }}___INDEX___name" type="text" name="{{ $field }}[__INDEX__][name]" maxlength="100" required>
                 </div>
+                @if ($section['has_price'])
                 <div class="form-group" style="flex:1">
                     <label class="required" for="{{ $field }}___INDEX___price">Price (₱)</label>
                     <input id="{{ $field }}___INDEX___price" type="number" name="{{ $field }}[__INDEX__][price]" min="0" step="0.01" required>
                 </div>
+                @endif
                 <div class="form-group" style="align-self:flex-end">
                     <button type="button" class="btn btn-outline" data-remove-unit-item>Remove</button>
                 </div>

@@ -505,7 +505,6 @@ class HouseController extends Controller
             'addons.*.price' => ['required', 'numeric', 'min:0'],
             'damage_items' => ['sometimes', 'array'],
             'damage_items.*.name' => ['required', 'string', 'max:100'],
-            'damage_items.*.price' => ['required', 'numeric', 'min:0'],
             'photos' => ['nullable', 'array', 'max:10'],
             'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
         ]);
@@ -523,6 +522,10 @@ class HouseController extends Controller
         $data['extra_guest_fee'] ??= 0;
         $addons = $data['addons'] ?? [];
         $damageItems = $data['damage_items'] ?? [];
+        $damageItems = array_map(fn (array $item): array => [
+            'name' => $item['name'],
+            'price' => 0,
+        ], $damageItems);
         $photos = $data['photos'] ?? [];
         unset($data['addons'], $data['damage_items'], $data['photos']);
 
@@ -571,7 +574,6 @@ class HouseController extends Controller
             'addons.*.price' => ['required', 'numeric', 'min:0'],
             'damage_items' => ['sometimes', 'array'],
             'damage_items.*.name' => ['required', 'string', 'max:100'],
-            'damage_items.*.price' => ['required', 'numeric', 'min:0'],
             'photos' => ['nullable', 'array', 'max:10'],
             'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
             'remove_photos' => ['nullable', 'array', 'max:10'],
@@ -591,6 +593,10 @@ class HouseController extends Controller
         $data['extra_guest_fee'] ??= $unit->extra_guest_fee ?? 0;
         $addons = $data['addons'] ?? [];
         $damageItems = $data['damage_items'] ?? [];
+        $damageItems = array_map(fn (array $item): array => [
+            'name' => $item['name'],
+            'price' => 0,
+        ], $damageItems);
         $photos = $data['photos'] ?? [];
         $removePhotoIds = array_unique(array_map('intval', $data['remove_photos'] ?? []));
         unset($data['addons'], $data['damage_items'], $data['photos'], $data['remove_photos']);

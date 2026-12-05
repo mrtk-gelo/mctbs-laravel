@@ -44,8 +44,8 @@
                                     <td><strong>#{{ $booking->booking_id }}</strong><br><span class="badge badge-pending">Pending</span></td>
                                     <td>{{ $booking->displayGuestName() }}@if ($booking->displayGuestEmail())<br><span class="text-muted fs-sm">{{ $booking->displayGuestEmail() }}</span>@endif</td>
                                     <td>{{ $booking->unit->unit_type }}<br><span class="text-muted fs-sm">{{ $booking->unit->house->name }}</span></td>
-                                    <td>{{ $booking->check_in->format('M j, Y') }}</td>
-                                    <td>{{ $booking->check_out->format('M j, Y') }}</td>
+                                    <td>@foreach ($booking->stayRanges() as $stayRange){{ \Carbon\Carbon::parse($stayRange['check_in'])->format('M j, Y') }}@if (! $loop->last)<br>@endif @endforeach</td>
+                                    <td>@foreach ($booking->stayRanges() as $stayRange){{ \Carbon\Carbon::parse($stayRange['check_out'])->format('M j, Y') }}@if (! $loop->last)<br>@endif @endforeach</td>
                                     <td>{{ $booking->adult_count + $booking->child_count }}</td>
                                     <td>₱{{ number_format($booking->amountDueBeforeCheckout(), 2) }}</td>
                                     <td>{{ $booking->created_at->format('M j, Y') }}</td>
@@ -83,8 +83,8 @@
                                     <td><strong>#{{ $booking->booking_id }}</strong><br><span class="badge {{ $acceptedBadge }}">{{ \App\Support\BookingStatus::canonical($booking->status) }}</span></td>
                                     <td>{{ $booking->displayGuestName() }}</td>
                                     <td>{{ $booking->unit->unit_type }}<br><span class="text-muted fs-sm">{{ $booking->unit->house->name }}</span></td>
-                                    <td>{{ $booking->check_in->format('M j, Y') }}</td>
-                                    <td>{{ $booking->check_out->format('M j, Y') }}</td>
+                                    <td>@foreach ($booking->stayRanges() as $stayRange){{ \Carbon\Carbon::parse($stayRange['check_in'])->format('M j, Y') }}@if (! $loop->last)<br>@endif @endforeach</td>
+                                    <td>@foreach ($booking->stayRanges() as $stayRange){{ \Carbon\Carbon::parse($stayRange['check_out'])->format('M j, Y') }}@if (! $loop->last)<br>@endif @endforeach</td>
                                     <td>₱{{ number_format($booking->amountDueBeforeCheckout(), 2) }}</td>
                                     <td>@if ($latestPayment)<span class="badge {{ $paymentBadge }}">{{ $latestPayment->payment_status }}</span>@else<span class="badge badge-unpaid">Unpaid</span>@endif</td>
                                     <td>
@@ -156,8 +156,8 @@
                                         </td>
                                         <td>{{ $booking->displayGuestName() }}</td>
                                         <td>{{ $booking->unit->unit_type }}<br><span class="text-muted fs-sm">{{ $booking->unit->house->name }}</span></td>
-                                        <td>{{ $booking->check_in->format('M j, Y') }}</td>
-                                        <td>{{ $booking->check_out->format('M j, Y') }}</td>
+                                        <td>@foreach ($booking->stayRanges() as $stayRange){{ \Carbon\Carbon::parse($stayRange['check_in'])->format('M j, Y') }}@if (! $loop->last)<br>@endif @endforeach</td>
+                                        <td>@foreach ($booking->stayRanges() as $stayRange){{ \Carbon\Carbon::parse($stayRange['check_out'])->format('M j, Y') }}@if (! $loop->last)<br>@endif @endforeach</td>
                                         <td>₱{{ number_format($booking->amountDueBeforeCheckout(), 2) }}</td>
                                         <td>
                                             @include('bookings.partials.status-indicator', [
@@ -202,8 +202,8 @@
                                     <td><strong>#{{ $booking->booking_id }}</strong></td>
                                     <td>{{ $booking->displayGuestName() }}</td>
                                     <td>{{ $booking->unit->unit_type }}<br><span class="text-muted fs-sm">{{ $booking->unit->house->name }}</span></td>
-                                    <td>{{ $booking->check_in->format('M j, Y') }}</td>
-                                    <td>{{ $booking->check_out->format('M j, Y') }}</td>
+                                    <td>@foreach ($booking->stayRanges() as $stayRange){{ \Carbon\Carbon::parse($stayRange['check_in'])->format('M j, Y') }}@if (! $loop->last)<br>@endif @endforeach</td>
+                                    <td>@foreach ($booking->stayRanges() as $stayRange){{ \Carbon\Carbon::parse($stayRange['check_out'])->format('M j, Y') }}@if (! $loop->last)<br>@endif @endforeach</td>
                                     <td>₱{{ number_format($booking->amountDueBeforeCheckout(), 2) }}</td>
                                     <td>
                                         @include('bookings.partials.status-indicator', [

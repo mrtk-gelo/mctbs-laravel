@@ -174,6 +174,9 @@ test('final amount uses the net active discount once and only authorized bill re
         'reported_by' => $owner->user_id,
         'description' => 'Approved damage charge',
         'amount' => 50,
+        'proposed_amount' => 50,
+        'agreed_amount' => 25,
+        'settlement_status' => DamageReport::SETTLEMENT_AGREED,
         'quantity' => 2,
         'unit_price' => 25,
         'status' => 'Reported',
@@ -205,12 +208,12 @@ test('final amount uses the net active discount once and only authorized bill re
         ->and(BookingFinancialContract::storedAccommodationAmountAfterAppliedDiscounts($booking))->toBe(180.0)
         ->and(BookingFinancialContract::additionalCharges($booking))->toBe(15.0)
         ->and(BookingFinancialContract::amenities($booking))->toBe(5.0)
-        ->and(BookingFinancialContract::approvedDamageCharges($booking))->toBe(80.0)
-        ->and(BookingFinancialContract::finalAmountDue($booking))->toBe(280.0)
+        ->and(BookingFinancialContract::approvedDamageCharges($booking))->toBe(25.0)
+        ->and(BookingFinancialContract::finalAmountDue($booking))->toBe(225.0)
         ->and($booking->amountDueBeforeCheckout())->toBe(180.0)
         ->and(BookingFinancialContract::roomAmountBeforeDiscounts($booking))->toBe(200.0)
         ->and(BookingFinancialContract::accommodationAmountBeforeDiscounts($booking))->toBe(200.0)
-        ->and($booking->amountDueAtCheckout())->toBe(280.0);
+        ->and($booking->amountDueAtCheckout())->toBe(225.0);
 });
 
 test('legacy bookings derive their gross room amount from the stored total and verified discounts', function () {

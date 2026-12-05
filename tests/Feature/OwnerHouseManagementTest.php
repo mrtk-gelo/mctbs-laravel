@@ -100,7 +100,7 @@ test('owner creates a house and unit that appear on public transient pages', fun
         ->assertSee('Add Unit');
     $this->get(route('owner.houses.units.create', $house))
         ->assertSee('Add-on Amenities')
-        ->assertSee('Damage Policies')
+        ->assertSee('Affected Item Catalog')
         ->assertSee('class="form-row unit-time-fields"', false)
         ->assertSee('data-add-unit-item', false);
 
@@ -118,7 +118,7 @@ test('owner creates a house and unit that appear on public transient pages', fun
             ['name' => 'Karaoke', 'price' => '800.00'],
         ],
         'damage_items' => [
-            ['name' => 'Electric stove', 'price' => '3500.00'],
+            ['name' => 'Electric stove'],
         ],
         'house_id' => 999,
     ])->assertRedirect(route('owner.houses.units', $house))
@@ -135,7 +135,8 @@ test('owner creates a house and unit that appear on public transient pages', fun
         ->and($unit->child_free_through_age)->toBe(3)
         ->and($unit->price)->toBe('1250.00')
         ->and($unit->addons()->orderBy('unit_addon_id')->pluck('name')->all())->toBe(['Extra bed', 'Karaoke'])
-        ->and($unit->damageItems()->pluck('name')->all())->toBe(['Electric stove']);
+        ->and($unit->damageItems()->pluck('name')->all())->toBe(['Electric stove'])
+        ->and($unit->damageItems()->first()->price)->toBe('0.00');
     $this->get(route('owner.houses.units', $house))
         ->assertSee('Queen Studio')
         ->assertSee('1,250.00');
@@ -482,11 +483,11 @@ test('owner can edit or remove unit add-ons and damage policies', function () {
     $this->actingAs($owner)
         ->get(route('owner.houses.units.edit', [$house, $unit]))
         ->assertSee('Add-on Amenities')
-        ->assertSee('Damage Policies')
+        ->assertSee('Affected Item Catalog')
         ->assertSee('value="Extra bed"', false)
         ->assertSee('value="500.00"', false)
         ->assertSee('value="Electric stove"', false)
-        ->assertSee('value="3500.00"', false);
+        ->assertDontSee('damage_items[0][price]', false);
 
     $this->put(route('owner.houses.units.update', [$house, $unit]), [
         'unit_type' => 'Garden Suite',
@@ -519,13 +520,13 @@ test('unit add-on and damage rows require names and non-negative numeric prices'
                 ['name' => '', 'price' => '-1'],
             ],
             'damage_items' => [
-                ['name' => 'Electric stove', 'price' => 'not-a-number'],
+                ['name' => ''],
             ],
         ])
         ->assertSessionHasErrors([
             'addons.0.name',
             'addons.0.price',
-            'damage_items.0.price',
+            'damage_items.0.name',
         ]);
 
     expect(Unit::query()->count())->toBe(0)

@@ -167,7 +167,7 @@
         </div>
 
         @php
-            $nights = max(1, $booking->check_in->diffInDays($booking->check_out));
+            $nights = $booking->stayNights();
             $approvedDiscountTotal = \App\Support\BookingFinancialContract::approvedDiscounts($booking);
             $currentCharges = $booking->amountDueAtCheckout();
             $verifiedPaymentTotal = \App\Support\BookingFinancialContract::verifiedPayments($booking);

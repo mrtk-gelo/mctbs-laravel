@@ -38,8 +38,9 @@
                     <section class="col">
                         <h3 class="fs-sm text-muted mb-2">Stay details</h3>
                         <div class="flex-between mb-1"><span>Booking ID</span><strong>#{{ $booking->booking_id }}</strong></div>
-                        <div class="flex-between mb-1"><span>Check-in</span><strong>{{ $booking->check_in->format('M j, Y') }}</strong></div>
-                        <div class="flex-between mb-1"><span>Check-out</span><strong>{{ $booking->check_out->format('M j, Y') }}</strong></div>
+                        @foreach ($booking->stayRanges() as $stayIndex => $stayRange)
+                            <div class="flex-between mb-1"><span>Stay {{ $stayIndex + 1 }}</span><strong>{{ \Carbon\Carbon::parse($stayRange['check_in'])->format('M j, Y') }} – {{ \Carbon\Carbon::parse($stayRange['check_out'])->format('M j, Y') }}</strong></div>
+                        @endforeach
                         <div class="flex-between mb-1"><span>Nights</span><strong>{{ $nights }}</strong></div>
                         <div class="flex-between mb-1"><span>Adult paying guests</span><strong>{{ $booking->adult_count }}</strong></div>
                         <div class="flex-between mb-1"><span>Free children</span><strong>{{ $booking->child_count }}</strong></div>
@@ -86,13 +87,13 @@
                         @endif
                         @if ($financialSummary['additionalCharges'] > 0)
                             <div class="booking-price-line">
-                                <span>Additional charges included by the financial contract</span>
+                                <span>Previously recorded checkout charges</span>
                                 <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format($financialSummary['additionalCharges'], 2) }}</strong>
                             </div>
                         @endif
                         @if ($financialSummary['approvedDamageCharges'] > 0)
                             <div class="booking-price-line">
-                                <span>Damage charges</span>
+                                <span>Agreed damage settlements</span>
                                 <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format($financialSummary['approvedDamageCharges'], 2) }}</strong>
                             </div>
                         @endif
@@ -166,8 +167,8 @@
                 @endif
 
                 <hr class="divider">
-                @if ($booking->addons->isNotEmpty() || $booking->damages->isNotEmpty() || $booking->additionalCharges->isNotEmpty() || $booking->damageReports->isNotEmpty())
-                    <h3 class="fs-sm text-muted mb-2">Additional / damage charges</h3>
+                @if ($booking->addons->isNotEmpty() || $booking->additionalCharges->isNotEmpty() || $booking->damageReports->isNotEmpty())
+                    <h3 class="fs-sm text-muted mb-2">Amenities, checkout charges, and damage assessments</h3>
                     @foreach ($booking->addons as $addon)
                         @if ((float) $addon->price * (int) $addon->quantity > 0)
                             <div class="booking-price-line">
@@ -176,37 +177,42 @@
                             </div>
                         @endif
                     @endforeach
-                    @foreach ($booking->damages as $damage)
-                        @if ((float) $damage->price * (int) $damage->quantity > 0)
-                            <div class="booking-price-line">
-                                <span>Damage/missing items · {{ $damage->name }} · Qty {{ $damage->quantity }} · ₱{{ number_format((float) $damage->price, 2) }} / item <small>(not included in amount due)</small></span>
-                                <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format((float) $damage->price * $damage->quantity, 2) }}</strong>
-                            </div>
-                        @endif
-                    @endforeach
                     @foreach ($booking->additionalCharges as $charge)
                         @if ((float) $charge->total_amount > 0)
                             <div class="booking-price-line">
-                                <span>Additional charge · {{ $charge->description }} × {{ $charge->quantity }} <small>(included by financial contract)</small></span>
+                                <span>Previously recorded checkout charge · {{ $charge->description }} × {{ $charge->quantity }}</span>
                                 <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format((float) $charge->total_amount, 2) }}</strong>
                             </div>
                         @endif
                     @endforeach
                     @foreach ($booking->damageReports as $damage)
-                        @if ((float) $damage->amount > 0)
-                            <div class="booking-price-line">
-                                <span>
-                                    Damage/missing items · {{ $damage->description }} · Qty {{ $damage->quantity }}
-                                    @if ($damage->unit_price !== null)
-                                        · ₱{{ number_format((float) $damage->unit_price, 2) }} / item
-                                    @else
-                                        · Unit price unavailable
-                                    @endif
-                                    ({{ $damage->isIncludedInFinalAmount() ? 'included in amount due' : 'not included in amount due' }})
-                                </span>
-                                <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format($damage->calculatedChargeTotal(), 2) }}</strong>
-                            </div>
-                        @endif
+                        <div class="booking-price-line">
+                            <span>
+                                Damage assessment · {{ $damage->item_name ?: $damage->description }} · {{ $damage->severity ?: 'Severity not recorded' }}
+                                @if ($damage->proposed_amount === null)
+                                    <small>Historical record only; no evidence-based proposal or charge was recorded.</small>
+                                @else
+                                    <small>Proposed: ₱{{ number_format((float) $damage->proposed_amount, 2) }} · {{ $damage->displaySettlementStatus($financialSummary['outstandingBalance']) }}</small>
+                                @endif
+                                @if ($damage->condition_before)
+                                    <small>Condition before: {{ $damage->condition_before }}</small>
+                                @endif
+                                @if ($damage->condition_after)
+                                    <small>Condition after: {{ $damage->condition_after }}</small>
+                                @endif
+                                @if ($damage->proposed_amount !== null && $damage->settlement_status === \App\Models\DamageReport::SETTLEMENT_AGREED)
+                                    <small>Final agreed amount: ₱{{ number_format((float) $damage->agreed_amount, 2) }}</small>
+                                    <small>Payment status: {{ $damage->paymentStatusLabel($financialSummary['outstandingBalance']) }} (tracked through booking payments)</small>
+                                @elseif ($damage->proposed_amount !== null && $damage->settlement_status === \App\Models\DamageReport::SETTLEMENT_WAIVED)
+                                    <small>Waived; no charge.</small>
+                                @elseif ($damage->proposed_amount !== null)
+                                    <small>Not included in amount due until agreed.</small>
+                                @endif
+                            </span>
+                            @if ($damage->isIncludedInFinalAmount())
+                                <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format((float) $damage->agreed_amount, 2) }}</strong>
+                            @endif
+                        </div>
                     @endforeach
                     <hr class="divider">
                 @endif

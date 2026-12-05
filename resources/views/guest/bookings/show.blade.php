@@ -110,13 +110,15 @@
                     <div class="card-header">Booking Details</div>
                     <div class="card-body" style="padding:0">
                         <div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--border)">
-                            <div style="padding:12px 16px;border-right:1px solid var(--border)">
-                                <div class="text-muted fs-sm">CHECK-IN</div>
-                                <strong>{{ $booking->check_in->format('M j, Y') }}</strong>
-                            </div>
-                            <div style="padding:12px 16px">
-                                <div class="text-muted fs-sm">CHECK-OUT</div>
-                                <strong>{{ $booking->check_out->format('M j, Y') }}</strong>
+                            <div style="padding:12px 16px;grid-column:1 / -1">
+                                <div class="text-muted fs-sm">SEPARATE STAY PERIODS</div>
+                                @foreach ($booking->stayRanges() as $stayIndex => $stayRange)
+                                    <strong class="d-block mt-1">
+                                        Stay {{ $stayIndex + 1 }}:
+                                        {{ \Carbon\Carbon::parse($stayRange['check_in'])->format('M j, Y') }}
+                                        – {{ \Carbon\Carbon::parse($stayRange['check_out'])->format('M j, Y') }}
+                                    </strong>
+                                @endforeach
                             </div>
                         </div>
                         <div style="display:grid;grid-template-columns:repeat(2,1fr);border-bottom:1px solid var(--border);text-align:center">
@@ -158,33 +160,84 @@
                                     </div>
                                 @endif
                             @endforeach
-                            @foreach ($booking->damages as $damage)
-                                @if ((float) $damage->price * (int) $damage->quantity > 0)
-                                    <div class="booking-price-line">
-                                        <span>Damage/missing items · {{ $damage->name }} × {{ $damage->quantity }} <small>(not included in amount due)</small></span>
-                                        <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format((float) $damage->price * $damage->quantity, 2) }}</strong>
-                                    </div>
-                                @endif
-                            @endforeach
                             @foreach ($booking->additionalCharges as $charge)
                                 @if ((float) $charge->total_amount > 0)
                                     <div class="booking-price-line">
-                                        <span>Damage/missing items · {{ $charge->description }} × {{ $charge->quantity }}</span>
+                                        <span>Previously recorded checkout charge · {{ $charge->description }} × {{ $charge->quantity }}</span>
                                         <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format((float) $charge->total_amount, 2) }}</strong>
                                     </div>
                                 @endif
                             @endforeach
                             @foreach ($booking->damageReports as $damage)
-                                @if ((float) $damage->amount > 0)
-                                    <div class="booking-price-line">
-                                        <span>
-                                            Damage/missing items · {{ $damage->description }}
-                                            @if ((int) $damage->quantity > 1) × {{ $damage->quantity }} @endif
-                                            ({{ $damage->isIncludedInFinalAmount() ? 'included in amount due' : 'not included in amount due' }})
-                                        </span>
-                                        <strong class="booking-price-amount booking-price-amount--red">₱{{ number_format((float) $damage->amount, 2) }}</strong>
+                                <div class="card mb-2" data-damage-assessment="{{ $damage->damage_id }}">
+                                    <div class="card-body">
+                                        <div class="flex-between">
+                                            <strong>Damage assessment · {{ $damage->item_name ?: $damage->description }}</strong>
+                                            <span class="badge badge-pending">{{ $damage->displaySettlementStatus($outstandingBalance) }}</span>
+                                        </div>
+                                        <p class="mb-1">{{ $damage->description }}@if ($damage->severity) · {{ $damage->severity }}@endif</p>
+                                        @if ($damage->condition_before)
+                                            <p class="mb-1"><strong>Condition before:</strong> {{ $damage->condition_before }}</p>
+                                        @endif
+                                        @if ($damage->condition_after)
+                                            <p class="mb-1"><strong>Condition after:</strong> {{ $damage->condition_after }}</p>
+                                        @endif
+                                        @if ($damage->proposed_amount === null)
+                                            <p class="mb-1">Historical damage record only. No evidence-based proposal or charge has been recorded.</p>
+                                        @else
+                                            <p class="mb-1">{{ $damage->assessment_explanation }}</p>
+                                            <p class="mb-1">Proposed amount: ₱{{ number_format((float) $damage->proposed_amount, 2) }}</p>
+                                            @if ($damage->settlement_status === \App\Models\DamageReport::SETTLEMENT_PROPOSED)
+                                                <p class="mb-1">Not included in amount due unless you agree.</p>
+                                            @endif
+                                        @endif
+                                        @if ($damage->settlement_status === \App\Models\DamageReport::SETTLEMENT_AGREED)
+                                            <p class="mb-1"><strong>Final agreed amount: ₱{{ number_format((float) $damage->agreed_amount, 2) }}</strong></p>
+                                            <p class="mb-1"><strong>Payment status:</strong> {{ $damage->paymentStatusLabel($outstandingBalance) }}. Payment is tracked through the overall booking balance.</p>
+                                        @elseif ($damage->settlement_status === \App\Models\DamageReport::SETTLEMENT_WAIVED)
+                                            <p class="mb-1"><strong>No charge — waived by the property.</strong></p>
+                                        @endif
+                                        @if ($damage->resolution_notes)
+                                            <p class="mb-1"><strong>Response or resolution:</strong> {{ $damage->resolution_notes }}</p>
+                                        @endif
+                                        @foreach ($damage->evidence as $evidence)
+                                            <a class="btn btn-outline btn-sm mt-1" href="{{ route('damage-evidence.show', $evidence->evidence_id) }}">
+                                                View evidence: {{ $evidence->original_name }}
+                                            </a>
+                                        @endforeach
+                                        @if ($damage->proposed_amount !== null && $damage->settlement_status === \App\Models\DamageReport::SETTLEMENT_PROPOSED)
+                                            <div class="flex-center gap-1 mt-2">
+                                                <form method="POST" action="{{ route('guest.bookings.damage-reports.response', [$booking->booking_id, $damage->damage_id]) }}">
+                                                    @csrf
+                                                    <input type="hidden" name="response" value="agree">
+                                                    <button type="submit" class="btn btn-success btn-sm">Agree to proposed amount</button>
+                                                </form>
+                                                <details>
+                                                    <summary class="btn btn-outline btn-sm">Dispute assessment</summary>
+                                                    <form method="POST" action="{{ route('guest.bookings.damage-reports.response', [$booking->booking_id, $damage->damage_id]) }}" class="mt-2">
+                                                        @csrf
+                                                        <input type="hidden" name="response" value="dispute">
+                                                        <label class="required" for="damage-dispute-{{ $damage->damage_id }}">Why do you dispute this assessment?</label>
+                                                        <textarea id="damage-dispute-{{ $damage->damage_id }}" name="notes" rows="2" maxlength="2000" required></textarea>
+                                                        <button type="submit" class="btn btn-outline btn-sm mt-1">Send dispute</button>
+                                                    </form>
+                                                </details>
+                                            </div>
+                                        @endif
+                                        @if ($damage->events->isNotEmpty())
+                                            <details class="mt-2">
+                                                <summary>Assessment history</summary>
+                                                @foreach ($damage->events as $event)
+                                                    <p class="form-hint mb-1">
+                                                        {{ $event->created_at?->format('M j, Y g:i A') }} ·
+                                                        {{ $event->actor?->first_name ?? 'Former user' }} ·
+                                                        {{ $event->event_type }}{{ $event->notes ? ': '.$event->notes : '' }}
+                                                    </p>
+                                                @endforeach
+                                            </details>
+                                        @endif
                                     </div>
-                                @endif
+                                </div>
                             @endforeach
                             <div class="booking-price-line booking-price-line--total">
                                 <span>{{ $approvedDiscountTotal > 0 ? 'Current total after approved discounts and checkout charges' : 'Estimated total before discount verification, including checkout charges' }}</span>
