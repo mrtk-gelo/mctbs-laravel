@@ -189,7 +189,9 @@ class Booking extends Model
      */
     public function stayRanges(): array
     {
-        $stays = $this->relationLoaded('stays') ? $this->stays : $this->stays()->get();
+        $stays = $this->relationLoaded('stays')
+            ? $this->stays
+            : ($this->exists ? $this->stays()->get() : collect());
 
         if ($stays->isNotEmpty()) {
             return $stays->map(fn (BookingStay $stay): array => [

@@ -272,6 +272,7 @@ class WalkInBookingForm extends Component
                     ? 'pwdIds.'.substr($field, strlen('pwd_ids.'))
                     : match ($field) {
                         'check_in' => 'checkIn',
+                        'stay_periods.0.check_in' => 'checkIn',
                         'check_out' => 'checkOut',
                         'guests', 'free_child_count', 'adult_count' => 'freeChildCount',
                         'senior_count' => 'seniorIds',

@@ -6442,17 +6442,19 @@ test('disputed assessments can settle partially or be waived without automatic c
         ->toBe('Paid through verified booking payments');
     $this->actingAs($guest)
         ->get(route('guest.bookings.show', $booking->booking_id))
-        ->assertSee('Payment status: Paid through verified booking payments')
+        ->assertSee('Payment status:')
+        ->assertSee('Paid through verified booking payments')
         ->assertSee('class="badge badge-pending">Paid</span>', false);
 
-    $this->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
-        'item_name' => 'Room key',
-        'description' => 'The room key was not returned.',
-        'severity' => 'Missing',
-        'proposed_amount' => 75,
-        'assessment_explanation' => 'The proposed amount is a reasonable rekeying contribution.',
-        'evidence' => [UploadedFile::fake()->image('key.jpg')],
-    ])->assertSessionHas('success');
+    $this->actingAs($owner)
+        ->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
+            'item_name' => 'Room key',
+            'description' => 'The room key was not returned.',
+            'severity' => 'Missing',
+            'proposed_amount' => 75,
+            'assessment_explanation' => 'The proposed amount is a reasonable rekeying contribution.',
+            'evidence' => [UploadedFile::fake()->image('key.jpg')],
+        ])->assertSessionHas('success');
     $key = $booking->damageReports()->where('item_name', 'Room key')->firstOrFail();
 
     $this->post(route('owner.bookings.damage-reports.settlement', [$booking->booking_id, $key->damage_id]), [
