@@ -15,8 +15,11 @@ test('the public home contains home and transient sections and returns ajax list
         ->assertSee('Welcome to')
         ->assertSee('src="'.asset('img/mctbs.png').'"', false)
         ->assertSee('Discover your Baguio escape')
+        ->assertSee('data-page-loader-skip', false)
         ->assertSee('page-loader-progress-bar', false)
-        ->assertSee('data-minimum-duration="1100"', false)
+        ->assertSee('data-minimum-duration="1500"', false)
+        ->assertSee('data-finish-duration="300"', false)
+        ->assertSee('data-transition-duration="650"', false)
         ->assertSee('data-search-loading', false)
         ->assertSee('transient-results-loading-indicator', false)
         ->assertSee('Updating transient homes')
@@ -64,19 +67,19 @@ test('public transient browsing pages show route-specific loaders without delayi
         ->assertSee('data-page-loader', false)
         ->assertSee('Find a Baguio stay')
         ->assertSee('Browse transient homes across Baguio City.')
-        ->assertSee('data-minimum-duration="0"', false);
+        ->assertSee('data-minimum-duration="250"', false);
 
     $this->get(route('public.house', $house))
         ->assertSee('data-page-loader', false)
         ->assertSee('Explore this home')
         ->assertSee('See its spaces, amenities, and guest reviews.')
-        ->assertSee('data-minimum-duration="0"', false);
+        ->assertSee('data-minimum-duration="250"', false);
 
     $this->get(route('public.unit', $unit))
         ->assertSee('data-page-loader', false)
         ->assertSee('Your stay starts here')
         ->assertSee('Take a closer look at this space.')
-        ->assertSee('data-minimum-duration="0"', false);
+        ->assertSee('data-minimum-duration="250"', false);
 
     $this->withHeader('X-Requested-With', 'XMLHttpRequest')
         ->get(route('public.transients', ['q' => 'Baguio']))

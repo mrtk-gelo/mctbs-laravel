@@ -17,17 +17,17 @@
             'message' => 'Discover your Baguio escape',
         ],
     };
-    $minimumDisplayDuration = request()->routeIs('home') ? 1100 : 0;
+    $minimumDisplayDuration = request()->routeIs('home') ? 1500 : 250;
 @endphp
 
 <div
     class="page-loader"
     data-page-loader
     data-minimum-duration="{{ $minimumDisplayDuration }}"
-    role="status"
-    aria-label="{{ $loaderCopy['welcome'] }} MCTBS"
+    data-finish-duration="300"
+    data-transition-duration="650"
 >
-    <div class="page-loader-content">
+    <div class="page-loader-content" role="status" aria-label="{{ $loaderCopy['welcome'] }} MCTBS">
         <span class="page-loader-emblem" aria-hidden="true">
             <img src="{{ asset('img/mctbs.png') }}" alt="">
         </span>
@@ -37,4 +37,7 @@
             <span class="page-loader-progress-bar"></span>
         </span>
     </div>
+    <button class="page-loader-skip" type="button" data-page-loader-skip>
+        Continue to page
+    </button>
 </div>

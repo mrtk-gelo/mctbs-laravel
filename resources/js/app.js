@@ -5,13 +5,45 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (pageLoader) {
         document.documentElement.classList.add('has-page-loader');
-        const minimumDisplayDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const minimumDisplayDuration = prefersReducedMotion
             ? 0
             : Number(pageLoader.dataset.minimumDuration);
+        const finishDuration = prefersReducedMotion
+            ? 0
+            : Number(pageLoader.dataset.finishDuration);
+        const transitionDuration = prefersReducedMotion
+            ? 0
+            : Number(pageLoader.dataset.transitionDuration);
+        const pageWrapper = document.querySelector('.page-wrapper');
+        const skipButton = pageLoader.querySelector('[data-page-loader-skip]');
         const loaderShownAt = performance.now();
         let isDismissalScheduled = false;
+        let isTransitionStarted = false;
+        let dismissalTimer;
+
+        const startPageTransition = () => {
+            if (isTransitionStarted) {
+                return;
+            }
+
+            isTransitionStarted = true;
+            pageLoader.classList.add('is-finishing');
+            window.setTimeout(() => {
+                if (transitionDuration > 0) {
+                    pageWrapper?.classList.add('is-entering');
+                }
+
+                pageLoader.classList.add('is-dismissed');
+                window.setTimeout(() => {
+                    pageLoader.remove();
+                    pageWrapper?.classList.remove('is-entering');
+                }, transitionDuration);
+            }, finishDuration);
+        };
+
         const dismissPageLoader = () => {
-            if (isDismissalScheduled) {
+            if (isDismissalScheduled || isTransitionStarted) {
                 return;
             }
 
@@ -21,19 +53,30 @@ document.addEventListener('DOMContentLoaded', () => {
                 minimumDisplayDuration - (performance.now() - loaderShownAt),
             );
 
-            window.setTimeout(() => {
-                pageLoader.classList.add('is-dismissed');
-                window.setTimeout(() => pageLoader.remove(), 350);
-            }, remainingDuration);
+            dismissalTimer = window.setTimeout(startPageTransition, remainingDuration);
         };
 
-        if (document.readyState === 'complete') {
+        const markPageLoaderReady = () => {
+            pageLoader.classList.add('is-ready');
             dismissPageLoader();
+        };
+
+        skipButton?.addEventListener('click', () => {
+            if (!pageLoader.classList.contains('is-ready')) {
+                return;
+            }
+
+            window.clearTimeout(dismissalTimer);
+            startPageTransition();
+        });
+
+        if (document.readyState === 'complete') {
+            markPageLoaderReady();
         } else {
-            const fallbackTimer = window.setTimeout(dismissPageLoader, 4000);
+            const fallbackTimer = window.setTimeout(markPageLoaderReady, 4000);
             window.addEventListener('load', () => {
                 window.clearTimeout(fallbackTimer);
-                dismissPageLoader();
+                markPageLoaderReady();
             }, { once: true });
         }
     }
