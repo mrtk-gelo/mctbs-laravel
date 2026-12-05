@@ -132,6 +132,7 @@ class RegisterController extends Controller
         app(ConversationService::class)->claimVisitorConversations($user, $request);
 
         session()->flash('success', "Welcome to MCTBS, {$user->first_name}! Your account has been created.");
+        session()->flash('page_loader_flow', 'registration');
 
         return redirect($user->dashboardPath());
     }

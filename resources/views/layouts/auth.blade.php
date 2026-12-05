@@ -14,9 +14,6 @@
     @vite(['resources/css/auth.css', 'resources/js/app.js'])
 </head>
 <body>
-    @if (request()->routeIs('login', 'accadmin.login'))
-        @include('partials.page-loader')
-    @endif
     @yield('content')
     @include('partials.system-interface')
 </body>

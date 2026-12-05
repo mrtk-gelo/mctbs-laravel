@@ -1,12 +1,16 @@
 @php
-    $isLoginPage = request()->routeIs('login', 'accadmin.login');
-    $isLogoutLanding = request()->routeIs('home') && session('show_logout_loader', false);
+    $pageLoaderFlow = session('page_loader_flow');
+    $isPublicLandingPage = request()->routeIs('home') && ! $pageLoaderFlow;
     $loaderGreeting = match (true) {
-        $isLoginPage => 'Welcome to',
-        $isLogoutLanding => 'See you again',
+        $pageLoaderFlow === 'login' => 'Welcome back to',
+        $pageLoaderFlow === 'registration' => 'Welcome to',
+        $pageLoaderFlow === 'logout' => 'Goodbye, see you again',
+        $isPublicLandingPage => 'Welcome to',
         default => null,
     };
-    $minimumDisplayDuration = $loaderGreeting ? 1500 : 0;
+    $loaderMessage = $isPublicLandingPage ? 'where your Baguio escape begins.' : null;
+    $isExtendedLoaderFlow = in_array($pageLoaderFlow, ['login', 'logout'], true);
+    $minimumDisplayDuration = $isExtendedLoaderFlow ? 1500 : ($loaderGreeting ? 500 : 0);
 @endphp
 
 <div
@@ -25,6 +29,9 @@
         <span class="page-loader-emblem" aria-hidden="true">
             <img src="{{ asset('img/mctbs.png') }}" alt="">
         </span>
+        @if ($loaderMessage)
+            <span class="page-loader-message">{{ $loaderMessage }}</span>
+        @endif
         <span class="page-loader-progress" aria-hidden="true">
             <span class="page-loader-progress-bar"></span>
         </span>

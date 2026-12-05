@@ -19,7 +19,9 @@ test('guest registration creates an account and provides the public browsing and
         'password' => 'GuestPass123!',
         'password_confirmation' => 'GuestPass123!',
         'terms_accepted' => '1',
-    ])->assertRedirect(route('home'));
+    ])
+        ->assertRedirect(route('home'))
+        ->assertSessionHas('page_loader_flow', 'registration');
 
     $guest = User::where('email', 'new-guest@example.com')->firstOrFail();
     expect($guest->role->name)->toBe('Guest')
@@ -29,7 +31,11 @@ test('guest registration creates an account and provides the public browsing and
         ->and(Hash::check('GuestPass123!', $guest->password))->toBeTrue();
 
     $this->assertAuthenticatedAs($guest);
-    $this->get(route('home'))
+    $this->withHeader('Referer', route('register'))
+        ->get(route('home'))
+        ->assertSee('Welcome to')
+        ->assertDontSee('Welcome back to')
+        ->assertSee('data-minimum-duration="500"', false)
         ->assertSee('Bookings')
         ->assertSee('data-scroll-nav="transients"', false)
         ->assertSee(asset('img/hero-bg.webp'), false)
@@ -50,6 +56,7 @@ test('guest registration creates an account and provides the public browsing and
 test('registration labels required fields and shows live password requirements', function () {
     $this->get(route('register'))
         ->assertOk()
+        ->assertDontSee('data-page-loader', false)
         ->assertSee('data-register-initial-step="1"', false)
         ->assertSee('data-register-stage="1"', false)
         ->assertSee('data-register-stage="2"', false)
@@ -69,6 +76,7 @@ test('registration labels required fields and shows live password requirements',
         ->assertSee('At least one lowercase letter')
         ->assertSee('At least one number')
         ->assertSee('At least one symbol')
+        ->assertDontSee('data-page-loader', false)
         ->assertSee('data-auth-back', false);
 
     $this->get(route('login'))
@@ -186,10 +194,15 @@ test('an existing guest can log in and see their bookings from the finalized sch
     ]);
 
     $response->assertRedirect(route('home'))
-        ->assertCookieMissing(Auth::guard()->getRecallerName());
+        ->assertCookieMissing(Auth::guard()->getRecallerName())
+        ->assertSessionHas('page_loader_flow', 'login');
     $this->assertAuthenticatedAs($guest);
 
-    $this->get(route('home'))
+    $this->withHeader('Referer', route('login'))
+        ->get(route('home'))
+        ->assertSee('Welcome back to')
+        ->assertDontSee('where your Baguio escape begins.')
+        ->assertSee('data-minimum-duration="1500"', false)
         ->assertSee('Pine View House')
         ->assertSee('data-scroll-section="home"', false);
     $this->get('/guest/dashboard')
@@ -286,11 +299,13 @@ test('logging out ends the guest session and protected pages require authenticat
 
     $this->actingAs($guest)
         ->post(route('logout'))
-        ->assertRedirect(route('home'));
+        ->assertRedirect(route('home'))
+        ->assertSessionHas('page_loader_flow', 'logout');
 
     $this->assertGuest();
-    $this->get(route('home'))
-        ->assertSee('See you again')
+    $this->withHeader('Referer', route('guest.dashboard'))
+        ->get(route('home'))
+        ->assertSee('Goodbye, see you again')
         ->assertDontSee('Welcome to')
         ->assertSee('data-minimum-duration="1500"', false)
         ->assertSee('Log in')
@@ -318,11 +333,11 @@ test('visiting logout does not end the session while posting logout does', funct
 
     $this->assertAuthenticatedAs($guest);
     $this->get(route('home'))
-        ->assertDontSee('See you again');
+        ->assertDontSee('Goodbye, see you again');
 
     $this->post('/logout')
         ->assertRedirect(route('home'))
-        ->assertSessionHas('show_logout_loader', true);
+        ->assertSessionHas('page_loader_flow', 'logout');
 
     $this->assertGuest();
 });

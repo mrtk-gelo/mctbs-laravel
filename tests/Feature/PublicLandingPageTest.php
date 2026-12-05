@@ -12,12 +12,13 @@ test('the public home contains home and transient sections and returns ajax list
     $this->get(route('home'))
         ->assertOk()
         ->assertSee('data-page-loader', false)
-        ->assertDontSee('page-loader-welcome', false)
+        ->assertSee('Welcome to')
+        ->assertSee('where your Baguio escape begins.')
         ->assertSee('src="'.asset('img/mctbs.png').'"', false)
-        ->assertSee('aria-label="MCTBS loading"', false)
+        ->assertSee('aria-label="Welcome to MCTBS"', false)
         ->assertDontSee('data-page-loader-skip', false)
         ->assertSee('page-loader-progress-bar', false)
-        ->assertSee('data-minimum-duration="0"', false)
+        ->assertSee('data-minimum-duration="500"', false)
         ->assertSee('data-finish-duration="300"', false)
         ->assertSee('data-transition-duration="650"', false)
         ->assertSee('data-search-loading', false)
@@ -38,7 +39,14 @@ test('the public home contains home and transient sections and returns ajax list
         ->assertDontSee('<x-shell', false);
 });
 
-test('public transient browsing pages show a logo-only loader with shorter timing', function () {
+test('same-site navigation from the dashboard to home skips the public landing loader', function () {
+    $this->withHeader('Referer', route('guest.dashboard'))
+        ->get(route('home'))
+        ->assertOk()
+        ->assertDontSee('data-page-loader', false);
+});
+
+test('public transient browsing pages do not show the full-page loader', function () {
     $owner = User::create([
         'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
         'first_name' => 'Browse',
@@ -64,20 +72,13 @@ test('public transient browsing pages show a logo-only loader with shorter timin
     ]);
 
     $this->get(route('public.transients'))
-        ->assertSee('data-page-loader', false)
-        ->assertDontSee('page-loader-welcome', false)
-        ->assertDontSee('page-loader-message', false)
-        ->assertSee('data-minimum-duration="0"', false);
+        ->assertDontSee('data-page-loader', false);
 
     $this->get(route('public.house', $house))
-        ->assertSee('data-page-loader', false)
-        ->assertDontSee('page-loader-welcome', false)
-        ->assertSee('data-minimum-duration="0"', false);
+        ->assertDontSee('data-page-loader', false);
 
     $this->get(route('public.unit', $unit))
-        ->assertSee('data-page-loader', false)
-        ->assertDontSee('page-loader-welcome', false)
-        ->assertSee('data-minimum-duration="0"', false);
+        ->assertDontSee('data-page-loader', false);
 
     $this->withHeader('X-Requested-With', 'XMLHttpRequest')
         ->get(route('public.transients', ['q' => 'Baguio']))

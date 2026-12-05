@@ -102,6 +102,13 @@ html.has-page-loader .page-loader {
     animation: page-loader-text-arrive 400ms ease-out 180ms forwards;
 }
 
+.page-loader-message {
+    color: var(--text-muted, #6b7280);
+    font-size: 14px;
+    opacity: 0;
+    animation: page-loader-text-arrive 400ms ease-out 360ms forwards;
+}
+
 .page-loader-progress {
     position: relative;
     overflow: hidden;
@@ -190,7 +197,8 @@ html.has-page-loader .page-loader {
     .page-loader-emblem img,
     .page-loader-content,
     .page-loader-emblem,
-    .page-loader-welcome {
+    .page-loader-welcome,
+    .page-loader-message {
         animation: none;
         opacity: 1;
     }
