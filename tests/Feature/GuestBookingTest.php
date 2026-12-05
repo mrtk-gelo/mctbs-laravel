@@ -3423,8 +3423,14 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
         ->assertSee('min="1800.00"', false)
         ->assertSee('max="3600.00"', false)
         ->assertSee('Choose payment method')
-        ->assertSee('Use the GCash details from the property. Enter the reference and attach proof.')
-        ->assertSee('Use the bank details from the property. Enter the reference and attach proof.')
+        ->assertSee('PayMongo (Coming soon)')
+        ->assertSee('type="button" class="downpayment-method-tab downpayment-method-paymongo"', false)
+        ->assertSee('QR code placeholder')
+        ->assertSee('0976 123 4567')
+        ->assertSee('MCTBS Sample Account')
+        ->assertSee('0000 1234 5678')
+        ->assertSee('STEP 1:')
+        ->assertSee('STEP 4:')
         ->assertDontSee('Sample GCash details · dry run')
         ->assertDontSee('Sample bank details · dry run');
 
