@@ -39,10 +39,11 @@ html.has-page-loader .page-loader {
 .page-loader-content {
     display: grid;
     justify-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 28px;
     color: var(--primary);
     text-align: center;
+    animation: page-loader-arrive 650ms cubic-bezier(.2, .75, .3, 1) both;
 }
 
 .page-loader-emblem {
@@ -52,6 +53,7 @@ html.has-page-loader .page-loader {
     height: 96px;
     place-items: center;
     margin-bottom: 7px;
+    animation: page-loader-arrive 600ms cubic-bezier(.2, .75, .3, 1) both;
 }
 
 .page-loader-emblem::before {
@@ -72,14 +74,51 @@ html.has-page-loader .page-loader {
 }
 
 .page-loader-brand {
-    font-size: 15px;
+    font-size: clamp(32px, 8vw, 42px);
     font-weight: 800;
-    letter-spacing: .2em;
+    letter-spacing: .16em;
+    line-height: 1.05;
+}
+
+.page-loader-welcome {
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .12em;
+    opacity: 0;
+    text-transform: uppercase;
+    animation: page-loader-text-arrive 400ms ease-out 180ms forwards;
 }
 
 .page-loader-message {
     color: var(--text-muted);
     font-size: 14px;
+    opacity: 0;
+    animation: page-loader-text-arrive 400ms ease-out 360ms forwards;
+}
+
+@keyframes page-loader-arrive {
+    from {
+        opacity: 0;
+        transform: translateY(12px) scale(.96);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes page-loader-text-arrive {
+    from {
+        opacity: 0;
+        transform: translateY(7px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 @keyframes page-loader-spin {
@@ -102,8 +141,13 @@ html.has-page-loader .page-loader {
     }
 
     .page-loader-emblem::before,
-    .page-loader-emblem img {
+    .page-loader-emblem img,
+    .page-loader-content,
+    .page-loader-emblem,
+    .page-loader-welcome,
+    .page-loader-message {
         animation: none;
+        opacity: 1;
     }
 }
 

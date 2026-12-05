@@ -5,15 +5,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (pageLoader) {
         document.documentElement.classList.add('has-page-loader');
-        let isDismissed = false;
+        const minimumDisplayDuration = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            ? 0
+            : 1100;
+        const loaderShownAt = performance.now();
+        let isDismissalScheduled = false;
         const dismissPageLoader = () => {
-            if (isDismissed) {
+            if (isDismissalScheduled) {
                 return;
             }
 
-            isDismissed = true;
-            pageLoader.classList.add('is-dismissed');
-            window.setTimeout(() => pageLoader.remove(), 350);
+            isDismissalScheduled = true;
+            const remainingDuration = Math.max(
+                0,
+                minimumDisplayDuration - (performance.now() - loaderShownAt),
+            );
+
+            window.setTimeout(() => {
+                pageLoader.classList.add('is-dismissed');
+                window.setTimeout(() => pageLoader.remove(), 350);
+            }, remainingDuration);
         };
 
         if (document.readyState === 'complete') {
