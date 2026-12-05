@@ -174,7 +174,7 @@
                                 @csrf
                                 <button type="submit" class="btn btn-outline">Send Feedback</button>
                             </form>
-                            <a href="{{ route($dashboardPrefix.'.bookings.checkout', $booking->booking_id) }}" class="btn btn-primary">Check-out</a>
+                            <a href="{{ route($dashboardPrefix.'.bookings.checkout', $booking->booking_id) }}" class="btn btn-success">Check-out</a>
                         </div>
                     </div>
                 @else
@@ -195,7 +195,7 @@
                                     </span>
                                 </label>
                                 @error('guest_details_confirmed')<p class="form-hint text-danger">{{ $message }}</p>@enderror
-                                <button type="submit" class="btn btn-primary">{{ $nextStay->check_in->isFuture() ? 'Confirm Details & Complete Early Check-in' : 'Confirm Details & Complete Check-in' }}</button>
+                                <button type="submit" class="btn btn-success">{{ $nextStay->check_in->isFuture() ? 'Confirm Details & Complete Early Check-in' : 'Confirm Details & Complete Check-in' }}</button>
                             </form>
                         @elseif ($nextStay)
                             <p class="text-muted">The next scheduled stay period begins {{ $nextStay->check_in->format('M j, Y') }}. Check-in will be available during that period.</p>
