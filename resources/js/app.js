@@ -16,18 +16,10 @@ document.addEventListener('DOMContentLoaded', () => {
             ? 0
             : Number(pageLoader.dataset.transitionDuration);
         const pageWrapper = document.querySelector('.page-wrapper');
-        const skipButton = pageLoader.querySelector('[data-page-loader-skip]');
         const loaderShownAt = performance.now();
         let isDismissalScheduled = false;
-        let isTransitionStarted = false;
-        let dismissalTimer;
 
         const startPageTransition = () => {
-            if (isTransitionStarted) {
-                return;
-            }
-
-            isTransitionStarted = true;
             pageLoader.classList.add('is-finishing');
             window.setTimeout(() => {
                 if (transitionDuration > 0) {
@@ -43,7 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         const dismissPageLoader = () => {
-            if (isDismissalScheduled || isTransitionStarted) {
+            if (isDismissalScheduled) {
                 return;
             }
 
@@ -53,30 +45,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 minimumDisplayDuration - (performance.now() - loaderShownAt),
             );
 
-            dismissalTimer = window.setTimeout(startPageTransition, remainingDuration);
+            window.setTimeout(startPageTransition, remainingDuration);
         };
-
-        const markPageLoaderReady = () => {
-            pageLoader.classList.add('is-ready');
-            dismissPageLoader();
-        };
-
-        skipButton?.addEventListener('click', () => {
-            if (!pageLoader.classList.contains('is-ready')) {
-                return;
-            }
-
-            window.clearTimeout(dismissalTimer);
-            startPageTransition();
-        });
 
         if (document.readyState === 'complete') {
-            markPageLoaderReady();
+            dismissPageLoader();
         } else {
-            const fallbackTimer = window.setTimeout(markPageLoaderReady, 4000);
+            const fallbackTimer = window.setTimeout(dismissPageLoader, 4000);
             window.addEventListener('load', () => {
                 window.clearTimeout(fallbackTimer);
-                markPageLoaderReady();
+                dismissPageLoader();
             }, { once: true });
         }
     }

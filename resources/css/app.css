@@ -71,59 +71,6 @@ html.has-page-loader .page-loader {
     animation: none;
 }
 
-.page-loader-skip {
-    position: absolute;
-    bottom: max(28px, env(safe-area-inset-bottom));
-    left: 50%;
-    transform: translate(-50%, 6px);
-    padding: 9px 16px;
-    border: 1px solid rgb(146 64 14 / 28%);
-    border-radius: 999px;
-    background: rgb(255 255 255 / 70%);
-    color: var(--primary-dk);
-    cursor: pointer;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 700;
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-    transition:
-        opacity 180ms ease,
-        transform 180ms ease,
-        visibility 0s linear 180ms,
-        background-color 180ms ease,
-        border-color 180ms ease;
-}
-
-.page-loader.is-ready .page-loader-skip {
-    transform: translate(-50%, 0);
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
-    transition:
-        opacity 180ms ease,
-        transform 180ms ease,
-        background-color 180ms ease,
-        border-color 180ms ease;
-}
-
-.page-loader.is-finishing .page-loader-skip {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-}
-
-.page-loader-skip:hover {
-    border-color: var(--primary);
-    background: var(--card);
-}
-
-.page-loader-skip:focus-visible {
-    outline: 3px solid var(--accent);
-    outline-offset: 3px;
-}
-
 .page-loader-content {
     position: relative;
     z-index: 1;
@@ -448,11 +395,6 @@ html.has-page-loader .page-loader {
     .page-loader,
     html.has-page-loader .page-loader,
     .page-loader.is-dismissed {
-        transition: none;
-    }
-
-    .page-loader-skip,
-    .page-loader.is-ready .page-loader-skip {
         transition: none;
     }
 

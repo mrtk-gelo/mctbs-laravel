@@ -26,8 +26,10 @@
     data-minimum-duration="{{ $minimumDisplayDuration }}"
     data-finish-duration="300"
     data-transition-duration="650"
+    role="status"
+    aria-label="{{ $loaderCopy['welcome'] }} MCTBS"
 >
-    <div class="page-loader-content" role="status" aria-label="{{ $loaderCopy['welcome'] }} MCTBS">
+    <div class="page-loader-content">
         <span class="page-loader-emblem" aria-hidden="true">
             <img src="{{ asset('img/mctbs.png') }}" alt="">
         </span>
@@ -37,7 +39,4 @@
             <span class="page-loader-progress-bar"></span>
         </span>
     </div>
-    <button class="page-loader-skip" type="button" data-page-loader-skip>
-        Continue to page
-    </button>
 </div>
