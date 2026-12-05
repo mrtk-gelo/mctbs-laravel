@@ -270,7 +270,18 @@
 
         @if ($booking->review || $booking->legacyFeedback->isNotEmpty())
             <section class="card mt-3">
-                <div class="card-header">Guest Feedback</div>
+                <div class="card-header flex-between" style="gap:12px">
+                    <span>Guest Feedback</span>
+                    @if ($dashboardPrefix === 'owner')
+                        <form method="POST"
+                              action="{{ route('owner.bookings.feedback.destroy', $booking->booking_id) }}"
+                              onsubmit="return confirm('Remove all ratings and feedback from this guest booking? This cannot be undone.')">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="btn btn-danger btn-sm">Remove Feedback</button>
+                        </form>
+                    @endif
+                </div>
                 <div class="card-body">
                     @if ($booking->review)
                         <article>
