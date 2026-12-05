@@ -16,12 +16,16 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use Throwable;
 
 class ConversationService
 {
@@ -229,23 +233,59 @@ class ConversationService
     }
 
     public function createForVisitor(
+        Request $request,
         TransientHouse $house,
         ?Unit $unit,
         string $name,
         string $email,
-        string $sessionHash,
         ?string $subject = null
     ): Conversation {
-        return Conversation::query()->create([
-            'house_id' => $house->house_id,
-            'unit_id' => $unit?->unit_id,
-            'guest_user_id' => null,
-            'visitor_name' => trim($name),
-            'visitor_email' => Str::lower(trim($email)),
-            'visitor_session_hash' => $sessionHash,
-            'status' => 'open',
-            'subject' => $subject,
-        ]);
+        return DB::transaction(function () use ($request, $house, $unit, $name, $email, $subject): Conversation {
+            TransientHouse::query()->whereKey($house->house_id)->lockForUpdate()->firstOrFail();
+
+            $sessionHash = $this->visitorSessionHash($request);
+            $authorizedConversationIds = $this->visitorConversationIdsFromSession($request);
+            $conversation = Conversation::query()
+                ->where('house_id', $house->house_id)
+                ->whereNull('guest_user_id')
+                ->where('visitor_email', Str::lower(trim($email)))
+                ->where(function (Builder $query) use ($sessionHash, $authorizedConversationIds): void {
+                    $query->where('visitor_session_hash', $sessionHash);
+
+                    if ($authorizedConversationIds !== []) {
+                        $query->orWhereIn('conversation_id', $authorizedConversationIds);
+                    }
+                })
+                ->orderBy('conversation_id')
+                ->lockForUpdate()
+                ->first();
+
+            if ($conversation === null) {
+                return Conversation::query()->create([
+                    'house_id' => $house->house_id,
+                    'unit_id' => $unit?->unit_id,
+                    'guest_user_id' => null,
+                    'visitor_name' => trim($name),
+                    'visitor_email' => Str::lower(trim($email)),
+                    'visitor_session_hash' => $sessionHash,
+                    'status' => 'open',
+                    'subject' => $subject,
+                ]);
+            }
+
+            $conversation->forceFill([
+                'visitor_name' => trim($name),
+                'visitor_session_hash' => $sessionHash,
+                'visitor_archived_at' => null,
+                'visitor_deleted_at' => null,
+            ])->save();
+
+            if ($conversation->unit_id === null && $unit !== null) {
+                $conversation->update(['unit_id' => $unit->unit_id]);
+            }
+
+            return $conversation;
+        });
     }
 
     public function visitorQuestionRequiresSignIn(string $question): bool
@@ -285,7 +325,8 @@ class ConversationService
         Request $request,
         Conversation $conversation,
         string $body,
-        ?int $replyToMessageId = null
+        ?int $replyToMessageId = null,
+        array $attachments = []
     ): Message {
         abort_unless($this->canAccessVisitor($request, $conversation), 404);
         $this->assertReplyTarget($conversation, $replyToMessageId);
@@ -297,47 +338,54 @@ class ConversationService
             ]);
         }
 
-        $message = DB::transaction(function () use ($conversation, $body, $replyToMessageId): Message {
-            $message = $conversation->messages()->create([
-                'sender_id' => null,
-                'sender_type' => 'visitor',
-                'reply_to_message_id' => $replyToMessageId,
-                'message' => $body,
-                'message_type' => 'user',
-                'sent_at' => now(),
-            ]);
-            $conversation->forceFill([
-                'last_message_at' => $message->sent_at,
-                'status' => 'open',
-                'resolved_at' => null,
-                'visitor_archived_at' => null,
-            ])->save();
-            $conversation->participants()->update([
-                'archived_at' => null,
-            ]);
+        $storedPaths = [];
 
-            $assistance = app(AssistanceService::class);
-            $unitAnswer = $conversation->unit
-                ? $assistance->answerUnitQuestion($conversation->unit, $body)
-                : $assistance->answerHouseQuestion($conversation->house, $body);
-            $faq = $unitAnswer
-                ? null
-                : $assistance->findFaq($conversation->house_id, $body, $conversation->unit_id);
+        try {
+            return DB::transaction(function () use ($conversation, $body, $replyToMessageId, $attachments, &$storedPaths): Message {
+                $message = $conversation->messages()->create([
+                    'sender_id' => null,
+                    'sender_type' => 'visitor',
+                    'reply_to_message_id' => $replyToMessageId,
+                    'message' => $body,
+                    'message_type' => 'user',
+                    'sent_at' => now(),
+                ]);
+                $conversation->forceFill([
+                    'last_message_at' => $message->sent_at,
+                    'status' => 'open',
+                    'resolved_at' => null,
+                    'visitor_archived_at' => null,
+                ])->save();
+                $conversation->participants()->update([
+                    'archived_at' => null,
+                ]);
+                $this->persistAttachments($message, $attachments, $storedPaths);
 
-            if ($unitAnswer !== null) {
-                $assistance->addAssistantResponse($conversation, $unitAnswer);
-            } elseif ($faq !== null) {
-                $assistance->addFaqResponse($conversation, $faq);
-            } else {
-                $assistance->handoff($conversation);
-                $this->notifyPropertyTeam($conversation, $message);
-                $this->sendVisitorNotice($conversation);
-            }
+                $assistance = app(AssistanceService::class);
+                $unitAnswer = $conversation->unit
+                    ? $assistance->answerUnitQuestion($conversation->unit, $body)
+                    : $assistance->answerHouseQuestion($conversation->house, $body);
+                $faq = $unitAnswer
+                    ? null
+                    : $assistance->findFaq($conversation->house_id, $body, $conversation->unit_id);
 
-            return $message;
-        });
+                if ($unitAnswer !== null) {
+                    $assistance->addAssistantResponse($conversation, $unitAnswer);
+                } elseif ($faq !== null) {
+                    $assistance->addFaqResponse($conversation, $faq);
+                } else {
+                    $assistance->handoff($conversation);
+                    $this->notifyPropertyTeam($conversation, $message);
+                    $this->sendVisitorNotice($conversation);
+                }
 
-        return $message;
+                return $message;
+            });
+        } catch (Throwable $exception) {
+            Storage::disk('local')->delete($storedPaths);
+
+            throw $exception;
+        }
     }
 
     public function moveVisitorConversationToFolder(Request $request, Conversation $conversation, string $folder): void
@@ -587,7 +635,8 @@ class ConversationService
             ->withCount([
                 'messages as unread_message_count' => function (Builder $messageQuery) use ($user): void {
                     if ($user->role?->name !== 'Guest') {
-                        $messageQuery->whereIn('conversations.status', ['pending_staff', 'assigned']);
+                        $messageQuery->whereHas('conversation', fn (Builder $conversationQuery) => $conversationQuery
+                            ->where('status', 'pending_staff'));
                     }
 
                     $messageQuery
@@ -616,6 +665,11 @@ class ConversationService
         if ($latestMessageId !== null && $participant->last_read_message_id !== (int) $latestMessageId) {
             $participant->update(['last_read_message_id' => $latestMessageId]);
         }
+
+        $reader->notifications()
+            ->where('conversation_id', $conversation->conversation_id)
+            ->where('is_read', false)
+            ->update(['is_read' => true, 'read_at' => now()]);
     }
 
     public function unreadConversationCountFor(User $user): int
@@ -623,8 +677,11 @@ class ConversationService
         $query = $user->role?->name === 'Guest'
             ? Conversation::query()->where('guest_user_id', $user->user_id)
             : Conversation::query()
-                ->whereIn('house_id', $this->accessibleHouseIds($user))
-                ->whereIn('status', ['pending_staff', 'assigned']);
+                ->whereIn('house_id', $this->accessibleHouseIds($user));
+
+        if ($user->role?->name !== 'Guest') {
+            $query->where('status', 'pending_staff');
+        }
 
         return $query
             ->whereDoesntHave('participants', function (Builder $participantQuery) use ($user): void {
@@ -649,6 +706,33 @@ class ConversationService
             ->count();
     }
 
+    public function unreadMessageCountFor(User $user): int
+    {
+        $conversationQuery = $user->role?->name === 'Guest'
+            ? Conversation::query()->where('guest_user_id', $user->user_id)
+            : Conversation::query()
+                ->whereIn('house_id', $this->accessibleHouseIds($user));
+
+        if ($user->role?->name !== 'Guest') {
+            $conversationQuery->where('status', 'pending_staff');
+        }
+
+        $this->applyConversationFolder($conversationQuery, $user, 'inbox');
+
+        return Message::query()
+            ->whereIn('conversation_id', $conversationQuery->select('conversation_id'))
+            ->whereNotIn('sender_type', ['assistant', 'system'])
+            ->where(function (Builder $query) use ($user): void {
+                $query->whereNull('sender_id')
+                    ->orWhere('sender_id', '!=', $user->user_id);
+            })
+            ->whereRaw(
+                'messages.message_id > COALESCE((SELECT last_read_message_id FROM conversation_participants WHERE conversation_participants.conversation_id = messages.conversation_id AND conversation_participants.user_id = ?), 0)',
+                [$user->user_id]
+            )
+            ->count();
+    }
+
     public function createForGuest(User $guest, int $houseId, ?string $subject = null, ?int $unitId = null): Conversation
     {
         if ($unitId !== null) {
@@ -664,19 +748,38 @@ class ConversationService
             );
         }
 
-        $conversation = Conversation::query()->create([
-            'house_id' => $houseId,
-            'unit_id' => $unitId,
-            'guest_user_id' => $guest->user_id,
-            'status' => 'open',
-            'subject' => $subject,
-        ]);
+        return DB::transaction(function () use ($guest, $houseId, $subject, $unitId): Conversation {
+            TransientHouse::query()->whereKey($houseId)->lockForUpdate()->firstOrFail();
 
-        $conversation->participants()->create([
-            'user_id' => $guest->user_id,
-        ]);
+            $conversation = Conversation::query()
+                ->where('house_id', $houseId)
+                ->where('guest_user_id', $guest->user_id)
+                ->orderBy('conversation_id')
+                ->lockForUpdate()
+                ->first();
 
-        return $conversation;
+            if ($conversation === null) {
+                $conversation = Conversation::query()->create([
+                    'house_id' => $houseId,
+                    'unit_id' => $unitId,
+                    'guest_user_id' => $guest->user_id,
+                    'status' => 'open',
+                    'subject' => $subject,
+                ]);
+            } elseif ($conversation->unit_id === null && $unitId !== null) {
+                $conversation->update(['unit_id' => $unitId]);
+            }
+
+            $participant = $conversation->participants()->firstOrCreate([
+                'user_id' => $guest->user_id,
+            ]);
+            $participant->update([
+                'archived_at' => null,
+                'deleted_at' => null,
+            ]);
+
+            return $conversation;
+        });
     }
 
     public function sendMessage(
@@ -684,7 +787,8 @@ class ConversationService
         Conversation $conversation,
         string $body,
         ?string $clientToken = null,
-        ?int $replyToMessageId = null
+        ?int $replyToMessageId = null,
+        array $attachments = []
     ): Message {
         abort_unless($this->canAccess($sender, $conversation), 403);
         $this->assertReplyTarget($conversation, $replyToMessageId);
@@ -696,66 +800,76 @@ class ConversationService
             ]);
         }
 
-        return DB::transaction(function () use ($sender, $conversation, $body, $clientToken, $replyToMessageId): Message {
-            $message = $clientToken === null
-                ? $conversation->messages()->create([
-                    'sender_id' => $sender->user_id,
-                    'reply_to_message_id' => $replyToMessageId,
-                    'message' => $body,
-                    'message_type' => 'user',
-                    'sent_at' => now(),
-                ])
-                : $conversation->messages()->firstOrCreate(
-                    ['client_token' => $clientToken],
-                    [
+        $storedPaths = [];
+
+        try {
+            return DB::transaction(function () use ($sender, $conversation, $body, $clientToken, $replyToMessageId, $attachments, &$storedPaths): Message {
+                $message = $clientToken === null
+                    ? $conversation->messages()->create([
                         'sender_id' => $sender->user_id,
                         'reply_to_message_id' => $replyToMessageId,
                         'message' => $body,
                         'message_type' => 'user',
                         'sent_at' => now(),
-                    ]
-                );
+                    ])
+                    : $conversation->messages()->firstOrCreate(
+                        ['client_token' => $clientToken],
+                        [
+                            'sender_id' => $sender->user_id,
+                            'reply_to_message_id' => $replyToMessageId,
+                            'message' => $body,
+                            'message_type' => 'user',
+                            'sent_at' => now(),
+                        ]
+                    );
 
-            if ($message->wasRecentlyCreated) {
-                $conversation->forceFill([
-                    'last_message_at' => $message->sent_at,
-                    'status' => 'open',
-                    'resolved_at' => null,
-                    'visitor_archived_at' => null,
-                ])->save();
-                $conversation->participants()->update([
-                    'archived_at' => null,
-                ]);
+                if ($message->wasRecentlyCreated) {
+                    $conversation->forceFill([
+                        'last_message_at' => $message->sent_at,
+                        'status' => 'open',
+                        'resolved_at' => null,
+                        'visitor_archived_at' => null,
+                    ])->save();
+                    $conversation->participants()->update([
+                        'archived_at' => null,
+                    ]);
 
-                $this->addParticipant($conversation, $sender);
+                    $this->addParticipant($conversation, $sender);
 
-                if ($sender->role?->name === 'Guest') {
-                    $assistance = app(AssistanceService::class);
-                    $contextualAnswer = $this->bookingContext->answerGuestQuestion($conversation, $body);
-                    $unitAnswer = $conversation->unit
-                        ? $assistance->answerUnitQuestion($conversation->unit, $body)
-                        : null;
-                    $faq = $contextualAnswer || $unitAnswer
-                        ? null
-                        : $assistance->findFaq($conversation->house_id, $body, $conversation->unit_id);
+                    $this->persistAttachments($message, $attachments, $storedPaths);
 
-                    if ($contextualAnswer) {
-                        $assistance->addAssistantResponse($conversation, $contextualAnswer);
-                    } elseif ($unitAnswer) {
-                        $assistance->addAssistantResponse($conversation, $unitAnswer);
-                    } elseif ($faq) {
-                        $assistance->addFaqResponse($conversation, $faq);
+                    if ($sender->role?->name === 'Guest') {
+                        $assistance = app(AssistanceService::class);
+                        $contextualAnswer = $this->bookingContext->answerGuestQuestion($conversation, $body);
+                        $unitAnswer = $conversation->unit
+                            ? $assistance->answerUnitQuestion($conversation->unit, $body)
+                            : null;
+                        $faq = $contextualAnswer || $unitAnswer
+                            ? null
+                            : $assistance->findFaq($conversation->house_id, $body, $conversation->unit_id);
+
+                        if ($contextualAnswer) {
+                            $assistance->addAssistantResponse($conversation, $contextualAnswer);
+                        } elseif ($unitAnswer) {
+                            $assistance->addAssistantResponse($conversation, $unitAnswer);
+                        } elseif ($faq) {
+                            $assistance->addFaqResponse($conversation, $faq);
+                        } else {
+                            $assistance->handoff($conversation);
+                            $this->notifyRecipients($sender, $conversation, $message);
+                        }
                     } else {
-                        $assistance->handoff($conversation);
                         $this->notifyRecipients($sender, $conversation, $message);
                     }
-                } else {
-                    $this->notifyRecipients($sender, $conversation, $message);
                 }
-            }
 
-            return $message;
-        });
+                return $message;
+            });
+        } catch (Throwable $exception) {
+            Storage::disk('local')->delete($storedPaths);
+
+            throw $exception;
+        }
     }
 
     private function addParticipant(Conversation $conversation, User $user): void
@@ -763,6 +877,29 @@ class ConversationService
         $conversation->participants()->firstOrCreate([
             'user_id' => $user->user_id,
         ]);
+    }
+
+    /**
+     * @param  array<int, UploadedFile>  $attachments
+     * @param  array<int, string>  $storedPaths
+     */
+    private function persistAttachments(Message $message, array $attachments, array &$storedPaths): void
+    {
+        foreach ($attachments as $attachment) {
+            $path = $attachment->store('conversation-attachments', 'local');
+            if ($path === false) {
+                throw new RuntimeException('A conversation photo could not be saved.');
+            }
+
+            $storedPaths[] = $path;
+            $message->attachments()->create([
+                'disk' => 'local',
+                'path' => $path,
+                'original_name' => basename($attachment->getClientOriginalName()),
+                'mime_type' => $attachment->getMimeType() ?? 'application/octet-stream',
+                'size' => $attachment->getSize() ?? 0,
+            ]);
+        }
     }
 
     private function assertReplyTarget(Conversation $conversation, ?int $replyToMessageId): void
@@ -781,10 +918,13 @@ class ConversationService
     private function senderName(Message $message, Conversation $conversation): string
     {
         return match ($message->sender_type) {
-            'assistant' => 'MCTBS Connect · automated answer',
+            'assistant' => $conversation->house->name,
             'system' => 'MCTBS Connect',
             'visitor' => trim((string) $conversation->visitor_name) ?: 'Public visitor',
-            default => trim(($message->sender?->first_name ?? '').' '.($message->sender?->last_name ?? '')) ?: 'Property team',
+            default => $message->sender_id !== null
+                && (int) $message->sender_id === (int) $conversation->guest_user_id
+                ? trim(($message->sender?->first_name ?? '').' '.($message->sender?->last_name ?? '')) ?: 'Guest'
+                : $conversation->house->name,
         };
     }
 
@@ -847,10 +987,7 @@ class ConversationService
                     'title' => 'New conversation message',
                     'message' => 'You have a new message in MCTBS Connect.',
                 ]);
-                Mail::to($recipient->email)->send(new ConversationMessageMail(
-                    $conversation->loadMissing('house'),
-                    $message
-                ));
+                $this->sendConversationMessageMailAfterCommit($recipient, $conversation, $message);
             });
 
         if ($sender->role?->name !== 'Guest' && $conversation->guest_user_id === null) {
@@ -879,11 +1016,21 @@ class ConversationService
                     'title' => 'New conversation message',
                     'message' => 'You have a new message in MCTBS Connect.',
                 ]);
-                Mail::to($recipient->email)->send(new ConversationMessageMail(
-                    $conversation->loadMissing('house'),
-                    $message
-                ));
+                $this->sendConversationMessageMailAfterCommit($recipient, $conversation, $message);
             });
+    }
+
+    private function sendConversationMessageMailAfterCommit(
+        User $recipient,
+        Conversation $conversation,
+        Message $message
+    ): void {
+        DB::afterCommit(function () use ($recipient, $conversation, $message): void {
+            Mail::to($recipient->email)->send(new ConversationMessageMail(
+                $conversation->loadMissing('house'),
+                $message
+            ));
+        });
     }
 
     private function sendVisitorNotice(Conversation $conversation): void

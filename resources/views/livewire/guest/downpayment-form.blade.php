@@ -1,7 +1,7 @@
 <div class="downpayment-livewire-form">
     <form id="downpayment-form" class="downpayment-form" wire:submit="submit">
         <section class="card">
-            <div class="card-header">Choose payment method</div>
+            <div class="card-header required">Choose payment method</div>
             <div class="card-body">
                 <p class="form-hint">Select how you paid.</p>
                 <div class="downpayment-method-tabs">
@@ -13,14 +13,45 @@
                     <label class="downpayment-method-tab" for="downpayment-bank">
                         <i class="fa fa-university" aria-hidden="true"></i> Bank Transfer
                     </label>
+                    <button type="button" class="downpayment-method-tab downpayment-method-paymongo" title="PayMongo integration coming soon">
+                        PayMongo (Coming soon)
+                    </button>
                     <div class="policy-box downpayment-method-instructions downpayment-method-instructions-gcash">
-                        Use the GCash details from the property. Enter the reference and attach proof.
+                        <div class="downpayment-gcash-details">
+                            <div class="downpayment-qr-placeholder" aria-label="QR code image placeholder">
+                                <i class="fa fa-qrcode" aria-hidden="true"></i>
+                                <span>QR code placeholder</span>
+                            </div>
+                            <span class="downpayment-gcash-label">GCash number</span>
+                            <strong class="downpayment-payment-detail">0976 123 4567</strong>
+                            <ol class="downpayment-steps">
+                                <li><strong>STEP 1:</strong> Open the GCash app.</li>
+                                <li><strong>STEP 2:</strong> Scan the QR placeholder or send to the number above.</li>
+                                <li><strong>STEP 3:</strong> Pay the downpayment due or the full remaining balance.</li>
+                                <li><strong>STEP 4:</strong> Attach your payment receipt below.</li>
+                            </ol>
+                        </div>
                     </div>
                     <div class="policy-box downpayment-method-instructions downpayment-method-instructions-bank">
-                        Use the bank details from the property. Enter the reference and attach proof.
+                        <div class="downpayment-instruction-content">
+                            <div class="downpayment-bank-detail">
+                                <span>Account name</span>
+                                <strong>MCTBS Sample Account</strong>
+                            </div>
+                            <div class="downpayment-bank-detail">
+                                <span>Account number</span>
+                                <strong>0000 1234 5678</strong>
+                            </div>
+                            <ol class="downpayment-steps">
+                                <li><strong>STEP 1:</strong> Open your bank app or visit your bank.</li>
+                                <li><strong>STEP 2:</strong> Transfer to the account shown above.</li>
+                                <li><strong>STEP 3:</strong> Pay the downpayment due or the full remaining balance.</li>
+                                <li><strong>STEP 4:</strong> Attach your transfer receipt below.</li>
+                            </ol>
+                        </div>
                     </div>
                     <div class="policy-box downpayment-method-instructions downpayment-method-instructions-default">
-                        Choose GCash or Bank Transfer for instructions.
+                        Choose a payment method to see its instructions.
                     </div>
                 </div>
                 @error('paymentMethod')<p class="form-hint text-danger">{{ $message }}</p>@enderror
@@ -44,7 +75,7 @@
                     </div>
                 @endif
                 <div class="form-group">
-                    <label for="downpayment-amount">Amount (₱)</label>
+                    <label class="required" for="downpayment-amount">Amount (₱)</label>
                     <input id="downpayment-amount" type="number" inputmode="decimal" wire:model="amount" min="{{ number_format($downpaymentAmount, 2, '.', '') }}" max="{{ number_format($remainingBalance, 2, '.', '') }}" step="0.01" required>
                     <small class="form-hint">Minimum downpayment: ₱{{ number_format($downpaymentAmount, 2) }}.</small>
                     @error('amount')<p class="form-hint text-danger">{{ $message }}</p>@enderror
@@ -55,7 +86,7 @@
                     @error('referenceNumber')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                 </div>
                 <div class="form-group">
-                    <label for="downpayment-proof">Payment proof (JPG, PNG, or PDF)</label>
+                    <label class="required" for="downpayment-proof">Payment proof (JPG, PNG, or PDF)</label>
                     <input id="downpayment-proof" class="downpayment-file-input" type="file" wire:model="paymentReceipt" accept="image/jpeg,image/png,application/pdf" required>
                     <small class="form-hint">Up to 5 MB.</small>
                     @error('paymentReceipt')<p class="form-hint text-danger">{{ $message }}</p>@enderror

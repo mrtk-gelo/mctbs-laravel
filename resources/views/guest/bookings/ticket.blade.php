@@ -274,28 +274,18 @@
         </tr>
 
         <tr>
-            <td>
-                <span class="field-label">Check-in</span>
-
-                <span class="field-value">
-                    {{ $booking->check_in->format('M j, Y') }}
-                </span>
-
-                <span class="field-meta">
-                    {{ \App\Support\UnitTimeFormatter::format((string) $booking->unit->check_in_time) }}
-                </span>
-            </td>
-
-            <td>
-                <span class="field-label">Check-out</span>
-
-                <span class="field-value">
-                    {{ $booking->check_out->format('M j, Y') }}
-                </span>
-
-                <span class="field-meta">
-                    {{ \App\Support\UnitTimeFormatter::format((string) $booking->unit->check_out_time) }}
-                </span>
+            <td colspan="2">
+                <span class="field-label">Stay periods</span>
+                @foreach ($booking->stayRanges() as $stayIndex => $stayRange)
+                    <span class="field-value">
+                        Stay {{ $stayIndex + 1 }}: {{ \Carbon\Carbon::parse($stayRange['check_in'])->format('M j, Y') }}
+                        – {{ \Carbon\Carbon::parse($stayRange['check_out'])->format('M j, Y') }}
+                    </span>
+                    <span class="field-meta">
+                        Check-in {{ \App\Support\UnitTimeFormatter::format((string) $booking->unit->check_in_time) }}
+                        · Check-out {{ \App\Support\UnitTimeFormatter::format((string) $booking->unit->check_out_time) }}
+                    </span>
+                @endforeach
             </td>
         </tr>
     </table>

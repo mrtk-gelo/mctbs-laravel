@@ -21,6 +21,7 @@ class OwnerController extends Controller
 {
     public function index(Request $request): View
     {
+        $ownerRole = Role::query()->where('name', 'Owner')->firstOrFail();
         $validated = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'per_page' => ['nullable', Rule::in([10, 25, 50])],
@@ -52,11 +53,11 @@ class OwnerController extends Controller
         return view('accadmin.owners', [
             'owners' => $owners,
             'search' => $search,
-            'invitations' => Invitation::whereHas('role', fn ($query) => $query->where('name', 'Owner'))
+            'invitations' => Invitation::where('role_id', $ownerRole->role_id)
                 ->whereNull('used_at')
-                ->where('expires_at', '>', now())
+                ->whereDoesntHave('invitee')
                 ->with(['role', 'invitedBy'])
-                ->orderByDesc('invitation_id')
+                ->orderBy('expires_at')
                 ->get(),
         ]);
     }
@@ -94,7 +95,7 @@ class OwnerController extends Controller
         return view('accadmin.deactivated-owners', compact('owners', 'search'));
     }
 
-    public function deactivate(int $ownerId): RedirectResponse
+    public function deactivate(Request $request, int $ownerId): RedirectResponse
     {
         $owner = $this->ownedAccount($ownerId);
         abort_if(! $owner->is_active, 422);
@@ -108,11 +109,11 @@ class OwnerController extends Controller
             DB::table('sessions')->where('user_id', $owner->user_id)->delete();
         });
 
-        return redirect()->route('accadmin.owners.index')
+        return $this->ownerActionRedirect($request, 'accadmin.owners.index')
             ->with('success', "Owner account for {$owner->first_name} {$owner->last_name} was deactivated.");
     }
 
-    public function reactivate(int $ownerId): RedirectResponse
+    public function reactivate(Request $request, int $ownerId): RedirectResponse
     {
         $owner = $this->ownedAccount($ownerId);
         abort_if($owner->is_active, 422);
@@ -123,7 +124,7 @@ class OwnerController extends Controller
             'deactivated_by' => null,
         ]);
 
-        return redirect()->route('accadmin.owners.deactivated')
+        return $this->ownerActionRedirect($request, 'accadmin.owners.deactivated')
             ->with('success', "Owner account for {$owner->first_name} {$owner->last_name} was reactivated.");
     }
 
@@ -196,7 +197,8 @@ class OwnerController extends Controller
 
         $ownerRole = Role::where('name', 'Owner')->firstOrFail();
 
-        $invitation = DB::transaction(function () use ($data, $ownerRole): Invitation {
+        /** @var array{invitation: Invitation, created: bool} $result */
+        $result = DB::transaction(function () use ($data, $ownerRole): array {
             $invitation = Invitation::query()
                 ->where('email', $data['email'])
                 ->where('role_id', $ownerRole->role_id)
@@ -207,7 +209,7 @@ class OwnerController extends Controller
                 ->first();
 
             if ($invitation) {
-                return $invitation;
+                return ['invitation' => $invitation, 'created' => false];
             }
 
             Invitation::query()
@@ -216,57 +218,105 @@ class OwnerController extends Controller
                 ->whereNull('used_at')
                 ->delete();
 
-            return Invitation::create([
-                'email' => $data['email'],
-                'token' => Str::random(64),
-                'role_id' => $ownerRole->role_id,
-                'invited_by' => auth()->id(),
-                'house_id' => null,
-                'expires_at' => now()->addHours(config('invitations.expiry_hours')),
-            ]);
+            return [
+                'invitation' => Invitation::create([
+                    'email' => $data['email'],
+                    'token' => Str::random(64),
+                    'role_id' => $ownerRole->role_id,
+                    'invited_by' => auth()->id(),
+                    'house_id' => null,
+                    'expires_at' => now()->addHours(config('invitations.expiry_hours')),
+                ]),
+                'created' => true,
+            ];
         });
+        $invitation = $result['invitation'];
 
         try {
             $mailer->send($invitation);
         } catch (Throwable $exception) {
+            if ($result['created']) {
+                $invitation->update(['expires_at' => now()]);
+            }
             Log::warning('Owner invitation email delivery failed.', [
                 'invitation_id' => $invitation->invitation_id,
                 'exception' => $exception::class,
                 'error' => $exception->getMessage(),
             ]);
 
+            $retryInstructions = $result['created']
+                ? 'Retry it from Pending Invitations.'
+                : 'Resend it after the current link expires.';
+
             return redirect()->route('accadmin.owners.index')
-                ->with('error', "The invitation for {$invitation->email} was saved, but its email could not be sent. Retry it from Pending Invitations.");
+                ->with('error', "The invitation for {$invitation->email} was saved, but its email could not be sent. {$retryInstructions}");
         }
 
         return redirect()->route('accadmin.owners.index')
             ->with('success', "Invitation email sent to {$invitation->email}.");
     }
 
-    public function resendInvitation(Invitation $invitation, InvitationMailer $mailer): RedirectResponse
+    public function resendInvitation(Request $request, Invitation $invitation, InvitationMailer $mailer): RedirectResponse
     {
         $invitation = Invitation::query()
             ->whereKey($invitation->invitation_id)
             ->whereNull('used_at')
-            ->where('expires_at', '>', now())
             ->whereHas('role', fn ($query) => $query->where('name', 'Owner'))
             ->firstOrFail();
+        abort_if($invitation->expires_at->isFuture(), 422, 'Owner invitations can only be resent after they expire.');
+
+        $invitation->update([
+            'token' => Str::random(64),
+            'expires_at' => now()->addHours(config('invitations.expiry_hours')),
+            'reminder_sent_at' => null,
+        ]);
 
         try {
             $mailer->send($invitation);
         } catch (Throwable $exception) {
+            $invitation->update(['expires_at' => now()]);
             Log::warning('Owner invitation resend failed.', [
                 'invitation_id' => $invitation->invitation_id,
                 'exception' => $exception::class,
                 'error' => $exception->getMessage(),
             ]);
 
-            return redirect()->route('accadmin.owners.index')
+            return $this->ownerActionRedirect($request, 'accadmin.owners.index')
                 ->with('error', "The invitation email could not be resent to {$invitation->email}. The invitation is still available to retry.");
         }
 
-        return redirect()->route('accadmin.owners.index')
+        return $this->ownerActionRedirect($request, 'accadmin.owners.index')
             ->with('success', "Invitation email resent to {$invitation->email}.");
+    }
+
+    public function cancelInvitation(Request $request, Invitation $invitation): RedirectResponse
+    {
+        $ownerRole = Role::query()->where('name', 'Owner')->firstOrFail();
+        $email = DB::transaction(function () use ($invitation, $ownerRole): string {
+            $pendingInvitation = Invitation::query()
+                ->whereKey($invitation->invitation_id)
+                ->where('role_id', $ownerRole->role_id)
+                ->whereNull('used_at')
+                ->whereDoesntHave('invitee', fn ($query) => $query->where('role_id', $ownerRole->role_id))
+                ->lockForUpdate()
+                ->firstOrFail();
+            $email = $pendingInvitation->email;
+            $pendingInvitation->delete();
+
+            return $email;
+        });
+
+        return $this->ownerActionRedirect($request, 'accadmin.owners.index')
+            ->with('success', "Owner invitation for {$email} was cancelled.");
+    }
+
+    private function ownerActionRedirect(Request $request, string $fallbackRoute): RedirectResponse
+    {
+        $route = $request->boolean('from_dashboard')
+            ? 'accadmin.dashboard'
+            : $fallbackRoute;
+
+        return redirect()->route($route);
     }
 
     public function destroy(int $ownerId): RedirectResponse

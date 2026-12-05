@@ -1,7 +1,12 @@
 <x-shell title="Welcome | MCTBS" :footer="true">
     <x-slot:nav>@include('partials.nav', ['activePage' => 'home'])</x-slot:nav>
 
-    <section class="hero hero-home" id="home" data-scroll-section="home">
+    <section
+        class="hero hero-home"
+        id="home"
+        data-scroll-section="home"
+        style="--hero-background-image: url('{{ asset('img/hero-bg.png') }}?v={{ filemtime(public_path('img/hero-bg.png')) }}')"
+    >
         <h1>Your Home in the <br>City of Pines</h1>
         <p>Escape to the cool breeze of Baguio City with a cozy, comfortable stay made for peaceful and memorable moments.</p>
         <div class="hero-actions">

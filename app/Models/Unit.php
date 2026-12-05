@@ -23,6 +23,7 @@ class Unit extends Model
         'check_in_time',
         'check_out_time',
         'pricing_mode',
+        'pricing_tiers',
         'extra_guest_fee',
         'child_free_through_age',
         'price',
@@ -33,6 +34,7 @@ class Unit extends Model
     protected $casts = [
         'capacity' => 'integer',
         'maximum_capacity' => 'integer',
+        'pricing_tiers' => 'array',
         'extra_guest_fee' => 'decimal:2',
         'child_free_through_age' => 'integer',
         'price' => 'decimal:2',

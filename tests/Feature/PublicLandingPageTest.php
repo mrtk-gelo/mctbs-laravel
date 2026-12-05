@@ -2,6 +2,7 @@
 
 use App\Models\Role;
 use App\Models\TransientHouse;
+use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -109,4 +110,90 @@ test('the public home shows three transient houses and links to the complete lis
 
     $homeAfterDeletion
         ->assertDontSee('View More Transient');
+});
+
+test('the public home footer shows the updated contact email without a staff login link', function () {
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertSee('class="site-footer"', false)
+        ->assertSee('Contact us')
+        ->assertSee('Baguio City, Benguet, Philippines')
+        ->assertDontSee('mailto:hello@example.com', false)
+        ->assertSee('mailto:mctbs.proj@gmail.com', false)
+        ->assertSee('mctbs.proj@gmail.com')
+        ->assertDontSee('Owner and staff login')
+        ->assertSee('All rights reserved.')
+        ->assertDontSee('Back to top')
+        ->assertDontSee('facebook.com', false);
+});
+
+test('staff users are redirected from public browsing pages to their dashboard', function () {
+    $staff = User::create([
+        'role_id' => Role::where('name', 'Staff')->firstOrFail()->role_id,
+        'first_name' => 'Public',
+        'last_name' => 'Staff',
+        'email' => 'public-staff@example.com',
+        'password' => 'Password123!',
+        'is_active' => true,
+    ]);
+    $owner = User::create([
+        'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
+        'first_name' => 'Public',
+        'last_name' => 'Owner',
+        'email' => 'public-owner@example.com',
+        'password' => 'Password123!',
+        'is_active' => true,
+    ]);
+    $house = TransientHouse::create([
+        'owner_id' => $owner->user_id,
+        'name' => 'Public House',
+        'address' => '1 Public Road',
+        'city' => 'Baguio',
+        'contact_number' => '5550000',
+        'is_active' => true,
+    ]);
+    $unit = Unit::create([
+        'house_id' => $house->house_id,
+        'unit_type' => 'Public Unit',
+        'capacity' => 2,
+        'price' => 1000,
+        'status' => 'Available',
+    ]);
+
+    $this->actingAs($staff)
+        ->get(route('home'))
+        ->assertRedirect(route('staff.dashboard'));
+    $this->get(route('public.transients'))
+        ->assertRedirect(route('staff.dashboard'));
+    $this->get(route('public.house', $house))
+        ->assertRedirect(route('staff.dashboard'));
+    $this->get(route('public.unit', $unit))
+        ->assertRedirect(route('staff.dashboard'));
+});
+
+test('the public home footer is shown to signed-in guests but hidden from owner and staff accounts', function () {
+    $makeUser = fn (string $role, string $email) => User::create([
+        'role_id' => Role::where('name', $role)->firstOrFail()->role_id,
+        'first_name' => 'Footer',
+        'last_name' => $role,
+        'email' => $email,
+        'password' => 'Password123!',
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($makeUser('Guest', 'footer-guest@example.com'))->get(route('home'))
+        ->assertOk()
+        ->assertSee('class="site-footer"', false)
+        ->assertSee('Need help?')
+        ->assertDontSee('Owner and staff login');
+
+    $this->actingAs($makeUser('Owner', 'footer-owner@example.com'))->get(route('home'))
+        ->assertOk()
+        ->assertDontSee('class="site-footer"', false);
+});
+
+test('the footer is not rendered on other public pages', function () {
+    $this->get(route('public.transients'))
+        ->assertOk()
+        ->assertDontSee('class="site-footer"', false);
 });

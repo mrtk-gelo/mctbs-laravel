@@ -12,7 +12,7 @@
                 <div class="unit-card">
                     <a href="{{ route('public.house', $h) }}" class="house-card">
                         @if ($h->cover_photo)
-                            <img src="{{ asset('storage/' . $h->cover_photo) }}" class="house-card-img" alt="{{ $h->name }}">
+                            <img src="{{ asset('storage/' . $h->cover_photo).'?v='.$h->updated_at?->timestamp }}" class="house-card-img" alt="{{ $h->name }}">
                         @else
                             <div class="house-card-img-placeholder"><i class="fa fa-building"></i></div>
                         @endif

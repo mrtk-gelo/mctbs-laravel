@@ -2,17 +2,16 @@
 
 use App\Exports\BookingReportExport;
 use App\Livewire\Guest\BookingForm;
-use App\Livewire\Guest\DownpaymentForm;
 use App\Livewire\NotificationBell;
 use App\Mail\BookingAccepted;
 use App\Mail\BookingFeedbackRequested;
 use App\Mail\BookingTicket;
-use App\Models\AdditionalCharge;
 use App\Models\Booking;
 use App\Models\BookingAddon;
 use App\Models\BookingDamage;
 use App\Models\BookingDiscount;
 use App\Models\BookingGuest;
+use App\Models\BookingStay;
 use App\Models\DamageReport;
 use App\Models\Feedback;
 use App\Models\Invitation;
@@ -33,6 +32,7 @@ use App\Services\BookingTicketDeliveryService;
 use App\Services\BookingWorkflowService;
 use App\Support\BookingStatus;
 use App\Support\PaymentStatus;
+use App\Support\ReportExportLayout;
 use App\Support\UnitTimeFormatter;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -109,7 +109,7 @@ test('guest booking status and actions update while the page remains open', func
         ->assertSee('Accepted')
         ->assertDontSee('Pay Now');
     $this->get(route('guest.bookings.show', $booking->booking_id))
-        ->assertSee('guest-payment-action', false)
+        ->assertSee('booking-actions', false)
         ->assertSee('Pay Now')
         ->assertSee(route('guest.bookings.payment', $booking->booking_id));
 
@@ -130,7 +130,7 @@ test('guest booking status and actions update while the page remains open', func
     $this->get(route('guest.bookings.show', $booking->booking_id))
         ->assertSeeInOrder([
             'class="col-fixed-300"',
-            'class="booking-details-actions',
+            'booking-details-actions',
             'data-booking-ticket-action',
             'href="'.route('guest.bookings.ticket', $booking->booking_id).'"',
             'Download Ticket',
@@ -311,7 +311,7 @@ test('a guest cannot reuse a payment reference number from another payment', fun
     ]))->toThrow(ValidationException::class);
 });
 
-test('the downpayment form checks duplicate references on blur and keeps the entered payment details', function () {
+test('payment form shows validation feedback for duplicate references and keeps entered details', function () {
     ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $booking = app(BookingService::class)->createBooking($guest, $unit, [
         'check_in' => now()->addDays(5)->toDateString(),
@@ -341,39 +341,26 @@ test('the downpayment form checks duplicate references on blur and keeps the ent
         'reference_number' => 'DUPLICATE-REF-001',
     ]);
 
-    $this->actingAs($guest);
     Storage::fake('local');
-    Livewire::test(DownpaymentForm::class, [
-        'booking' => $booking,
-        'downpaymentAmount' => 1800,
-        'remainingBalance' => 3600,
-    ])
-        ->set('paymentMethod', 'GCash')
-        ->set('amount', '1800')
-        ->set('paymentReceipt', UploadedFile::fake()->image('proof.png'))
-        ->set('referenceNumber', 'duplicate-ref-001')
-        ->assertHasErrors('referenceNumber')
-        ->assertSee('Reference number already used.')
-        ->assertSee('downpayment-proof-preview', false)
-        ->assertSet('referenceNumber', 'duplicate-ref-001')
-        ->assertSet('amount', '1800')
-        ->call('submit')
-        ->assertHasErrors('referenceNumber')
-        ->assertSet('referenceNumber', 'duplicate-ref-001')
-        ->assertSet('amount', '1800')
-        ->set('referenceNumber', 'UNIQUE-REF-002')
-        ->assertHasNoErrors('referenceNumber')
-        ->call('submit')
-        ->assertRedirect(route('guest.bookings.show', $booking->booking_id));
 
-    $this->assertDatabaseHas('payments', [
-        'booking_id' => $booking->booking_id,
-        'reference_number' => 'UNIQUE-REF-002',
-        'payment_status' => PaymentStatus::UNDER_REVIEW,
-    ]);
-    $payment = $booking->payments()->firstOrFail();
-    expect($payment->payment_receipt)->toStartWith('payment-proofs/');
-    Storage::disk('local')->assertExists($payment->payment_receipt);
+    $this->actingAs($guest)
+        ->from(route('guest.bookings.payment', $booking->booking_id))
+        ->post(route('guest.bookings.payments.store', $booking->booking_id), [
+            'payment_method' => 'GCash',
+            'amount' => 1800,
+            'reference_number' => 'duplicate-ref-001',
+            'payment_receipt' => UploadedFile::fake()->image('proof.png'),
+        ])
+        ->assertRedirect(route('guest.bookings.payment', $booking->booking_id))
+        ->assertSessionHasErrors('reference_number');
+
+    $this->get(route('guest.bookings.payment', $booking->booking_id))
+        ->assertSee('Reference number already used.')
+        ->assertSee('value="duplicate-ref-001"', false)
+        ->assertSee('value="1800"', false);
+
+    $this->assertDatabaseCount('payments', 1);
+    Storage::disk('local')->assertDirectoryEmpty('payment-proofs');
 });
 
 test('downpayment submission requires an allowed proof file', function () {
@@ -685,6 +672,8 @@ test('Per Unit shares distribute the remainder to the final paying guest', funct
         ->all();
 
     expect($booking->room_subtotal)->toBe('50.00')
+        ->and($booking->pricing_tiers)->toBeNull()
+        ->and($booking->pricing_tier_type)->toBeNull()
         ->and($booking->extra_guest_count)->toBe(2)
         ->and($booking->extra_guest_total)->toBe('50.00')
         ->and($booking->total_price)->toBe('100.00')
@@ -778,6 +767,74 @@ test('per-head bookings charge paying guests only and discount each verified gue
         ->and($booking->fresh()->nightly_rate)->toBe('500.00')
         ->and($booking->fresh()->extra_guest_fee)->toBe('0.00')
         ->and($booking->fresh()->total_price)->toBe('1800.00');
+});
+
+test('mixed pricing selects guest-count tiers and retains the booking price snapshot', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario(2);
+    $tiers = [
+        ['min_guest_count' => 1, 'pricing_type' => 'fixed', 'price' => '2000.00'],
+        ['min_guest_count' => 3, 'pricing_type' => 'per_head', 'price' => '400.00'],
+        ['min_guest_count' => 5, 'pricing_type' => 'per_head', 'price' => '350.00'],
+    ];
+    $unit->update([
+        'maximum_capacity' => 100,
+        'pricing_mode' => 'Mixed',
+        'pricing_tiers' => $tiers,
+        'price' => '2000.00',
+    ]);
+
+    $pricingService = app(BookingService::class);
+    $checkIn = now()->addDays(3)->toDateString();
+    $checkOut = now()->addDays(5)->toDateString();
+
+    $twoGuestPricing = $pricingService->calculate($unit, $checkIn, $checkOut, 2);
+    $threeGuestPricing = $pricingService->calculate($unit, $checkIn, $checkOut, 3);
+    $fiveGuestPricing = $pricingService->calculate($unit, $checkIn, $checkOut, 5);
+
+    expect($twoGuestPricing['pricing_tier_type'])->toBe('fixed')
+        ->and($twoGuestPricing['nightly_rate'])->toBe(2000.0)
+        ->and($twoGuestPricing['total'])->toBe(4000.0)
+        ->and($threeGuestPricing['pricing_tier_type'])->toBe('per_head')
+        ->and($threeGuestPricing['nightly_rate'])->toBe(400.0)
+        ->and($threeGuestPricing['total'])->toBe(2400.0)
+        ->and($fiveGuestPricing['pricing_tier_type'])->toBe('per_head')
+        ->and($fiveGuestPricing['nightly_rate'])->toBe(350.0)
+        ->and($fiveGuestPricing['total'])->toBe(3500.0);
+
+    $booking = $pricingService->createBooking($guest, $unit, [
+        'check_in' => $checkIn,
+        'check_out' => $checkOut,
+        'adult_count' => 4,
+        'child_count' => 0,
+        'senior_count' => 0,
+        'pwd_count' => 0,
+        'senior_ids' => [],
+        'pwd_ids' => [],
+    ]);
+    $unit->update([
+        'pricing_tiers' => [
+            ['min_guest_count' => 1, 'pricing_type' => 'fixed', 'price' => '9000.00'],
+            ['min_guest_count' => 3, 'pricing_type' => 'per_head', 'price' => '999.00'],
+        ],
+        'price' => '9000.00',
+    ]);
+
+    $updatedBooking = app(BookingWorkflowService::class)->editBooking(
+        $owner,
+        $booking->booking_id,
+        [
+            'check_in' => $checkIn,
+            'check_out' => now()->addDays(6)->toDateString(),
+        ],
+        'Extend the stay.',
+        $pricingService
+    );
+
+    expect($booking->fresh()->pricing_mode)->toBe('Mixed')
+        ->and($booking->fresh()->pricing_tiers)->toBe($tiers)
+        ->and($booking->fresh()->pricing_tier_type)->toBe('per_head')
+        ->and($booking->fresh()->nightly_rate)->toBe('400.00')
+        ->and($updatedBooking->fresh()->total_price)->toBe('4800.00');
 });
 
 test('the booking form shows the maximum-capacity error without replacing entered guest counts', function () {
@@ -926,6 +983,151 @@ test('booking form rejects active booking overlaps but allows turnover and cance
         ->assertHasNoErrors(['checkIn', 'checkOut']);
 });
 
+test('one booking request accepts separate stays without reserving or pricing the gaps', function () {
+    Mail::fake();
+    ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $firstCheckIn = today()->addDays(10);
+    $firstCheckOut = $firstCheckIn->copy()->addDays(2);
+    $secondCheckIn = today()->addDays(25);
+    $secondCheckOut = $secondCheckIn->copy()->addDays(2);
+    $gapCheckIn = $firstCheckOut->copy()->addDays(4);
+    Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => $gapCheckIn,
+        'check_out' => $gapCheckIn->copy()->addDays(2),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 3600,
+        'status' => BookingStatus::CHECKED_IN,
+    ]);
+
+    $this->actingAs($guest);
+    Livewire::test(BookingForm::class, ['unit' => $unit])
+        ->set('checkIn', $firstCheckIn->toDateString())
+        ->set('checkOut', $firstCheckOut->toDateString())
+        ->set('additionalStayPeriods', [[
+            'check_in' => $secondCheckIn->toDateString(),
+            'check_out' => $secondCheckOut->toDateString(),
+        ]])
+        ->set('ackPolicy', true)
+        ->call('submit')
+        ->assertHasNoErrors();
+
+    $booking = Booking::query()->where('status', BookingStatus::PENDING)->firstOrFail();
+    expect($booking->stayRanges())->toBe([
+        ['check_in' => $firstCheckIn->toDateString(), 'check_out' => $firstCheckOut->toDateString()],
+        ['check_in' => $secondCheckIn->toDateString(), 'check_out' => $secondCheckOut->toDateString()],
+    ])
+        ->and($booking->stays()->count())->toBe(2)
+        ->and($booking->stayNights())->toBe(4)
+        ->and($booking->total_price)->toBe('7200.00')
+        ->and($booking->downpaymentAmount())->toBe(3600.0)
+        ->and($booking->payments)->toHaveCount(0)
+        ->and($booking->check_in->toDateString())->toBe($firstCheckIn->toDateString())
+        ->and($booking->check_out->toDateString())->toBe($firstCheckOut->toDateString());
+
+    UnitCalendar::create([
+        'unit_id' => $unit->unit_id,
+        'date' => $secondCheckIn->copy()->addDay()->toDateString(),
+        'status' => 'Unavailable',
+        'note' => 'Maintenance',
+    ]);
+    expect(fn () => app(BookingService::class)->createBooking($guest, $unit, [
+        'stay_periods' => [
+            ['check_in' => $firstCheckIn->toDateString(), 'check_out' => $firstCheckOut->toDateString()],
+            ['check_in' => $secondCheckIn->toDateString(), 'check_out' => $secondCheckOut->toDateString()],
+        ],
+        'adult_count' => 1,
+        'child_count' => 0,
+    ]))->toThrow(ValidationException::class);
+});
+
+test('guest sees which selected stay dates are unavailable and can correct them', function () {
+    Mail::fake();
+    ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $firstCheckIn = today()->addDays(10);
+    $firstCheckOut = $firstCheckIn->copy()->addDays(2);
+    $secondCheckIn = today()->addDays(20);
+    $secondCheckOut = $secondCheckIn->copy()->addDays(2);
+    $unavailableCheckIn = today()->addDays(30);
+    $unavailableCheckOut = $unavailableCheckIn->copy()->addDays(2);
+
+    UnitCalendar::create([
+        'unit_id' => $unit->unit_id,
+        'date' => $unavailableCheckIn->copy()->addDay()->toDateString(),
+        'status' => 'Unavailable',
+        'note' => 'Maintenance',
+    ]);
+
+    $this->actingAs($guest);
+    $component = Livewire::test(BookingForm::class, ['unit' => $unit])
+        ->set('checkIn', $firstCheckIn->toDateString())
+        ->set('checkOut', $firstCheckOut->toDateString())
+        ->set('additionalStayPeriods', [
+            [
+                'check_in' => $secondCheckIn->toDateString(),
+                'check_out' => $secondCheckOut->toDateString(),
+            ],
+            [
+                'check_in' => $unavailableCheckIn->toDateString(),
+                'check_out' => $unavailableCheckOut->toDateString(),
+            ],
+        ])
+        ->set('ackPolicy', true)
+        ->call('submit')
+        ->assertHasErrors(['additionalStayPeriods.1.check_in'])
+        ->assertSee(
+            'Stay period 3 (check-in '.$unavailableCheckIn->toDateString().', check-out '
+                .$unavailableCheckOut->toDateString().') includes an unavailable date. Choose different dates.'
+        );
+
+    expect(Booking::query()->count())->toBe(0);
+
+    $correctedCheckIn = today()->addDays(40);
+    $correctedCheckOut = $correctedCheckIn->copy()->addDays(2);
+    $component
+        ->set('additionalStayPeriods.1.check_in', $correctedCheckIn->toDateString())
+        ->set('additionalStayPeriods.1.check_out', $correctedCheckOut->toDateString())
+        ->call('submit')
+        ->assertHasNoErrors();
+
+    $booking = Booking::query()->where('status', BookingStatus::PENDING)->firstOrFail();
+    expect($booking->stayRanges())->toBe([
+        ['check_in' => $firstCheckIn->toDateString(), 'check_out' => $firstCheckOut->toDateString()],
+        ['check_in' => $secondCheckIn->toDateString(), 'check_out' => $secondCheckOut->toDateString()],
+        ['check_in' => $correctedCheckIn->toDateString(), 'check_out' => $correctedCheckOut->toDateString()],
+    ]);
+});
+
+test('guest sees the stay periods that overlap and cannot submit the booking', function () {
+    ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $firstCheckIn = today()->addDays(10);
+    $firstCheckOut = $firstCheckIn->copy()->addDays(5);
+    $overlappingCheckIn = $firstCheckIn->copy()->addDays(4);
+    $overlappingCheckOut = $firstCheckIn->copy()->addDays(7);
+
+    $this->actingAs($guest);
+    Livewire::test(BookingForm::class, ['unit' => $unit])
+        ->set('checkIn', $firstCheckIn->toDateString())
+        ->set('checkOut', $firstCheckOut->toDateString())
+        ->set('additionalStayPeriods', [[
+            'check_in' => $overlappingCheckIn->toDateString(),
+            'check_out' => $overlappingCheckOut->toDateString(),
+        ]])
+        ->set('ackPolicy', true)
+        ->call('submit')
+        ->assertHasErrors(['additionalStayPeriods.0.check_in'])
+        ->assertSee(
+            'Stay period 2 (check-in '.$overlappingCheckIn->toDateString().', check-out '
+                .$overlappingCheckOut->toDateString().') must follow stay period 1 (check-in '
+                .$firstCheckIn->toDateString().', check-out '.$firstCheckOut->toDateString()
+                .') to avoid overlapping dates.'
+        );
+
+    expect(Booking::query()->count())->toBe(0);
+});
+
 test('unit check-in and checkout times use the same display format', function () {
     expect(UnitTimeFormatter::format('14:00:00'))->toBe('2:00 PM')
         ->and(UnitTimeFormatter::format('12:00:00'))->toBe('12:00 NN');
@@ -948,8 +1150,12 @@ test('senior and PWD counts expand to separate required ID references', function
         ->call('addPwd')
         ->assertSee('Senior Citizen 1 reference ID')
         ->assertSee('PWD 1 reference ID')
+        ->assertSee('inputmode="numeric"', false)
+        ->assertSee('pattern="[0-9]{16}"', false)
+        ->assertSee('minlength="16" maxlength="16"', false)
+        ->assertSee('Enter exactly 16 digits (0-9).')
         ->set('seniorIds.0', 'SC-REFERENCE')
-        ->set('pwdIds.0', 'PWD-REFERENCE')
+        ->set('pwdIds.0', '1234567890123456')
         ->set('ackPolicy', true)
         ->call('submit')
         ->assertRedirect(route('guest.bookings.show', 1));
@@ -975,6 +1181,54 @@ test('senior and PWD counts expand to separate required ID references', function
         ->assertSet('pwdCount', 1)
         ->assertSee('Senior Citizen 3 reference ID')
         ->assertSee('PWD 1 reference ID');
+});
+
+test('guest booking rejects PWD IDs that are not exactly 16 digits', function (string $pwdId) {
+    ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+
+    $this->actingAs($guest);
+    Livewire::test(BookingForm::class, ['unit' => $unit])
+        ->set('checkIn', now()->addDays(3)->toDateString())
+        ->set('checkOut', now()->addDays(5)->toDateString())
+        ->set('paxCount', 2)
+        ->call('addPwd')
+        ->set('pwdIds.0', $pwdId)
+        ->set('ackPolicy', true)
+        ->call('submit')
+        ->assertHasErrors('pwdIds.0')
+        ->assertSee('PWD ID must contain exactly 16 digits (0-9).');
+})->with([
+    'too short' => '123456789012345',
+    'too long' => '12345678901234567',
+    'contains letters' => '123456789012345a',
+    'contains whitespace' => '123456789012345 ',
+]);
+
+test('booking service rejects malformed PWD IDs', function () {
+    ['unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+
+    try {
+        app(BookingService::class)->createBooking($guest, $unit, [
+            'check_in' => now()->addDays(8)->toDateString(),
+            'check_out' => now()->addDays(10)->toDateString(),
+            'adult_count' => 1,
+            'child_count' => 0,
+            'senior_count' => 0,
+            'pwd_count' => 1,
+            'senior_ids' => [],
+            'pwd_ids' => ['123456789012345a'],
+            'free_child_count' => 0,
+        ]);
+    } catch (ValidationException $exception) {
+        expect($exception->errors())->toHaveKey('pwd_ids.0')
+            ->and($exception->errors()['pwd_ids.0'])->toContain('PWD ID must contain exactly 16 digits (0-9).');
+
+        $this->assertDatabaseCount('bookings', 0);
+
+        return;
+    }
+
+    $this->fail('The booking service accepted a malformed PWD ID.');
 });
 
 test('pending requests can be accepted when another booking checks out that day', function () {
@@ -1122,7 +1376,7 @@ test('owner booking details keep status actions and omit edit and checkout butto
         ->assertSee('data-status-tooltip="Cancellation reason: Unit maintenance"', false);
 });
 
-test('owner can cancel a pending booking from its details with a reason', function () {
+test('pending booking details only show accept and reject actions while cancellation remains available to the route', function () {
     ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $booking = Booking::create([
         'user_id' => $guest->user_id,
@@ -1141,8 +1395,10 @@ test('owner can cancel a pending booking from its details with a reason', functi
         ->assertSee('History')
         ->assertDontSee(route('owner.bookings.cancel', $booking->booking_id));
     $this->get(route('owner.bookings.show', $booking->booking_id))
-        ->assertSee('Cancel Booking')
-        ->assertSee(route('owner.bookings.cancel', $booking->booking_id));
+        ->assertSee('Accept Booking Request')
+        ->assertSee('Reject Booking Request')
+        ->assertDontSee('Cancel Booking')
+        ->assertDontSee('cancel-booking-modal', false);
 
     $this->post(route('owner.bookings.cancel', $booking->booking_id), [
         'reason' => 'Dates no longer available',
@@ -1373,9 +1629,10 @@ test('guest can cancel an accepted unpaid stay with a reason and releases its da
     $this->actingAs($guest)
         ->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
-        ->assertSee('Cancel this booking')
+        ->assertSee('Cancel Booking Request')
         ->assertSee('Why are you cancelling?')
-        ->assertSee('class="policy-box guest-booking-cancel"', false)
+        ->assertSee('class="guest-booking-cancel"', false)
+        ->assertDontSee('policy-box guest-booking-cancel', false)
         ->assertDontSee('guest-booking-cancel" open', false)
         ->assertDontSee('non-refundable')
         ->assertDontSee('For refund requests')
@@ -1472,7 +1729,7 @@ test('guest can cancel a pending booking from the pending tab with a reason', fu
         ->assertSee('History')
         ->assertDontSee(route('guest.bookings.cancel', $booking->booking_id));
     $this->get(route('guest.bookings.show', $booking->booking_id))
-        ->assertSee('Cancel this booking')
+        ->assertSee('Cancel Booking Request')
         ->assertSee(route('guest.bookings.cancel', $booking->booking_id));
 
     $this->post(route('guest.bookings.cancel', $booking->booking_id), [
@@ -1687,7 +1944,7 @@ test('a ticket is emailed only after payment verification confirms the reserved 
         ->assertDontSee('Download Ticket')
         ->assertSeeInOrder([
             'class="col-fixed-300"',
-            'class="booking-details-actions',
+            'booking-details-actions',
             'data-booking-ticket-action',
         ], false)
         ->assertDontSee('Please download your ticket')
@@ -1872,7 +2129,8 @@ test('owner can record a categorized refund for a cancelled booking', function (
         ->and($refund->processedBy->is($owner))->toBeTrue();
 
     $this->get(route('owner.bookings.show', $booking->booking_id))
-        ->assertSee('Refund issued: ₱1,200.00');
+        ->assertSee('Refund issued: ₱1,200.00')
+        ->assertDontSee('value="Senior/PWD Discount"', false);
 });
 
 test('guest feedback saves a review and notifies the owner and assigned staff', function () {
@@ -1917,6 +2175,9 @@ test('guest feedback saves a review and notifies the owner and assigned staff', 
     ])->assertRedirect($feedbackUrl);
     $this->get($feedbackUrl)->assertSee('How was your stay?')->assertSee('Submit feedback');
     $this->post($feedbackUrl, [
+        'service_rating' => 5,
+        'accommodation_rating' => 4,
+        'environment_rating' => 5,
         'rating' => 5,
         'comment' => 'We had a lovely stay.',
     ])->assertRedirect($feedbackUrl);
@@ -1926,6 +2187,9 @@ test('guest feedback saves a review and notifies the owner and assigned staff', 
         'booking_id' => $booking->booking_id,
         'user_id' => $guest->user_id,
         'unit_id' => $unit->unit_id,
+        'service_rating' => 5,
+        'accommodation_rating' => 4,
+        'environment_rating' => 5,
         'rating' => 5,
         'comment' => 'We had a lovely stay.',
     ]);
@@ -1940,7 +2204,12 @@ test('guest feedback saves a review and notifies the owner and assigned staff', 
         'type' => 'review_submitted',
     ]);
     $this->get($feedbackUrl)->assertOk()->assertSee('This feedback link has already been used');
-    $this->post($feedbackUrl, ['rating' => 4])
+    $this->post($feedbackUrl, [
+        'service_rating' => 4,
+        'accommodation_rating' => 4,
+        'environment_rating' => 4,
+        'rating' => 4,
+    ])
         ->assertSessionHasErrors('feedback');
     expect(Review::query()->where('booking_id', $booking->booking_id)->count())->toBe(1);
 
@@ -2000,13 +2269,25 @@ test('historical feedback remains readable and prevents a duplicate canonical re
         'is_active' => true,
     ]);
     $this->actingAs($otherGuest)
-        ->post($feedbackUrl, ['rating' => 5, 'comment' => 'Unauthorized.'])
+        ->post($feedbackUrl, [
+            'service_rating' => 5,
+            'accommodation_rating' => 5,
+            'environment_rating' => 5,
+            'rating' => 5,
+            'comment' => 'Unauthorized.',
+        ])
         ->assertForbidden();
 
     $this->actingAs($guest)
         ->get($feedbackUrl)
         ->assertSee('This feedback link has already been used');
-    $this->post($feedbackUrl, ['rating' => 5, 'comment' => 'Duplicate.'])
+    $this->post($feedbackUrl, [
+        'service_rating' => 5,
+        'accommodation_rating' => 5,
+        'environment_rating' => 5,
+        'rating' => 5,
+        'comment' => 'Duplicate.',
+    ])
         ->assertSessionHasErrors('feedback');
 
     expect($booking->fresh()->legacyFeedback()->first()->feedback_id)->toBe($legacyFeedback->feedback_id)
@@ -2043,7 +2324,12 @@ test('expired and invalid feedback links display clear messages', function () {
     $this->get($expiredUrl)->assertSee('This feedback link has expired.');
     $this->get(route('guest.feedback.show', ['booking' => $booking->booking_id, 'token' => 'wrong-token']))
         ->assertSee('This feedback link is invalid or has expired.');
-    $this->from($expiredUrl)->post($expiredUrl, ['rating' => 5])
+    $this->from($expiredUrl)->post($expiredUrl, [
+        'service_rating' => 5,
+        'accommodation_rating' => 5,
+        'environment_rating' => 5,
+        'rating' => 5,
+    ])
         ->assertSessionHasErrors('feedback');
     $this->assertDatabaseCount('reviews', 0);
 });
@@ -2336,6 +2622,51 @@ test('owner reports booking activity and verified payments within an inclusive c
         ->assertSee('value="Custom" selected', false);
 });
 
+test('owner report includes later stay periods when the first period is outside the date range', function () {
+    ['owner' => $owner, 'house' => $house, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today()->subDays(10),
+        'check_out' => today()->subDays(8),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 3600,
+        'status' => BookingStatus::COMPLETED,
+    ]);
+    BookingStay::create([
+        'booking_id' => $booking->booking_id,
+        'position' => 1,
+        'check_in' => today()->subDays(10),
+        'check_out' => today()->subDays(8),
+    ]);
+    BookingStay::create([
+        'booking_id' => $booking->booking_id,
+        'position' => 2,
+        'check_in' => today(),
+        'check_out' => today()->addDays(2),
+    ]);
+    BookingStay::create([
+        'booking_id' => $booking->booking_id,
+        'position' => 3,
+        'check_in' => today()->addDays(3),
+        'check_out' => today()->addDays(4),
+    ]);
+
+    $report = app(BookingReportService::class)->generate(collect([$house->house_id]), [
+        'period' => 'weekly',
+        'year' => (int) today()->year,
+        'quarter' => 'All',
+        'house_id' => null,
+        'from_date' => today()->toDateString(),
+        'to_date' => today()->addDays(3)->toDateString(),
+    ]);
+
+    expect($report['totalBookings'])->toBe(1)
+        ->and(array_sum(array_column($report['bookingChartRows'], 'value')))->toBe(2)
+        ->and($report['activityRows'][0]['month_bookings'])->toBe(2);
+});
+
 test('reports and booking history include legacy checked-out records as completed without rewriting them', function () {
     ['owner' => $owner, 'house' => $house, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $completedBooking = Booking::create([
@@ -2498,6 +2829,7 @@ test('owner report filters revenue by quarter and selected house and subtracts p
         ]))
         ->assertOk()
         ->assertSee('Quarterly Revenue')
+        ->assertSee('class="table-wrap analytics-period-breakdown-scroll"', false)
         ->assertSee('class="analytics-breakdown-panel active" data-breakdown-panel="quarter"', false)
         ->assertDontSee('Main Revenue')
         ->assertSee('Q1')
@@ -2545,6 +2877,8 @@ test('owner report downloads include the shared filters and filtered tables', fu
         'from_date' => $year.'-01-01',
         'to_date' => $year.'-12-31',
     ];
+    $companyName = config('mail.from.name', 'MCTBS');
+    $preparedBy = trim($owner->first_name.' '.$owner->last_name);
 
     $excelResponse = $this->actingAs($owner)
         ->get(route('owner.reports.excel', $filters))
@@ -2560,7 +2894,7 @@ test('owner report downloads include the shared filters and filtered tables', fu
         'to_date' => $filters['to_date'],
     ]);
     $excelContent = Maatwebsite\Excel\Facades\Excel::raw(
-        new BookingReportExport($report),
+        new BookingReportExport($report, $companyName, $preparedBy),
         Excel::XLSX
     );
     $temporaryFile = tmpfile();
@@ -2582,28 +2916,52 @@ test('owner report downloads include the shared filters and filtered tables', fu
         'Revenue per Quarter',
         'Booking Activity',
     ])
-        ->and($revenueSheet->getCell('A1')->getValue())->toContain('MCTBS Booking Report')
-        ->and($revenueSheet->getCell('A1')->getValue())->toContain($house->name)
-        ->and($revenueSheet->getCell('A2')->getValue())->toContain('Generated:')
-        ->and($revenueSheet->getCell('A3')->getValue())->toBe('Refunds: -₱250.00')
-        ->and($revenueSheet->getCell('D4')->getValue())->toBe('Net Revenue (after refunds)')
-        ->and($revenueSheet->getCell('C5')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00')
-        ->and($revenueSheet->getFreezePane())->toBe('A5')
-        ->and((float) $revenueSheet->getCell('C5')->getValue())->toBe(-250.0)
-        ->and($revenueSheet->getCell('C5')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
-        ->and($revenueSheet->getStyle('A4')->getFill()->getStartColor()->getRGB())->toBe('6B3A14')
-        ->and($revenueSheet->getStyle('A4')->getFont()->getColor()->getRGB())->toBe('FFFFFF')
-        ->and($revenueSheet->getCell('A6')->getValue())->toBe('Total')
-        ->and((float) $revenueSheet->getCell('D6')->getValue())->toBe(1000.0)
-        ->and($revenueSheet->getStyle('A6')->getFont()->getBold())->toBeTrue()
+        ->and($revenueSheet->getCell('A2')->getValue())->toBe($companyName)
+        ->and($revenueSheet->getCell('A3')->getValue())->toBe(
+            'Revenue Report for January 1, '.$year.' to December 31, '.$year
+        )
+        ->and($revenueSheet->getCell('A4')->getValue())->toContain('Generated:')
+        ->and($revenueSheet->getCell('A5')->getValue())->toBe('Refunds: -₱250.00')
+        ->and($revenueSheet->getCell('D6')->getValue())->toBe('Net Revenue (after refunds)')
+        ->and($revenueSheet->getCell('C7')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00')
+        ->and($revenueSheet->getFreezePane())->toBe('A7')
+        ->and((float) $revenueSheet->getCell('C7')->getValue())->toBe(-250.0)
+        ->and($revenueSheet->getCell('C7')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
+        ->and($revenueSheet->getStyle('A6')->getFill()->getStartColor()->getRGB())->toBe('6B3A14')
+        ->and($revenueSheet->getStyle('A6')->getFont()->getColor()->getRGB())->toBe('FFFFFF')
+        ->and($revenueSheet->getCell('A8')->getValue())->toBe('Total')
+        ->and((float) $revenueSheet->getCell('D8')->getValue())->toBe(1000.0)
+        ->and($revenueSheet->getStyle('A8')->getFont()->getBold())->toBeTrue()
         ->and($revenueSheet->getColumnDimension('A')->getWidth())->toBe(28.0)
-        ->and($revenueSheetXml)->toMatch('/<c r="C5"[^>]*><v>-250\.0<\/v><\/c>/')
-        ->and($houseSheet->getCell('D4')->getValue())->toBe('Net Revenue (after refunds)')
-        ->and($unitSheet->getCell('E4')->getValue())->toBe('Net Revenue (after refunds)')
-        ->and($unitSheet->getCell('D5')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
-        ->and($quarterSheet->getCell('A5')->getValue())->toBe('Q1')
-        ->and($quarterSheet->getCell('C5')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00');
+        ->and($revenueSheet->getCell('A9')->getValue())->toBe('Prepared By')
+        ->and($revenueSheet->getCell('A10')->getValue())->toBe($preparedBy)
+        ->and($revenueSheet->getDrawingCollection())->toHaveCount(1)
+        ->and($revenueSheet->getPageSetup()->getOrientation())->toBe('landscape')
+        ->and($revenueSheet->getPageSetup()->getFitToWidth())->toBe(1)
+        ->and($revenueSheetXml)->toMatch('/<c r="C7"[^>]*><v>-250\.0<\/v><\/c>/')
+        ->and($houseSheet->getCell('D6')->getValue())->toBe('Net Revenue (after refunds)')
+        ->and($unitSheet->getCell('E6')->getValue())->toBe('Net Revenue (after refunds)')
+        ->and($unitSheet->getCell('D7')->getStyle()->getFont()->getColor()->getRGB())->toBe('C00000')
+        ->and($quarterSheet->getCell('A7')->getValue())->toBe('Q1')
+        ->and($quarterSheet->getCell('C7')->getStyle()->getNumberFormat()->getFormatCode())->toBe('"₱"#,##0.00;[Red]-"₱"#,##0.00')
+        ->and($quarterSheet->getCell('A3')->getValue())->toBe(
+            'Revenue per Quarter Report for January 1, '.$year.' to December 31, '.$year
+        );
     fclose($temporaryFile);
+
+    $pdfHtml = view('bookings.reports-export', [
+        ...$report,
+        'companyName' => $companyName,
+        'reportTitle' => ReportExportLayout::title('Booking and Revenue', $report['fromDate'], $report['toDate']),
+        'preparedBy' => $preparedBy,
+    ])->render();
+    expect($pdfHtml)
+        ->toContain('class="report-header"')
+        ->toContain('img/mctbs-icon-512.png')
+        ->toContain($companyName)
+        ->toContain('Booking and Revenue Report for January 1, '.$year.' to December 31, '.$year)
+        ->toContain('<strong>Prepared By</strong>')
+        ->toContain($preparedBy);
 
     $pdfResponse = $this->get(route('owner.reports.pdf', $filters));
     $pdfResponse->assertOk()
@@ -2637,6 +2995,11 @@ test('owner cannot filter reports to a house they do not manage', function () {
             'house_id' => $otherHouse->house_id,
         ]))
         ->assertNotFound();
+});
+
+test('report titles show a single selected reporting date', function () {
+    expect(ReportExportLayout::title('Revenue', '2026-12-04', '2026-12-04'))
+        ->toBe('Revenue Report as of December 4, 2026');
 });
 
 test('opening a booking notification redirects to its booking and marks it read', function () {
@@ -2687,7 +3050,35 @@ test('notification bell refreshes new notifications and polls while visible', fu
         'created_at' => now(),
     ]);
 
-    $component->call('$refresh')->assertSee('New account update');
+    $component->call('$refresh')
+        ->assertSee('New account update')
+        ->assertSee('class="notif-item unread"', false)
+        ->assertSee('class="notif-unread-label"', false)
+        ->assertDontSee('notif-unread-dot');
+});
+
+test('notification bell reveals older notifications when view more is selected', function () {
+    ['guest' => $guest] = makeGuestBookingScenario();
+    $this->actingAs($guest);
+
+    foreach (range(1, 7) as $number) {
+        Notification::create([
+            'user_id' => $guest->user_id,
+            'booking_id' => null,
+            'type' => 'account_update',
+            'title' => "Account update {$number}",
+            'message' => 'Your account details were updated.',
+            'is_read' => false,
+            'created_at' => now()->addSeconds($number),
+        ]);
+    }
+
+    Livewire::test(NotificationBell::class)
+        ->assertSee('View more notifications')
+        ->assertDontSee('Account update 1')
+        ->call('loadMoreNotifications')
+        ->assertSee('Account update 1')
+        ->assertDontSee('View more notifications');
 });
 
 test('routine success notices are non-modal and the sitewide back control is absent', function () {
@@ -3027,13 +3418,20 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
         ->assertOk()
         ->assertSee('Submit payment details')
         ->assertSee('₱1,800.00')
+        ->assertSee('action="'.route('guest.bookings.payments.store', $booking->booking_id).'"', false)
+        ->assertSee('enctype="multipart/form-data"', false)
         ->assertSee('min="1800.00"', false)
-        ->assertSee('max="3600.00"', false);
+        ->assertSee('max="3600.00"', false)
+        ->assertSee('Choose payment method')
+        ->assertSee('Use the GCash details from the property. Enter the reference and attach proof.')
+        ->assertSee('Use the bank details from the property. Enter the reference and attach proof.')
+        ->assertDontSee('Sample GCash details · dry run')
+        ->assertDontSee('Sample bank details · dry run');
 
     $this->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
         ->assertSee('Pay Now')
-        ->assertSee('guest-payment-action', false);
+        ->assertSee('booking-actions', false);
 
     $this->actingAs($guest)
         ->post(route('guest.bookings.payments.store', $booking->booking_id), [
@@ -3056,16 +3454,29 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
 
     $this->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
-        ->assertSee('Payment under review.')
+        ->assertSee('Downpayment under review')
+        ->assertSee('system-message-toast', false)
+        ->assertSee('Your payment was submitted and is waiting for review.')
+        ->assertDontSee('Your payment is submitted for review.')
+        ->assertDontSee('Booking accepted. Pay')
+        ->assertDontSee('Payment under review.')
         ->assertDontSee('Pay Now');
 
     $this->actingAs($owner)
         ->get(route('owner.bookings.show', $booking->booking_id))
         ->assertSee('View Receipt')
+        ->assertSee('payment-receipt-action', false)
         ->assertSee('payment-proof-dialog', false)
         ->assertSee('data-proof-reference="GCASH-DOWNPAYMENT-001"', false)
         ->assertSee('data-proof-amount="₱1,800.00"', false)
         ->assertSee('data-payment-reason-panel  hidden', false);
+
+    $proofPreviewResponse = $this->actingAs($owner)
+        ->get(route('payments.proof', $payment->payment_id));
+    $proofPreviewResponse
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+    expect($proofPreviewResponse->headers->get('Content-Disposition'))->toStartWith('inline;');
 
     $this->actingAs($owner)
         ->post(route('owner.payments.review', $payment->payment_id), [
@@ -3079,6 +3490,17 @@ test('guest can pay the accepted booking downpayment and has no Pay Now action a
         ->and($booking->fresh()->status)->toBe(BookingStatus::CONFIRMED)
         ->and($booking->fresh()->payment_deadline)->toBeNull()
         ->and($booking->fresh()->booking_reference)->toBe('MCTBS-'.str_pad((string) $booking->booking_id, 6, '0', STR_PAD_LEFT));
+
+    $this->actingAs($owner)
+        ->get(route('owner.bookings.index', [
+            'section' => 'calendar',
+            'unit_id' => $unit->unit_id,
+            'month' => $booking->check_in->month,
+            'year' => $booking->check_in->year,
+        ]))
+        ->assertOk()
+        ->assertSee('Booking #'.$booking->booking_id);
+
     $this->actingAs($guest)
         ->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
@@ -4212,10 +4634,12 @@ test('owner can check in a guest with a verified downpayment on the booking star
         ->assertSee('Booking Guest')
         ->assertSee('Family Room')
         ->assertSee('MCTBS-000123')
-        ->assertSee('Review & Check-in')
+        ->assertSee('>Review</button>', false)
+        ->assertDontSee('Review &amp; Check-in')
         ->assertSee('Review arrival details')
-        ->assertSee('Second Guest')
-        ->assertSee('Child Guest')
+        ->assertDontSee('Second Guest')
+        ->assertDontSee('Child Guest')
+        ->assertDontSee('Guest names on the booking')
         ->assertSee('Senior/PWD Verification')
         ->assertSee('Headcount')
         ->assertSee(route('owner.bookings.check-in', $booking->booking_id), false)
@@ -4388,7 +4812,7 @@ test('owner dashboard lists paid confirmed arrivals on all future dates', functi
     expect($nearTermBooking->fresh()->status)->toBe(BookingStatus::CHECKED_IN);
 });
 
-test('owner cannot check in a paid confirmed guest before a future arrival date', function () {
+test('owner can check in a paid confirmed guest before a future arrival date', function () {
     ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $arrivalDate = today()->addDays(14);
     $booking = Booking::create([
@@ -4413,10 +4837,12 @@ test('owner cannot check in a paid confirmed guest before a future arrival date'
         ->post(route('owner.bookings.check-in', $booking->booking_id), [
             'guest_details_confirmed' => '1',
         ])
-        ->assertSessionHasErrors('check_in');
+        ->assertRedirect(route('owner.dashboard'))
+        ->assertSessionHas('success', 'Guest checked in successfully.');
 
-    expect($booking->fresh()->status)->toBe(BookingStatus::CONFIRMED)
-        ->and($booking->fresh()->checked_in_at)->toBeNull();
+    expect($booking->fresh()->status)->toBe(BookingStatus::CHECKED_IN)
+        ->and($booking->fresh()->check_in->toDateString())->toBe($arrivalDate->toDateString())
+        ->and($booking->fresh()->checked_in_at)->not->toBeNull();
 });
 
 test('staff sees only assigned houses on guest dashboard sections', function () {
@@ -4778,6 +5204,10 @@ test('refunds for checked-in guests cannot exceed payments after previous refund
     ]);
 
     $this->actingAs($owner)
+        ->get(route('owner.guests.check-in', $booking->booking_id))
+        ->assertDontSee('value="Senior/PWD Discount"', false);
+
+    $this->actingAs($owner)
         ->post(route('owner.guests.refunds.store', $booking->booking_id), [
             'amount' => '1000.00',
             'category' => 'Early Departure',
@@ -4811,6 +5241,112 @@ test('refunds for checked-in guests cannot exceed payments after previous refund
         ->assertSee('Refunds')
         ->assertSee('₱1,000.00')
         ->assertSee('Refund History');
+});
+
+test('owners can record a fully paid early-departure refund and see its reason in booking details', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today(),
+        'check_out' => today()->addDays(3),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 3600,
+        'status' => BookingStatus::CHECKED_IN,
+    ]);
+    Payment::create([
+        'booking_id' => $booking->booking_id,
+        'payment_method' => 'GCash',
+        'amount' => 3600,
+        'payment_status' => PaymentStatus::VERIFIED,
+        'payment_date' => now(),
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.guests.check-in', $booking->booking_id))
+        ->assertSee('max="3600.00"', false);
+
+    $this->post(route('owner.guests.refunds.store', $booking->booking_id), [
+        'amount' => '1200.00',
+        'category' => 'Early Departure',
+        'reason' => 'Guest and owner agreed on the unused nights.',
+    ])->assertRedirect(route('owner.guests.check-in', $booking->booking_id))
+        ->assertSessionHas('success');
+
+    expect($booking->fresh()->refunds()->sum('amount'))->toBe(1200)
+        ->and($booking->fresh()->outstandingBalance())->toBe(-1200.0);
+
+    $this->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertSeeInOrder([
+            'Final amount due',
+            '₱3,600.00',
+            'Refunds',
+            '−₱1,200.00',
+            'Payments made',
+            '−₱3,600.00',
+            'Refunded',
+            '−₱1,200.00',
+        ]);
+    $this->get(route('owner.bookings.show', $booking->booking_id))
+        ->assertSee('Refund History')
+        ->assertSee('₱1,200.00')
+        ->assertSee('Refunded')
+        ->assertSee('−₱1,200.00')
+        ->assertSee('Early Departure · Guest and owner agreed on the unused nights.');
+    $this->actingAs($guest)
+        ->get(route('guest.bookings.show', $booking->booking_id))
+        ->assertSee('Refunded')
+        ->assertSee('−₱1,200.00');
+});
+
+test('checked-in early-departure refunds remain available during a dry run with an outstanding balance', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today(),
+        'check_out' => today()->addDays(3),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 3600,
+        'status' => BookingStatus::CHECKED_IN,
+    ]);
+    Payment::create([
+        'booking_id' => $booking->booking_id,
+        'payment_method' => 'GCash',
+        'amount' => 1800,
+        'payment_status' => PaymentStatus::VERIFIED,
+        'payment_date' => now(),
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.guests.check-in', $booking->booking_id))
+        ->assertSee('data-open-checkin-dialog="refund-dialog"', false)
+        ->assertSee('max="1800.00"', false)
+        ->assertDontSee(' disabled>Refund', false);
+
+    $this->post(route('owner.guests.refunds.store', $booking->booking_id), [
+        'amount' => '900.00',
+        'category' => 'Early Departure',
+        'reason' => 'Dry-run agreed early departure refund.',
+    ])->assertRedirect(route('owner.guests.check-in', $booking->booking_id))
+        ->assertSessionHas('success');
+
+    expect($booking->fresh()->refunds()->sum('amount'))->toBe(900)
+        ->and($booking->fresh()->outstandingBalance())->toBe(900.0);
+
+    $this->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertSeeInOrder([
+            'Final amount due',
+            '₱3,600.00',
+            'Refunds',
+            '−₱900.00',
+            'Payments made',
+            '−₱1,800.00',
+            'Outstanding balance',
+            '₱900.00',
+        ]);
 });
 
 test('checked-in guests can add unit amenities as price snapshots included in checkout', function () {
@@ -5141,6 +5677,9 @@ test('early checkout requires a reason and records it without changing the sched
         ->assertSee('Reason for early checkout')
         ->assertSee('form="checkout-complete-form"', false)
         ->assertSee('id="checkout-complete-form"', false)
+        ->assertSee('Complete every field marked Required. Checkout cannot continue while a required field is missing.')
+        ->assertSee('No affected-item catalog entries are configured for this unit.')
+        ->assertDontSee('>Submit</button>', false)
         ->assertSeeInOrder([
             'name="early_checkout_reason"',
             'action="'.route('owner.bookings.checkout.complete', $booking->booking_id).'"',
@@ -5149,6 +5688,9 @@ test('early checkout requires a reason and records it without changing the sched
 
     $this->post(route('owner.bookings.checkout.complete', $booking->booking_id))
         ->assertSessionHasErrors('early_checkout_reason');
+
+    $this->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertSee('Please provide a reason for checking out before the scheduled departure date.');
 
     expect($booking->fresh()->status)->toBe(BookingStatus::CHECKED_IN)
         ->and($booking->fresh()->receipt)->toBeNull();
@@ -5177,6 +5719,160 @@ test('early checkout requires a reason and records it without changing the sched
         ->assertSee('data-status-tooltip="Early Check-out: The guest needed to leave sooner than planned."', false);
     $this->get(route('owner.bookings.checkout', $booking->booking_id))
         ->assertDontSee('Early checkout recorded.');
+});
+
+test('checking out of one stay keeps the booking confirmed for its next period', function () {
+    $this->travelTo('2026-11-12 10:00:00');
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today()->subDays(2),
+        'check_out' => today(),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 1800,
+        'status' => BookingStatus::CHECKED_IN,
+        'checked_in_at' => now()->subDays(2),
+    ]);
+    $firstStay = BookingStay::create([
+        'booking_id' => $booking->booking_id,
+        'position' => 1,
+        'check_in' => today()->subDays(2),
+        'check_out' => today(),
+        'checked_in_at' => now()->subDays(2),
+    ]);
+    BookingStay::create([
+        'booking_id' => $booking->booking_id,
+        'position' => 2,
+        'check_in' => today()->addDays(10),
+        'check_out' => today()->addDays(12),
+    ]);
+    Payment::create([
+        'booking_id' => $booking->booking_id,
+        'payment_method' => 'Cash',
+        'amount' => 1800,
+        'payment_status' => PaymentStatus::VERIFIED,
+        'payment_date' => now()->subDay(),
+    ]);
+
+    $this->actingAs($owner)
+        ->post(route('owner.bookings.checkout.complete', $booking->booking_id))
+        ->assertRedirect(route('owner.bookings.show', $booking->booking_id))
+        ->assertSessionHas(
+            'success',
+            'This stay period is checked out. The booking remains confirmed for its next separate stay period.'
+        );
+
+    expect($booking->fresh()->status)->toBe(BookingStatus::CONFIRMED)
+        ->and($booking->fresh()->checked_out_at)->toBeNull()
+        ->and($booking->fresh()->receipt)->toBeNull()
+        ->and($firstStay->fresh()->checked_out_at)->not->toBeNull();
+});
+
+test('checkout payment errors identify missing required fields', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today()->subDay(),
+        'check_out' => today(),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 100,
+        'status' => BookingStatus::CHECKED_IN,
+        'checked_in_at' => now()->subDay(),
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertOk()
+        ->assertSee('data-checkout-validation-message', false)
+        ->assertSee('Payment method')
+        ->assertSee('Amount (₱)');
+
+    $this->post(route('owner.bookings.checkout.payments', $booking->booking_id))
+        ->assertSessionHasErrors(['payment_method', 'amount']);
+
+    $this->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertSee('The payment method field is required.')
+        ->assertSee('The amount field is required.');
+});
+
+test('owners can review pending discounts from checkout after check-in', function () {
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today()->subDay(),
+        'check_out' => today(),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 100,
+        'status' => BookingStatus::CHECKED_IN,
+        'checked_in_at' => now()->subDay(),
+    ]);
+    $bookingGuest = BookingGuest::create([
+        'booking_id' => $booking->booking_id,
+        'user_id' => $guest->user_id,
+        'full_name' => 'Booking Guest',
+        'guest_type' => 'adult',
+        'share_amount' => 100,
+        'is_primary_guest' => true,
+    ]);
+    $verifiedDiscount = BookingDiscount::create([
+        'booking_id' => $booking->booking_id,
+        'booking_guest_id' => $bookingGuest->booking_guest_id,
+        'discount_type' => 'Senior Citizen',
+        'id_reference' => 'SC-CHECKOUT',
+        'verification_status' => BookingStatus::PENDING,
+        'eligible_amount' => 100,
+        'discount_rate' => 20,
+        'discount_amount' => 20,
+        'final_amount' => 80,
+        'refund_amount' => 0,
+        'refund_status' => 'None',
+    ]);
+    $declinedDiscount = BookingDiscount::create([
+        'booking_id' => $booking->booking_id,
+        'booking_guest_id' => $bookingGuest->booking_guest_id,
+        'discount_type' => 'PWD',
+        'id_reference' => 'PWD-CHECKOUT',
+        'verification_status' => BookingStatus::PENDING,
+        'eligible_amount' => 100,
+        'discount_rate' => 20,
+        'discount_amount' => 20,
+        'final_amount' => 80,
+        'refund_amount' => 0,
+        'refund_status' => 'None',
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertOk()
+        ->assertSee('Verify ID')
+        ->assertSee('Reject ID');
+
+    $this->post(route('owner.discounts.review', $verifiedDiscount->discount_id), [
+        'status' => 'Verified',
+        'return_to_checkout' => '1',
+    ])->assertRedirect(route('owner.bookings.checkout', $booking->booking_id));
+
+    $this->post(route('owner.discounts.review', $declinedDiscount->discount_id), [
+        'status' => 'Invalid',
+        'verification_note' => 'The ID details do not match.',
+        'return_to_checkout' => '1',
+    ])->assertRedirect(route('owner.bookings.checkout', $booking->booking_id));
+
+    $this->get(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertOk()
+        ->assertSee('Verified')
+        ->assertSee('Invalid')
+        ->assertDontSee('Verify ID')
+        ->assertDontSee('Reject ID');
+
+    expect($verifiedDiscount->fresh()->verification_status)->toBe('Verified')
+        ->and($declinedDiscount->fresh()->verification_status)->toBe('Invalid');
 });
 
 test('booking edits allow the next stay to start on the previous checkout date', function () {
@@ -5426,16 +6122,16 @@ test('Senior and PWD ID numbers may be reused', function () {
         ->set('paxCount', 2)
         ->set('seniorCount', 1)
         ->set('pwdCount', 1)
-        ->set('seniorIds.0', 'SHARED-ID-123')
-        ->set('pwdIds.0', 'SHARED-ID-123')
+        ->set('seniorIds.0', '1234567890123456')
+        ->set('pwdIds.0', '1234567890123456')
         ->set('ackPolicy', true)
         ->call('submit')
         ->assertRedirect(route('guest.bookings.show', 1));
 
-    expect(BookingDiscount::query()->where('id_reference', 'SHARED-ID-123')->count())->toBe(2);
+    expect(BookingDiscount::query()->where('id_reference', '1234567890123456')->count())->toBe(2);
 });
 
-test('booking add-on and damage prices remain unchanged when unit prices change', function () {
+test('damage item catalog prices are not shown or used for assessments', function () {
     ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $unitAddon = UnitAddon::create([
         'unit_id' => $unit->unit_id,
@@ -5486,12 +6182,13 @@ test('booking add-on and damage prices remain unchanged when unit prices change'
         ->assertSee('booking-price-amount--blue', false)
         ->assertSee('Damage/Missing Items')
         ->assertSee('Electric stove')
-        ->assertSee('₱4,000.00')
+        ->assertDontSee('₱4,000.00')
         ->assertDontSee('Damage/missing items · Electric stove');
 });
 
-test('checkout damage quantities are billable immediately and zero removes charges from the active bill', function () {
+test('damage proposals require evidence and are not billed until the guest agrees', function () {
     Mail::fake();
+    Storage::fake('local');
     ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $booking = Booking::create([
         'user_id' => $guest->user_id,
@@ -5508,127 +6205,81 @@ test('checkout damage quantities are billable immediately and zero removes charg
         'name' => 'Electric stove',
         'price' => 3500,
     ]);
-    $key = UnitDamageItem::create([
-        'unit_id' => $unit->unit_id,
-        'name' => 'Room key',
-        'price' => 200,
-    ]);
 
     $this->actingAs($owner)
         ->get(route('owner.bookings.checkout', $booking->booking_id))
         ->assertSee('Damage/Missing Items')
         ->assertSee('Electric stove')
-        ->assertSee('Room key')
         ->assertSee('checkout-layout', false)
         ->assertSee('checkout-breakdown', false)
         ->assertSee('booking-price-line', false)
         ->assertSee('checkout-payment', false)
         ->assertSee('checkout-history', false)
         ->assertSee('position: fixed; inset: 0; margin: auto', false)
-        ->assertSee('class="damage-card-selection" type="checkbox"', false)
-        ->assertSee('data-damage-check', false)
-        ->assertSee('data-damage-quantity', false)
-        ->assertDontSee('Approve')
-        ->assertDontSee('Waive')
-        ->assertDontSee('Senior/PWD Verification')
+        ->assertSee('Proposed compensation', false)
+        ->assertDontSee('₱3,500.00')
         ->assertDontSee('Add Checkout Charge');
 
     $this->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
-        'items' => [
-            ['unit_damage_item_id' => $stove->unit_damage_item_id, 'quantity' => 2],
-            ['unit_damage_item_id' => $key->unit_damage_item_id, 'quantity' => 1],
-        ],
-    ])->assertSessionHas('success');
+        'unit_damage_item_id' => $stove->unit_damage_item_id,
+        'item_name' => 'Electric stove',
+        'description' => 'The control knob is cracked but remains attached.',
+        'condition_before' => 'The knob was intact at check-in.',
+        'condition_after' => 'The knob is cracked but remains attached.',
+        'severity' => 'Minor',
+        'proposed_amount' => 250,
+        'assessment_explanation' => 'The proposed amount reflects the observed repair cost rather than full replacement.',
+        'evidence' => [UploadedFile::fake()->image('stove.jpg')],
+    ])->assertRedirect(route('owner.bookings.checkout', $booking->booking_id))
+        ->assertSessionHas('success');
 
-    $stoveDamage = DamageReport::query()
-        ->where('booking_id', $booking->booking_id)
-        ->where('description', 'Electric stove')
-        ->firstOrFail();
-    $keyDamage = DamageReport::query()
-        ->where('booking_id', $booking->booking_id)
-        ->where('description', 'Room key')
-        ->firstOrFail();
-    expect($stoveDamage->unit_price)->toBe('3500.00')
-        ->and($stoveDamage->quantity)->toBe(2)
-        ->and($stoveDamage->amount)->toBe('7000.00')
-        ->and($stoveDamage->approval_status)->toBe(DamageReport::CHARGE_INCLUDED)
-        ->and($booking->fresh()->amountDueAtCheckout())->toBe(10800.0);
+    $assessment = $booking->damageReports()->firstOrFail();
+    expect($assessment->proposed_amount)->toBe('250.00')
+        ->and($assessment->agreed_amount)->toBeNull()
+        ->and($assessment->settlement_status)->toBe(DamageReport::SETTLEMENT_PROPOSED)
+        ->and($assessment->unit_price)->toBeNull()
+        ->and($assessment->evidence)->toHaveCount(1)
+        ->and($assessment->condition_before)->toBe('The knob was intact at check-in.')
+        ->and($assessment->condition_after)->toBe('The knob is cracked but remains attached.')
+        ->and($assessment->events->first()->after_state['condition_before'])->toBe('The knob was intact at check-in.')
+        ->and($booking->fresh()->amountDueAtCheckout())->toBe(3600.0);
 
-    $this->get(route('owner.bookings.checkout', $booking->booking_id))
-        ->assertSee('Damage/missing items · Electric stove')
-        ->assertSee('7,000.00')
-        ->assertSee('booking-price-amount--red', false)
-        ->assertSee('Decrease Electric stove quantity')
-        ->assertSee('Increase Electric stove quantity')
-        ->assertSee('₱10,800.00')
-        ->assertDontSee('Approve')
-        ->assertDontSee('Reject')
-        ->assertDontSee('Waive');
+    $this->actingAs($guest)
+        ->get(route('guest.bookings.show', $booking->booking_id))
+        ->assertOk()
+        ->assertSee('The control knob is cracked but remains attached.')
+        ->assertSee('Condition before:')
+        ->assertSee('The knob was intact at check-in.')
+        ->assertSee('Condition after:')
+        ->assertSee('The knob is cracked but remains attached.')
+        ->assertSee('Proposed amount: ₱250.00')
+        ->assertSee('The proposed amount reflects the observed repair cost rather than full replacement.')
+        ->assertSee('View evidence: stove.jpg')
+        ->assertSee('class="badge badge-pending">Pending</span>', false)
+        ->assertSee('Agree to proposed amount')
+        ->assertSee('Not included in amount due');
 
-    $this->post(route('owner.bookings.checkout.damages.quantity', [$booking->booking_id, $stoveDamage->damage_id]), [
-        'change' => 1,
-    ])->assertSessionHas('success');
-    expect($stoveDamage->fresh()->quantity)->toBe(3)
-        ->and($stoveDamage->fresh()->amount)->toBe('10500.00')
-        ->and($booking->fresh()->amountDueAtCheckout())->toBe(14300.0);
+    $this->post(route('guest.bookings.damage-reports.response', [$booking->booking_id, $assessment->damage_id]), [
+        'response' => 'agree',
+    ])->assertRedirect(route('guest.bookings.show', $booking->booking_id));
 
-    foreach ([1, 1, 1] as $change) {
-        $this->post(route('owner.bookings.checkout.damages.quantity', [$booking->booking_id, $stoveDamage->damage_id]), [
-            'change' => -$change,
-        ])->assertSessionHas('success');
-    }
+    expect($assessment->fresh()->settlement_status)->toBe(DamageReport::SETTLEMENT_AGREED)
+        ->and($assessment->fresh()->agreed_amount)->toBe('250.00')
+        ->and($booking->fresh()->amountDueAtCheckout())->toBe(3850.0);
 
-    $this->assertDatabaseHas('damage_reports', [
-        'damage_id' => $stoveDamage->damage_id,
-        'quantity' => 0,
-        'amount' => '0.00',
-        'approval_status' => DamageReport::CHARGE_INCLUDED,
-    ]);
-    expect($booking->fresh()->amountDueAtCheckout())->toBe(3800.0);
-    $this->get(route('owner.bookings.checkout', $booking->booking_id))
-        ->assertDontSee('Damage/missing items · Electric stove')
-        ->assertSee('Damage/missing items · Room key')
-        ->assertSee('₱3,800.00');
+    $this->actingAs($owner)
+        ->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
+            'unit_damage_item_id' => $stove->unit_damage_item_id,
+            'item_name' => 'Electric stove',
+            'description' => 'Duplicate report',
+            'severity' => 'Minor',
+            'proposed_amount' => 50,
+            'assessment_explanation' => 'Duplicate report.',
+            'evidence' => [UploadedFile::fake()->image('duplicate.jpg')],
+        ])->assertSessionHasErrors('item_name');
 
-    $this->post(route('owner.bookings.checkout.complete', $booking->booking_id))
-        ->assertSessionHasErrors('booking');
-    expect($booking->fresh()->status)->toBe(BookingStatus::CHECKED_IN);
-
-    $this->post(route('owner.bookings.checkout.payments', $booking->booking_id), [
-        'payment_method' => 'Cash',
-        'amount' => 3800,
-    ])->assertSessionHas('success');
-    $this->post(route('owner.bookings.checkout.complete', $booking->booking_id), [
-        'early_checkout_reason' => 'The guest needed to leave sooner than planned.',
-    ])
-        ->assertRedirect(route('owner.bookings.checkout', $booking->booking_id));
-
-    expect($booking->fresh()->status)->toBe(BookingStatus::COMPLETED)
-        ->and($booking->fresh()->checked_out_at)->not->toBeNull()
-        ->and($booking->fresh()->amountDueAtCheckout())->toBe(3800.0);
-    $this->get(route('owner.bookings.checkout', $booking->booking_id))
-        ->assertSee('This page is read-only.')
-        ->assertDontSee('Increase Electric stove quantity')
-        ->assertDontSee('Complete Checkout');
-    expect(fn () => app(BookingWorkflowService::class)->cancelAccepted(
-        $owner,
-        $booking->booking_id,
-        'Completed bookings cannot be cancelled.'
-    ))->toThrow(ValidationException::class);
-    expect(fn () => app(BookingWorkflowService::class)->accept($owner, $booking->booking_id))
-        ->toThrow(ValidationException::class);
-    expect($booking->fresh()->status)->toBe(BookingStatus::COMPLETED);
-
-    $this->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
-        'items' => [['unit_damage_item_id' => $key->unit_damage_item_id, 'quantity' => 1]],
-    ])->assertSessionHasErrors('booking');
-    $this->post(route('owner.bookings.checkout.payments', $booking->booking_id), [
-        'payment_method' => 'Cash',
-        'amount' => 1,
-    ])->assertSessionHasErrors('booking');
-    expect($booking->damages()->count())->toBe(0)
-        ->and($booking->damageReports()->count())->toBe(2)
-        ->and($booking->payments()->count())->toBe(1);
+    expect($booking->damageReports()->count())->toBe(1)
+        ->and($booking->fresh()->amountDueAtCheckout())->toBe(3850.0);
 });
 
 test('a booking can have only one review with a rating from one to five', function () {
@@ -5677,7 +6328,7 @@ test('a booking can have only one review with a rating from one to five', functi
     ]))->toThrow(ValidationException::class);
 });
 
-test('owner can verify discounts, record checkout charges and payment, complete stay, issue receipt, and archive', function () {
+test('owner can verify discounts, record checkout payment, complete stay, issue receipt, and archive', function () {
     ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $booking = Booking::create([
         'user_id' => $guest->user_id,
@@ -5732,47 +6383,17 @@ test('owner can verify discounts, record checkout charges and payment, complete 
         ->and($discount->fresh()->verified_by)->toBe($owner->user_id)
         ->and($booking->fresh()->total_price)->toBe('2880.00');
 
-    $this->post(route('owner.bookings.checkout.charges', $booking->booking_id), [
-        'description' => 'Broken plate',
-        'quantity' => 2,
-        'unit_price' => 150,
-    ])->assertSessionHas('success');
-    $this->post(route('owner.bookings.checkout.damages.custom', $booking->booking_id), [
-        'description' => 'Damaged bedside lamp',
-        'quantity' => 1,
-        'unit_price' => 80,
-    ])->assertSessionHas('success');
-    $temporaryCharge = AdditionalCharge::create([
-        'booking_id' => $booking->booking_id,
-        'created_by' => $owner->user_id,
-        'description' => 'Incorrectly entered charge',
-        'quantity' => 1,
-        'unit_price' => 5,
-        'total_amount' => 5,
-    ]);
-    $this->post(route('owner.bookings.checkout.charges.quantity', [$booking->booking_id, $temporaryCharge->additional_charge_id]), [
-        'change' => -1,
-    ])->assertSessionHas('success');
-    $this->assertDatabaseHas('additional_charges', [
-        'additional_charge_id' => $temporaryCharge->additional_charge_id,
-        'quantity' => 0,
-        'total_amount' => '0.00',
-    ]);
-
     $this->get(route('owner.bookings.checkout', $booking->booking_id))
         ->assertOk()
-        ->assertSee('Damage/missing items · Broken plate')
-        ->assertSee('Damage/missing items · Damaged bedside lamp')
-        ->assertSee('₱1,460.00')
+        ->assertDontSee('Broken plate')
+        ->assertSee('₱1,080.00')
         ->assertSee('Balance to pay')
         ->assertSee('Record Payment');
     $this->actingAs($guest)
         ->get(route('guest.bookings.show', $booking->booking_id))
         ->assertOk()
-        ->assertSee('Broken plate')
-        ->assertSee('Damaged bedside lamp')
         ->assertSee('Balance due at checkout')
-        ->assertSee('₱1,460.00');
+        ->assertSee('₱1,080.00');
     $this->get(route('guest.bookings.payment', $booking->booking_id))
         ->assertRedirect(route('guest.bookings.show', $booking->booking_id))
         ->assertSessionHas('info', 'A downpayment can only be submitted while an accepted booking is awaiting payment.');
@@ -5788,22 +6409,17 @@ test('owner can verify discounts, record checkout charges and payment, complete 
 
     $this->post(route('owner.bookings.checkout.payments', $booking->booking_id), [
         'payment_method' => 'Cash',
-        'amount' => 1461,
+        'amount' => 1081,
     ])->assertSessionHasErrors('amount');
     $this->post(route('owner.bookings.checkout.payments', $booking->booking_id), [
         'payment_method' => 'Cash',
-        'amount' => 1460,
+        'amount' => 1080,
         'notes' => 'Balance paid at checkout',
     ])->assertSessionHas('success');
-    $this->assertDatabaseHas('additional_charges', [
-        'booking_id' => $booking->booking_id,
-        'description' => 'Broken plate',
-        'total_amount' => '300.00',
-    ]);
     $this->assertDatabaseHas('payments', [
         'booking_id' => $booking->booking_id,
         'payment_method' => 'Cash',
-        'amount' => '1460.00',
+        'amount' => '1080.00',
         'payment_status' => PaymentStatus::VERIFIED,
     ]);
     $this->get(route('owner.bookings.checkout', $booking->booking_id))
@@ -5826,7 +6442,7 @@ test('owner can verify discounts, record checkout charges and payment, complete 
     ]);
     $this->actingAs($guest)
         ->get(route('guest.bookings.show', $booking->booking_id))
-        ->assertSee('booking-breakdown-action', false)
+        ->assertSee('booking-actions', false)
         ->assertSee('class="btn btn-primary">View Booking Breakdown', false);
 
     $receiptResponse = $this->actingAs($guest)
@@ -5837,7 +6453,6 @@ test('owner can verify discounts, record checkout charges and payment, complete 
         ->assertSee('booking-price-line', false)
         ->assertSee('Payments made')
         ->assertSee('This is not an official receipt. An official receipt will be given by the staff at check-out.')
-        ->assertSee('Broken plate')
         ->assertSee('Download PDF')
         ->assertDontSee('<span>Guests</span>', false)
         ->assertDontSee('Print');
@@ -5884,61 +6499,9 @@ test('owner can verify discounts, record checkout charges and payment, complete 
         ->assertDontSee('Stay closed');
 });
 
-test('checkout damage items merge by item and saved price while billing immediately', function () {
-    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
-    $booking = Booking::create([
-        'user_id' => $guest->user_id,
-        'unit_id' => $unit->unit_id,
-        'check_in' => today(),
-        'check_out' => today()->addDay(),
-        'adult_count' => 1,
-        'child_count' => 0,
-        'total_price' => 3600,
-        'status' => BookingStatus::CHECKED_IN,
-    ]);
-    $item = UnitDamageItem::create([
-        'unit_id' => $unit->unit_id,
-        'name' => 'Room key',
-        'price' => 200,
-    ]);
-
-    $this->actingAs($owner)
-        ->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
-            'items' => [['unit_damage_item_id' => $item->unit_damage_item_id, 'quantity' => 2]],
-        ])
-        ->assertRedirect(route('owner.bookings.checkout', $booking->booking_id));
-    $this->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
-        'items' => [['unit_damage_item_id' => $item->unit_damage_item_id, 'quantity' => 3]],
-    ])->assertRedirect(route('owner.bookings.checkout', $booking->booking_id));
-
-    $item->update(['price' => 250]);
-    $this->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
-        'items' => [['unit_damage_item_id' => $item->unit_damage_item_id, 'quantity' => 1]],
-    ])->assertRedirect(route('owner.bookings.checkout', $booking->booking_id));
-
-    expect($booking->fresh()->damageReports)->toHaveCount(2);
-    $this->assertDatabaseHas('damage_reports', [
-        'booking_id' => $booking->booking_id,
-        'unit_damage_item_id' => $item->unit_damage_item_id,
-        'description' => 'Room key',
-        'unit_price' => '200.00',
-        'amount' => '1000.00',
-        'quantity' => 5,
-        'approval_status' => DamageReport::CHARGE_INCLUDED,
-    ]);
-    $this->assertDatabaseHas('damage_reports', [
-        'booking_id' => $booking->booking_id,
-        'unit_damage_item_id' => $item->unit_damage_item_id,
-        'description' => 'Room key',
-        'unit_price' => '250.00',
-        'amount' => '250.00',
-        'quantity' => 1,
-        'approval_status' => DamageReport::CHARGE_INCLUDED,
-    ]);
-    expect($booking->fresh()->amountDueAtCheckout())->toBe(4850.0);
-});
-
-test('catalog and custom damage charges support authorized quantity changes and preserve zero-quantity history', function () {
+test('disputed assessments can settle partially or be waived without automatic charges', function () {
+    Mail::fake();
+    Storage::fake('local');
     ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $booking = Booking::create([
         'user_id' => $guest->user_id,
@@ -5950,54 +6513,95 @@ test('catalog and custom damage charges support authorized quantity changes and 
         'total_price' => 1000,
         'status' => BookingStatus::CHECKED_IN,
     ]);
-    $catalogItem = UnitDamageItem::create([
-        'unit_id' => $unit->unit_id,
-        'name' => 'Broken chair',
-        'price' => 100,
-    ]);
 
     $this->actingAs($owner)
         ->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
-            'items' => [['unit_damage_item_id' => $catalogItem->unit_damage_item_id, 'quantity' => 2]],
+            'item_name' => 'Broken chair',
+            'description' => 'One leg is cracked.',
+            'severity' => 'Moderate',
+            'proposed_amount' => 400,
+            'assessment_explanation' => 'A partial repair estimate based on the observed damage.',
+            'evidence' => [UploadedFile::fake()->image('chair.jpg')],
         ])
         ->assertSessionHas('success');
-    $this->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
-        'items' => [['unit_damage_item_id' => $catalogItem->unit_damage_item_id, 'quantity' => 1]],
-    ])->assertSessionHas('success');
-    $this->post(route('owner.bookings.checkout.damages.custom', $booking->booking_id), [
-        'description' => 'Broken lamp',
-        'quantity' => 2,
-        'unit_price' => 50,
-    ])->assertSessionHas('success');
-    $this->post(route('owner.bookings.checkout.damages.custom', $booking->booking_id), [
-        'description' => 'Invalid charge',
-        'quantity' => 1,
-        'unit_price' => 0,
-    ])->assertSessionHasErrors('unit_price');
-    $this->get(route('owner.bookings.checkout', $booking->booking_id))
-        ->assertSee('Damage/Missing Items')
-        ->assertSee('Broken lamp')
-        ->assertDontSee('Custom damage or missing item')
-        ->assertDontSee('custom-damage-description', false)
-        ->assertDontSee('Approve')
-        ->assertDontSee('Reject')
-        ->assertDontSee('Waive');
 
-    $catalogDamage = $booking->damageReports()
-        ->where('unit_damage_item_id', $catalogItem->unit_damage_item_id)
-        ->firstOrFail();
-    $customDamage = $booking->damageReports()
-        ->whereNull('unit_damage_item_id')
-        ->firstOrFail();
-    expect($booking->damageReports()->count())->toBe(2)
-        ->and($catalogDamage->quantity)->toBe(3)
-        ->and($catalogDamage->amount)->toBe('300.00')
-        ->and($catalogDamage->reported_by)->toBe($owner->user_id)
-        ->and($catalogDamage->approval_status)->toBe(DamageReport::CHARGE_INCLUDED)
-        ->and($customDamage->amount)->toBe('100.00')
-        ->and($customDamage->approval_status)->toBe(DamageReport::CHARGE_INCLUDED)
-        ->and($booking->fresh()->amountDueAtCheckout())->toBe(1400.0);
+    $chair = $booking->damageReports()->firstOrFail();
+    $this->actingAs($guest)
+        ->post(route('guest.bookings.damage-reports.response', [$booking->booking_id, $chair->damage_id]), [
+            'response' => 'dispute',
+            'notes' => 'The chair can be repaired for less than the proposed amount.',
+        ])->assertRedirect(route('guest.bookings.show', $booking->booking_id));
+    expect($chair->fresh()->settlement_status)->toBe(DamageReport::SETTLEMENT_DISPUTED)
+        ->and($booking->fresh()->amountDueAtCheckout())->toBe(1000.0);
 
+    $this->actingAs($owner)
+        ->post(route('owner.bookings.damage-reports.settlement', [$booking->booking_id, $chair->damage_id]), [
+            'settlement_status' => DamageReport::SETTLEMENT_AGREED,
+            'agreed_amount' => 150,
+            'resolution_notes' => 'Both parties agreed to a partial repair contribution.',
+        ])->assertSessionHas('success');
+    expect($chair->fresh()->agreed_amount)->toBe('150.00')
+        ->and($booking->fresh()->amountDueAtCheckout())->toBe(1150.0)
+        ->and($chair->events()->pluck('event_type')->all())->toBe([
+            'AssessmentProposed',
+            'AssessmentDisputed',
+            'SettlementRecorded',
+        ]);
+
+    $this->actingAs($guest)
+        ->get(route('guest.bookings.show', $booking->booking_id))
+        ->assertSee('Payment status:')
+        ->assertSee('Pending with the booking balance')
+        ->assertSee('class="badge badge-pending">Agreed</span>', false);
+
+    $this->actingAs($owner)
+        ->post(route('owner.bookings.checkout.payments', $booking->booking_id), [
+            'payment_method' => 'Cash',
+            'amount' => 1150,
+            'reference_number' => 'DAMAGE-SETTLEMENT-001',
+        ])->assertRedirect(route('owner.bookings.checkout', $booking->booking_id));
+
+    expect($chair->fresh()->paymentStatusLabel($booking->fresh()->outstandingBalance()))
+        ->toBe('Paid through verified booking payments');
+    $this->actingAs($guest)
+        ->get(route('guest.bookings.show', $booking->booking_id))
+        ->assertSee('Payment status:')
+        ->assertSee('Paid through verified booking payments')
+        ->assertSee('class="badge badge-pending">Paid</span>', false);
+
+    $this->actingAs($owner)
+        ->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
+            'item_name' => 'Room key',
+            'description' => 'The room key was not returned.',
+            'severity' => 'Missing',
+            'proposed_amount' => 75,
+            'assessment_explanation' => 'The proposed amount is a reasonable rekeying contribution.',
+            'evidence' => [UploadedFile::fake()->image('key.jpg')],
+        ])->assertSessionHas('success');
+    $key = $booking->damageReports()->where('item_name', 'Room key')->firstOrFail();
+
+    $this->post(route('owner.bookings.damage-reports.settlement', [$booking->booking_id, $key->damage_id]), [
+        'settlement_status' => DamageReport::SETTLEMENT_WAIVED,
+        'resolution_notes' => 'The property waived this charge.',
+    ])->assertSessionHas('success');
+    expect($key->fresh()->agreed_amount)->toBe('0.00')
+        ->and($key->fresh()->settlement_status)->toBe(DamageReport::SETTLEMENT_WAIVED)
+        ->and($booking->fresh()->amountDueAtCheckout())->toBe(1150.0);
+});
+
+test('damage settlements are owner-authorized and cannot be changed after finalization', function () {
+    Storage::fake('local');
+    ['owner' => $owner, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
+    $booking = Booking::create([
+        'user_id' => $guest->user_id,
+        'unit_id' => $unit->unit_id,
+        'check_in' => today(),
+        'check_out' => today()->addDay(),
+        'adult_count' => 1,
+        'child_count' => 0,
+        'total_price' => 1000,
+        'status' => BookingStatus::CHECKED_IN,
+    ]);
     $otherOwner = User::create([
         'role_id' => Role::where('name', 'Owner')->firstOrFail()->role_id,
         'first_name' => 'Other',
@@ -6006,46 +6610,44 @@ test('catalog and custom damage charges support authorized quantity changes and 
         'password' => 'OwnerPass123!',
         'is_active' => true,
     ]);
+
     $this->actingAs($otherOwner)
-        ->post(route('owner.bookings.checkout.damages.quantity', [$booking->booking_id, $catalogDamage->damage_id]), [
-            'change' => -1,
+        ->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
+            'item_name' => 'Broken chair',
+            'description' => 'The seat is cracked.',
+            'severity' => 'Moderate',
+            'proposed_amount' => 300,
+            'assessment_explanation' => 'A reasonable partial repair contribution.',
+            'evidence' => [UploadedFile::fake()->image('chair.jpg')],
         ])
         ->assertNotFound();
 
     $this->actingAs($owner)
-        ->post(route('owner.bookings.checkout.damages.quantity', [$booking->booking_id, $catalogDamage->damage_id]), [
-            'change' => -1,
+        ->post(route('owner.bookings.checkout.damages.store', $booking->booking_id), [
+            'item_name' => 'Broken chair',
+            'description' => 'The seat is cracked.',
+            'severity' => 'Moderate',
+            'proposed_amount' => 300,
+            'assessment_explanation' => 'A reasonable partial repair contribution.',
+            'evidence' => [UploadedFile::fake()->image('chair.jpg')],
         ])->assertSessionHas('success');
-    $this->post(route('owner.bookings.checkout.damages.quantity', [$booking->booking_id, $customDamage->damage_id]), [
-        'change' => -1,
-    ])->assertSessionHas('success');
-    $this->post(route('owner.bookings.checkout.damages.quantity', [$booking->booking_id, $customDamage->damage_id]), [
-        'change' => -1,
-    ])->assertSessionHas('success');
+    $assessment = $booking->damageReports()->firstOrFail();
 
-    $this->assertDatabaseHas('damage_reports', [
-        'damage_id' => $customDamage->damage_id,
-        'quantity' => 0,
-        'amount' => '0.00',
-        'approval_status' => DamageReport::CHARGE_INCLUDED,
-    ]);
-    expect($catalogDamage->fresh()->quantity)->toBe(2)
-        ->and($booking->fresh()->amountDueAtCheckout())->toBe(1200.0)
-        ->and($booking->damageReports()->count())->toBe(2);
-
-    $this->post(route('owner.bookings.checkout.damages.quantity', [$booking->booking_id, $customDamage->damage_id]), [
-        'change' => -1,
-    ])->assertSessionHasErrors('quantity');
-    $this->post(route('owner.bookings.checkout.damages.custom', $booking->booking_id), [
-        'description' => 'Broken lamp',
-        'quantity' => 1,
-        'unit_price' => 50,
-    ])->assertSessionHas('success');
-
-    expect($customDamage->fresh()->quantity)->toBe(1)
-        ->and($customDamage->fresh()->amount)->toBe('50.00')
-        ->and($booking->fresh()->amountDueAtCheckout())->toBe(1250.0)
-        ->and($booking->damageReports()->count())->toBe(2);
+    $this->actingAs($owner)
+        ->post(route('owner.bookings.damage-reports.settlement', [$booking->booking_id, $assessment->damage_id]), [
+            'settlement_status' => DamageReport::SETTLEMENT_AGREED,
+            'agreed_amount' => 300,
+            'resolution_notes' => 'The guest agreed to cover the assessment.',
+        ])->assertSessionHas('success');
+    $this->post(route('owner.bookings.damage-reports.settlement', [$booking->booking_id, $assessment->damage_id]), [
+        'settlement_status' => DamageReport::SETTLEMENT_WAIVED,
+        'resolution_notes' => 'Attempted to change the final settlement.',
+    ])->assertSessionHasErrors('settlement');
+    expect($assessment->fresh()->settlement_status)->toBe(DamageReport::SETTLEMENT_AGREED)
+        ->and($assessment->fresh()->agreed_amount)->toBe('300.00')
+        ->and($booking->fresh()->amountDueAtCheckout())->toBe(1300.0)
+        ->and(app('router')->getRoutes()->getByName('owner.bookings.checkout.charges'))->toBeNull()
+        ->and(app('router')->getRoutes()->getByName('owner.bookings.checkout.charges.quantity'))->toBeNull();
 });
 
 test('verified checkout discount refunds the excess from a full downpayment payment', function () {
@@ -6122,6 +6724,7 @@ test('verified checkout discount refunds the excess from a full downpayment paym
         'booking_id' => $booking->booking_id,
         'payment_id' => Payment::where('booking_id', $booking->booking_id)->value('payment_id'),
         'amount' => '720.00',
+        'refund_category' => 'Senior/PWD Discount',
         'refund_status' => 'Pending',
     ]);
 
@@ -6148,9 +6751,8 @@ test('verified checkout discount refunds the excess from a full downpayment paym
         ->assertSee('Refund History')
         ->assertSee('Refunds')
         ->assertSee('booking-price-amount--orange', false)
-        ->assertSee('Balance to pay')
-        ->assertSee('₱0.00')
-        ->assertDontSee('-₱720.00');
+        ->assertSee('Refunded')
+        ->assertSee('−₱720.00');
     $this->assertDatabaseHas('notifications', [
         'user_id' => $guest->user_id,
         'booking_id' => $booking->booking_id,
@@ -6248,6 +6850,7 @@ test('checkout cannot complete while a submitted payment is under review', funct
 });
 
 test('staff work queues and checkout actions are restricted to assigned properties', function () {
+    Storage::fake('local');
     ['owner' => $owner, 'house' => $house, 'unit' => $unit, 'guest' => $guest] = makeGuestBookingScenario();
     $staff = User::create([
         'role_id' => Role::where('name', 'Staff')->firstOrFail()->role_id,
@@ -6288,16 +6891,23 @@ test('staff work queues and checkout actions are restricted to assigned properti
         'price' => 75,
     ]);
     $this->post(route('staff.bookings.checkout.damages.store', $booking->booking_id), [
-        'items' => [['unit_damage_item_id' => $damageItem->unit_damage_item_id, 'quantity' => 2]],
-    ])->assertRedirect(route('staff.bookings.checkout', $booking->booking_id));
+        'unit_damage_item_id' => $damageItem->unit_damage_item_id,
+        'item_name' => 'Staff-reported lamp',
+        'description' => 'The lamp shade is cracked but remains usable.',
+        'severity' => 'Minor',
+        'proposed_amount' => 40,
+        'assessment_explanation' => 'The proposal reflects the reasonable repair cost.',
+        'evidence' => [UploadedFile::fake()->image('lamp.jpg')],
+    ])->assertRedirect(route('staff.bookings.checkout', $booking->booking_id))
+        ->assertSessionHas('success');
     $this->assertDatabaseHas('damage_reports', [
         'booking_id' => $booking->booking_id,
-        'description' => 'Staff-reported lamp',
-        'quantity' => 2,
-        'unit_price' => '75.00',
-        'amount' => '150.00',
-        'approval_status' => DamageReport::CHARGE_INCLUDED,
+        'item_name' => 'Staff-reported lamp',
+        'proposed_amount' => '40.00',
+        'agreed_amount' => null,
+        'settlement_status' => DamageReport::SETTLEMENT_PROPOSED,
     ]);
+    expect($booking->fresh()->amountDueAtCheckout())->toBe(3600.0);
 
     $otherStaff = User::create([
         'role_id' => Role::where('name', 'Staff')->firstOrFail()->role_id,

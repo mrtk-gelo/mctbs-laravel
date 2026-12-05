@@ -7,6 +7,7 @@
         $inboxRoute = $isStaff ? 'staff.conversations.index' : 'owner.conversations.index';
         $replyRoute = $isStaff ? 'staff.conversations.store' : 'owner.conversations.store';
         $unsendRoute = $isStaff ? 'staff.conversations.unsend' : 'owner.conversations.unsend';
+        $attachmentRoute = $isStaff ? 'staff.conversations.attachments.show' : 'owner.conversations.attachments.show';
         $notesRoute = $isStaff ? 'staff.conversations.notes.store' : 'owner.conversations.notes.store';
         $archiveRoute = $isStaff ? 'staff.conversations.archive' : 'owner.conversations.archive';
         $deleteRoute = $isStaff ? 'staff.conversations.delete' : 'owner.conversations.delete';
@@ -51,7 +52,7 @@
                     <div class="chat-thread-heading">
                         <span class="chat-eyebrow">{{ $conversation->house->name }}{{ $conversation->unit ? ' · '.$conversation->unit->unit_type : '' }}</span>
                         <h2>{{ $conversation->subject ?: $guestName }}</h2>
-                        <p>{{ $conversation->guest ? 'Registered guest' : 'Guest visitor' }}{{ $guestEmail ? ' · '.$guestEmail : '' }}</p>
+                        <p>{{ $conversation->guest ? 'Registered guest' : 'Visitor · no account' }}{{ $guestEmail ? ' · '.$guestEmail : '' }}</p>
                     </div>
                     @if ($conversation->booking_status)
                         <span class="chat-status chat-status--{{ \Illuminate\Support\Str::slug(\App\Support\BookingStatus::canonical($conversation->booking_status)) }}" title="{{ $conversation->booking_status === \App\Support\BookingStatus::ACCEPTED ? 'Dates are reserved while downpayment is pending.' : \App\Support\BookingStatus::canonical($conversation->booking_status) }}">
@@ -90,12 +91,14 @@
                     data-conversation-id="{{ $conversation->conversation_id }}"
                     data-viewer-type="team"
                     data-viewer-id="{{ auth()->id() }}"
+                    data-guest-id="{{ $conversation->guest_user_id }}"
                     data-last-message-id="{{ $conversation->messages->max('message_id') ?? 0 }}"
                 >
                     @if ($conversation->messages->isNotEmpty())
                         @include('conversations.partials.messages', [
                             'messages' => $conversation->messages,
                             'viewerUserId' => auth()->id(),
+                            'viewerType' => 'team',
                             'conversationGuestId' => $conversation->guest_user_id,
                             'visitorName' => $guestName,
                             'hideSystemMessages' => true,
@@ -103,6 +106,7 @@
                             'pinnedMessageIds' => [],
                             'pinRoute' => null,
                             'unsendRoute' => $unsendRoute,
+                            'attachmentRoute' => $attachmentRoute,
                             'canPin' => false,
                         ])
                     @else
@@ -127,12 +131,20 @@
                         </select>
                     @endif
                     @include('conversations.partials.reply-preview')
-                    <form method="POST" action="{{ route($replyRoute, $conversation->conversation_id) }}" class="chat-composer-form">
+                    <form method="POST" action="{{ route($replyRoute, $conversation->conversation_id) }}" class="chat-composer-form" enctype="multipart/form-data">
                         @csrf
                         <input type="hidden" name="reply_to_message_id" value="{{ old('reply_to_message_id') }}" data-chat-reply-id>
-                        <label class="sr-only" for="message">Write a reply to the guest</label>
+                        <label class="sr-only required" for="message">Write a reply to the guest</label>
                         <textarea class="form-control" id="message" name="message" rows="1" maxlength="5000" required placeholder="Write a reply..." data-message-composer></textarea>
                         @error('message')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
+                        <label class="chat-attachment-input">
+                            <i class="fa fa-image" aria-hidden="true"></i>
+                            <span>Add photos</span>
+                            <input type="file" name="attachments[]" accept="image/jpeg,image/png,image/webp" multiple>
+                        </label>
+                        <small class="chat-attachment-hint">Up to 3 JPG, PNG, or WebP photos, 10 MB each.</small>
+                        @error('attachments')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
+                        @error('attachments.*')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
                         <button class="btn btn-primary" type="submit" aria-label="Send reply">
                             <i class="fa fa-paper-plane" aria-hidden="true"></i>
                         </button>
@@ -232,12 +244,6 @@
                         <span>Property address</span>
                         <strong>{{ $conversation->house->address }}</strong>
                     </div>
-                    @if ($context['policies'])
-                        <details class="chat-detail-collapsible">
-                            <summary>House policies</summary>
-                            <p>{{ $context['policies'] }}</p>
-                        </details>
-                    @endif
                     @if ($context['amenities']->isNotEmpty())
                         <details class="chat-detail-collapsible">
                             <summary>Amenities</summary>
@@ -259,7 +265,7 @@
                         @endforelse
                         <form method="POST" action="{{ route($notesRoute, $conversation->conversation_id) }}" class="chat-note-form">
                             @csrf
-                            <label class="form-label" for="note">Add a private note</label>
+                            <label class="form-label required" for="note">Add a private note</label>
                             <textarea class="form-control" id="note" name="note" rows="3" maxlength="5000" required placeholder="Visible only to your team"></textarea>
                             @error('note')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
                             <button class="btn btn-outline-primary btn-sm" type="submit">Save note</button>

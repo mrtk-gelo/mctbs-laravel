@@ -24,7 +24,12 @@
                     class="notif-item {{ $notification->is_read ? '' : 'unread' }}"
                     href="{{ route('notifications.open', $notification->notification_id) }}"
                 >
-                    <div class="notif-title">{{ $notification->title }}</div>
+                    <div class="notif-title">
+                        {{ $notification->title }}
+                        @unless ($notification->is_read)
+                            <span class="notif-unread-label">Unread notification</span>
+                        @endunless
+                    </div>
                     <div class="notif-msg">{{ $notification->message }}</div>
                     <div class="notif-time">{{ $notification->created_at?->diffForHumans() }}</div>
                 </a>
@@ -32,5 +37,12 @@
                 <div class="notif-loading">You have no notifications.</div>
             @endforelse
         </div>
+        @if ($hasMoreNotifications)
+            <div class="notif-more">
+                <button type="button" wire:click="loadMoreNotifications" wire:loading.attr="disabled">
+                    View more notifications
+                </button>
+            </div>
+        @endif
     </div>
 </div>

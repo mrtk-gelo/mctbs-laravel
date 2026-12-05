@@ -3,27 +3,27 @@
     $guestName = $conversation->guest
         ? trim($conversation->guest->first_name.' '.$conversation->guest->last_name)
         : (trim((string) $conversation->visitor_name) ?: 'Public visitor');
-    $avatarName = $isStaffInbox
-        ? $guestName
-        : $conversation->house->name;
-    $title = $isStaffInbox
-        ? $avatarName
-        : ($conversation->subject ?: $conversation->house->name);
+    $avatarName = $conversation->house->name;
+    $title = $conversation->house->name;
     $subtitle = $isStaffInbox
-        ? $conversation->house->name.($conversation->unit ? ' · '.$conversation->unit->unit_type : '')
-        : ($conversation->unit ? $conversation->unit->unit_type : 'Property conversation');
-    $previewMessage = $isStaffInbox ? $conversation->latestHumanMessage : $conversation->latestMessage;
+        ? $guestName.($conversation->unit ? ' · '.$conversation->unit->unit_type : '')
+        : $conversation->unit?->unit_type;
+    $previewMessage = $conversation->latestMessage;
+    $previewSender = $conversation->house->name;
+    if ($previewMessage?->sender_type === 'visitor') {
+        $previewSender = $isStaffInbox ? $guestName : 'You';
+    } elseif ($previewMessage?->sender_type !== 'assistant') {
+        if ($previewMessage?->sender_id && (int) $previewMessage->sender_id === (int) auth()->id()) {
+            $previewSender = 'You';
+        } elseif ((int) ($previewMessage?->sender_id ?? 0) === (int) ($conversation->guest_user_id ?? 0) && $isStaffInbox) {
+            $previewSender = $guestName;
+        }
+    }
+    $previewText = $previewMessage
+        ? $previewSender.': '.$previewMessage->message
+        : 'No messages yet';
     $lastMessageAt = $previewMessage?->sent_at ?? $conversation->created_at;
     $isActive = (int) $activeConversationId === (int) $conversation->conversation_id;
-    $bookingStatus = $conversation->guest_user_id === null
-        ? 'Public visitor'
-        : ($conversation->booking_status
-            ? \App\Support\BookingStatus::canonical($conversation->booking_status)
-            : 'Registered guest');
-    $statusClass = \Illuminate\Support\Str::slug($bookingStatus);
-    $statusHint = $bookingStatus === \App\Support\BookingStatus::ACCEPTED
-        ? 'Dates are reserved while the guest submits the downpayment.'
-        : $bookingStatus;
     $conversationUrl = route($conversationRoute, array_merge(
         ['conversationId' => $conversation->conversation_id],
         $isStaffInbox ? request()->only(['filter', 'folder']) : request()->only('folder')
@@ -48,18 +48,20 @@
                 <time datetime="{{ $lastMessageAt->toIso8601String() }}" data-chat-time>{{ $lastMessageAt->diffForHumans() }}</time>
             @endif
         </span>
-        @if ($isStaffInbox && $conversation->subject)
+        @if ($conversation->subject)
             <span class="chat-list-subject">{{ $conversation->subject }}</span>
         @endif
-        <span class="chat-list-subtitle">{{ $subtitle }}</span>
+        @if ($subtitle)
+            <span class="chat-list-subtitle">{{ $subtitle }}</span>
+        @endif
+        @if ($isStaffInbox && $conversation->guest_user_id === null)
+            <span class="chat-list-account-status"><i class="fa fa-user-slash" aria-hidden="true"></i> No account</span>
+        @endif
         <span class="chat-list-preview" data-chat-preview>
-            {{ $previewMessage ? \Illuminate\Support\Str::limit($previewMessage->message, 76) : 'No messages yet' }}
+            {{ \Illuminate\Support\Str::limit($previewText, 76) }}
         </span>
-        <span class="chat-list-foot">
-            <span class="chat-status chat-status--{{ $statusClass }}" title="{{ $statusHint }}">{{ $bookingStatus }}</span>
-            @if (($conversation->unread_message_count ?? 0) > 0)
-                <span class="chat-unread-count" aria-label="{{ $conversation->unread_message_count }} unread messages">{{ $conversation->unread_message_count }}</span>
-            @endif
-        </span>
+        @if (($conversation->unread_message_count ?? 0) > 0)
+            <span class="chat-unread-count" aria-label="{{ $conversation->unread_message_count }} unread messages">{{ $conversation->unread_message_count > 9 ? '9+' : $conversation->unread_message_count }}</span>
+        @endif
     </span>
 </a>

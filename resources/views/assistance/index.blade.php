@@ -28,9 +28,9 @@
                     <form method="POST" action="{{ route($routePrefix.'.assistance.settings.update') }}">
                         @csrf
                         <input type="hidden" name="house_id" value="{{ $selectedHouse->house_id }}">
-                        <label class="form-label" for="welcome_message">Welcome message</label>
+                        <label class="form-label required" for="welcome_message">Welcome message</label>
                         <textarea class="form-control" id="welcome_message" name="welcome_message" rows="3" required>{{ $settings->welcome_message }}</textarea>
-                        <label class="form-label mt-3" for="handoff_message">Human handoff message</label>
+                        <label class="form-label mt-3 required" for="handoff_message">Human handoff message</label>
                         <textarea class="form-control" id="handoff_message" name="handoff_message" rows="3" required>{{ $settings->handoff_message }}</textarea>
                         <button class="btn btn-primary mt-3" type="submit">Save settings</button>
                     </form>
@@ -44,8 +44,8 @@
                         @csrf
                         <input type="hidden" name="house_id" value="{{ $selectedHouse->house_id }}">
                         <div class="grid gap-3" style="grid-template-columns:1fr 1fr">
-                            <div><label class="form-label" for="category">Category</label><input class="form-control" id="category" name="category" placeholder="Payments" required></div>
-                            <div><label class="form-label" for="question">Question</label><input class="form-control" id="question" name="question" placeholder="How do I submit payment?" required></div>
+                            <div><label class="form-label required" for="category">Category</label><input class="form-control" id="category" name="category" placeholder="Payments" required></div>
+                            <div><label class="form-label required" for="question">Question</label><input class="form-control" id="question" name="question" placeholder="How do I submit payment?" required></div>
                         </div>
                         <label class="form-label mt-3" for="faq_unit_id">Applies to</label>
                         <select class="form-control" id="faq_unit_id" name="unit_id">
@@ -54,7 +54,7 @@
                                 <option value="{{ $unit->unit_id }}">{{ $unit->unit_type }}</option>
                             @endforeach
                         </select>
-                        <label class="form-label mt-3" for="answer">Approved answer</label>
+                        <label class="form-label mt-3 required" for="answer">Approved answer</label>
                         <textarea class="form-control" id="answer" name="answer" rows="3" required></textarea>
                         <label class="form-label mt-3" for="keywords">Matching keywords <span class="text-muted">(optional, comma-separated)</span></label>
                         <input class="form-control" id="keywords" name="keywords">
@@ -69,8 +69,14 @@
                             @method('PUT')
                             <div class="card-body">
                                 <div class="grid gap-3" style="grid-template-columns:1fr 1fr">
-                                    <input class="form-control" name="category" value="{{ $faq->category }}" required>
-                                    <input class="form-control" name="question" value="{{ $faq->question }}" required>
+                                    <div>
+                                        <label class="form-label required" for="faq-{{ $loop->index }}-category">Category</label>
+                                        <input class="form-control" id="faq-{{ $loop->index }}-category" name="category" value="{{ $faq->category }}" required>
+                                    </div>
+                                    <div>
+                                        <label class="form-label required" for="faq-{{ $loop->index }}-question">Question</label>
+                                        <input class="form-control" id="faq-{{ $loop->index }}-question" name="question" value="{{ $faq->question }}" required>
+                                    </div>
                                 </div>
                                 <label class="form-label mt-2">Applies to</label>
                                 <select class="form-control" name="unit_id">
@@ -79,7 +85,8 @@
                                         <option value="{{ $unit->unit_id }}" @selected((int) $faq->unit_id === $unit->unit_id)>{{ $unit->unit_type }}</option>
                                     @endforeach
                                 </select>
-                                <textarea class="form-control mt-2" name="answer" rows="3" required>{{ $faq->answer }}</textarea>
+                                <label class="form-label mt-2 required" for="faq-{{ $loop->index }}-answer">Approved answer</label>
+                                <textarea class="form-control mt-2" id="faq-{{ $loop->index }}-answer" name="answer" rows="3" required>{{ $faq->answer }}</textarea>
                                 <input class="form-control mt-2" name="keywords" value="{{ $faq->keywords }}" placeholder="Keywords">
                                 <input class="form-control mt-2" type="url" name="related_url" value="{{ $faq->related_url }}" placeholder="Related link">
                                 <label class="form-label mt-2"><input type="checkbox" name="is_active" value="1" @checked($faq->is_active)> Active</label>
@@ -98,9 +105,9 @@
                     <form method="POST" action="{{ route($routePrefix.'.assistance.quick-replies.store') }}" class="mb-4">
                         @csrf
                         <input type="hidden" name="house_id" value="{{ $selectedHouse->house_id }}">
-                        <label class="form-label" for="title">Internal title</label>
+                        <label class="form-label required" for="title">Internal title</label>
                         <input class="form-control" id="title" name="title" required>
-                        <label class="form-label mt-2" for="content">Reply content</label>
+                        <label class="form-label mt-2 required" for="content">Reply content</label>
                         <textarea class="form-control" id="content" name="content" rows="3" required></textarea>
                         <label class="form-label mt-2" for="reply_category">Category <span class="text-muted">(optional)</span></label>
                         <input class="form-control" id="reply_category" name="category">
@@ -112,8 +119,10 @@
                             @csrf
                             @method('PUT')
                             <div class="card-body">
-                                <input class="form-control" name="title" value="{{ $quickReply->title }}" required>
-                                <textarea class="form-control mt-2" name="content" rows="3" required>{{ $quickReply->content }}</textarea>
+                                <label class="form-label required" for="quick-reply-{{ $loop->index }}-title">Internal title</label>
+                                <input class="form-control" id="quick-reply-{{ $loop->index }}-title" name="title" value="{{ $quickReply->title }}" required>
+                                <label class="form-label mt-2 required" for="quick-reply-{{ $loop->index }}-content">Reply content</label>
+                                <textarea class="form-control mt-2" id="quick-reply-{{ $loop->index }}-content" name="content" rows="3" required>{{ $quickReply->content }}</textarea>
                                 <input class="form-control mt-2" name="category" value="{{ $quickReply->category }}" placeholder="Category">
                                 <label class="form-label mt-2"><input type="checkbox" name="is_active" value="1" @checked($quickReply->is_active)> Active</label>
                                 <button class="btn btn-outline-primary mt-2" type="submit">Save quick reply</button>

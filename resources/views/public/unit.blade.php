@@ -24,9 +24,10 @@
     .detail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
     .detail-item { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 14px; display: flex; align-items: center; gap: 12px; }
     .detail-icon { width: 38px; height: 38px; border-radius: 8px; background: #fef5e7; color: var(--primary); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
-    .policy-item { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
-    .policy-item:last-child { border-bottom: none; }
-    .policy-icon { width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+    .policy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .policy-card { min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); line-height: 1.6; overflow-wrap: anywhere; }
+    .policy-more { margin-top: 12px; }
+    .policy-more summary { width: fit-content; color: var(--primary); cursor: pointer; font-size: 14px; font-weight: 700; }
     .cal-wrap { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
     .cal-top { background: #fef3c7; color: var(--primary-dk); padding: 14px 20px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
     .cal-top h3 { color: var(--primary-dk); font-size: 15px; font-weight: 600; margin: 0; }
@@ -83,7 +84,7 @@
             <span style="color:var(--text)">{{ $unit->unit_type }}</span>
         </div>
 
-        <div class="row" style="align-items:flex-start">
+        <div class="row mobile-stack-row" style="align-items:flex-start">
 
             <div class="col-2 unit-detail-column" style="display:flex;flex-direction:column;gap:28px">
 
@@ -93,7 +94,7 @@
                             <div class="unit-gallery-main">
                                 <img
                                     data-gallery-main
-                                    src="{{ asset('storage/' . $unit->photos->first()->photo_path) }}"
+                                    src="{{ asset('storage/' . $unit->photos->first()->photo_path).'?v='.$unit->photos->first()->updated_at?->timestamp }}"
                                     alt="{{ $unit->unit_type }} photo 1"
                                 >
                                 @if ($unit->photos->count() > 1)
@@ -106,20 +107,20 @@
                                         <button
                                             class="unit-gallery-thumbnail"
                                             type="button"
-                                            data-gallery-photo="{{ asset('storage/' . $photo->photo_path) }}"
+                                            data-gallery-photo="{{ asset('storage/' . $photo->photo_path).'?v='.$photo->updated_at?->timestamp }}"
                                             data-gallery-alt="{{ $unit->unit_type }} photo {{ $loop->iteration }}"
                                             data-gallery-index="{{ $loop->iteration }}"
                                             aria-label="View photo {{ $loop->iteration }}"
                                             aria-current="{{ $loop->first ? 'true' : 'false' }}"
                                         >
-                                            <img src="{{ asset('storage/' . $photo->photo_path) }}" alt="">
+                                            <img src="{{ asset('storage/' . $photo->photo_path).'?v='.$photo->updated_at?->timestamp }}" alt="">
                                         </button>
                                     @endforeach
                                 </div>
                             @endif
                         </div>
                     @elseif ($unit->house->cover_photo)
-                        <img src="{{ asset('storage/' . $unit->house->cover_photo) }}" alt="{{ $unit->house->name }}" style="width:100%;height:360px;border-radius:14px;object-fit:cover">
+                        <img src="{{ asset('storage/' . $unit->house->cover_photo).'?v='.$unit->house->updated_at?->timestamp }}" alt="{{ $unit->house->name }}" style="width:100%;height:360px;border-radius:14px;object-fit:cover">
                     @else
                         <div class="unit-photo-placeholder"><i class="fa fa-door-open"></i></div>
                     @endif
@@ -152,21 +153,34 @@
                     </div>
                 </div>
 
-                @if ($unit->house->policies)
-                    <div>
-                        <div class="section-title"><i class="fa fa-clipboard-list"></i> House Policies</div>
-                        <div style="background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:16px;font-size:14px;line-height:1.8;color:var(--text)">
-                            {!! nl2br(e($unit->house->policies)) !!}
+                @php
+                    $unitPolicies = preg_split('/\r\n|\r|\n/', (string) $unit->house->policies, flags: PREG_SPLIT_NO_EMPTY) ?: [];
+                    $unitPolicies = array_values(array_filter(array_map('trim', $unitPolicies)));
+                @endphp
+                <div>
+                    <div class="section-title"><i class="fa fa-clipboard-list"></i> House Policies</div>
+                    @if ($unitPolicies !== [])
+                        <div class="policy-grid">
+                            @foreach (array_slice($unitPolicies, 0, 8) as $policy)
+                                <div class="policy-card">{{ $policy }}</div>
+                            @endforeach
                         </div>
-                    </div>
-                @else
-                    <div>
-                        <div class="section-title"><i class="fa fa-clipboard-list"></i> House Policies</div>
+                        @if (count($unitPolicies) > 8)
+                            <details class="policy-more">
+                                <summary>View more policies</summary>
+                                <div class="policy-grid" style="margin-top:12px">
+                                    @foreach (array_slice($unitPolicies, 8) as $policy)
+                                        <div class="policy-card">{{ $policy }}</div>
+                                    @endforeach
+                                </div>
+                            </details>
+                        @endif
+                    @else
                         <div style="background:#fff8e1;border:1px solid #ffe082;border-radius:var(--radius);padding:16px;font-size:13px;line-height:1.8;color:#7d5c00">
                             No house policies have been provided for this property.
                         </div>
-                    </div>
-                @endif
+                    @endif
+                </div>
 
                 <div>
                     <div class="section-title"><i class="fa fa-star"></i> Reviews</div>
@@ -182,11 +196,7 @@
                                         <strong>{{ $review->displayGuestName() }}</strong>
                                         <span class="text-muted fs-sm">{{ $review->created_at->format('M j, Y') }}</span>
                                     </div>
-                                    <div aria-label="{{ $review->rating }} out of 5 stars" style="color:var(--accent);margin-top:4px">
-                                        @for ($star = 1; $star <= $review->rating; $star++)
-                                            <i class="fa fa-star" aria-hidden="true"></i>
-                                        @endfor
-                                    </div>
+                                    @include('partials.review-ratings', ['review' => $review])
                                     @if ($review->comment)
                                         <p style="margin:8px 0 0">{{ $review->comment }}</p>
                                     @endif
@@ -232,9 +242,15 @@
                     </div>
                     <div class="book-sidebar-body">
                         <div class="booking-price">
-                            <strong>₱{{ number_format($unit->price, 2) }}</strong>
-                            <span>/ night</span>
-                            <p>Listed nightly rate</p>
+                            @if ($unit->pricing_mode === 'Mixed')
+                                <strong>Mixed rates</strong>
+                                <span>by paying guest count</span>
+                                <p>See the pricing tiers below.</p>
+                            @else
+                                <strong>₱{{ number_format($unit->price, 2) }}</strong>
+                                <span>/ night</span>
+                                <p>Listed nightly rate</p>
+                            @endif
                         </div>
                         <div class="booking-facts">
                             <div class="booking-fact">
@@ -274,7 +290,19 @@
                                     </div>
                                 </div>
                             @endif
-                            @if ((int) ($unit->maximum_capacity ?? $unit->capacity) > (int) $unit->capacity)
+                            @if ($unit->pricing_mode === 'Mixed')
+                                <div class="booking-fact">
+                                    <i class="fa fa-tags" aria-hidden="true"></i>
+                                    <div>
+                                        <span>Mixed nightly pricing</span>
+                                        <strong>
+                                            @foreach ($unit->pricing_tiers ?? [] as $tier)
+                                                {{ $tier['min_guest_count'] }}+ guests: ₱{{ number_format((float) $tier['price'], 2) }}{{ $tier['pricing_type'] === 'per_head' ? ' per head' : ' fixed' }}@if (! $loop->last); @endif
+                                            @endforeach
+                                        </strong>
+                                    </div>
+                                </div>
+                            @elseif ((int) ($unit->maximum_capacity ?? $unit->capacity) > (int) $unit->capacity)
                                 <div class="booking-fact">
                                     <i class="fa fa-user-plus" aria-hidden="true"></i>
                                     <div>

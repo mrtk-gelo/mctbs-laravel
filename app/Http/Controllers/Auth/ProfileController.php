@@ -48,7 +48,7 @@ class ProfileController extends Controller
     {
         $validated = $request->validate([
             'current_password' => ['required', 'current_password'],
-            'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()->symbols()],
+            'password' => ['required', 'confirmed', Password::min(8)->max(15)->mixedCase()->numbers()->symbols()],
         ]);
 
         $request->user()->update(['password' => $validated['password']]);

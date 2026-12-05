@@ -33,8 +33,13 @@
             border-radius: var(--radius);
             background: var(--card);
             cursor: pointer;
+            font: inherit;
             font-weight: 600;
             text-align: center;
+        }
+        .downpayment-method-paymongo {
+            border-style: dashed;
+            color: var(--text-muted);
         }
         .downpayment-method-input:checked + .downpayment-method-tab {
             border-color: var(--accent);
@@ -45,17 +50,77 @@
             outline: 2px solid var(--accent);
             outline-offset: 2px;
         }
-        .downpayment-method-instructions { display: none; }
+        .downpayment-method-instructions {
+            display: none;
+            grid-column: 1 / -1;
+            margin: 0;
+            padding: 16px;
+            border-color: var(--border);
+            background: var(--surface, var(--card));
+            color: var(--text);
+        }
         .downpayment-method-instructions-default { display: block; }
         #downpayment-gcash:checked ~ .downpayment-method-instructions-gcash,
         #downpayment-bank:checked ~ .downpayment-method-instructions-bank { display: block; }
         #downpayment-gcash:checked ~ .downpayment-method-instructions-default,
         #downpayment-bank:checked ~ .downpayment-method-instructions-default { display: none; }
+        .downpayment-qr-placeholder {
+            display: grid;
+            width: 132px;
+            min-height: 132px;
+            align-content: center;
+            justify-items: center;
+            gap: 8px;
+            padding: 12px;
+            border: 1px dashed var(--border);
+            border-radius: 10px;
+            background: var(--card);
+            color: var(--text-muted);
+            font-size: 11px;
+            text-align: center;
+        }
+        .downpayment-qr-placeholder i { color: var(--accent); font-size: 36px; }
+        .downpayment-instruction-content { min-width: 0; }
+        .downpayment-gcash-details {
+            display: grid;
+            justify-items: center;
+            gap: 7px;
+            text-align: center;
+        }
+        .downpayment-gcash-label { color: var(--text-muted); font-size: 11px; }
+        .downpayment-payment-detail {
+            display: block;
+            color: var(--heading-color);
+            font-size: 18px;
+            letter-spacing: .02em;
+        }
+        .downpayment-steps {
+            display: grid;
+            gap: 5px;
+            width: 100%;
+            margin: 8px 0 0;
+            padding-left: 18px;
+            color: var(--text-muted);
+            font-size: 12px;
+            line-height: 1.45;
+            text-align: left;
+        }
+        .downpayment-steps strong { color: var(--heading-color); font-size: 10px; letter-spacing: .03em; }
+        .downpayment-bank-detail {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 4px 12px;
+            padding: 6px 0;
+            border-bottom: 1px solid var(--border);
+            font-size: 12px;
+        }
+        .downpayment-bank-detail span { color: var(--text-muted); }
+        .downpayment-bank-detail strong { color: var(--heading-color); }
         .downpayment-breakdown-total {
             border-top: 1px solid var(--border);
             padding-top: 12px;
         }
-        .downpayment-livewire-form,
         .downpayment-form {
             display: contents;
         }
@@ -88,6 +153,7 @@
         @media (max-width: 640px) {
             .downpayment-layout { grid-template-columns: minmax(0, 1fr); }
             .downpayment-breakdown-column { grid-column: auto; }
+            .downpayment-qr-placeholder { width: 112px; min-height: 112px; }
         }
     </style>
 
@@ -101,7 +167,7 @@
         </div>
 
         @php
-            $nights = max(1, $booking->check_in->diffInDays($booking->check_out));
+            $nights = $booking->stayNights();
             $approvedDiscountTotal = \App\Support\BookingFinancialContract::approvedDiscounts($booking);
             $currentCharges = $booking->amountDueAtCheckout();
             $verifiedPaymentTotal = \App\Support\BookingFinancialContract::verifiedPayments($booking);
@@ -111,11 +177,11 @@
                 ? $activeGuests->where('is_free_child', false)->count()
                 : null;
             $nightlyRate = (float) ($booking->nightly_rate ?? $booking->unit->price);
-            $roomQuantity = ($booking->pricing_mode ?? 'Per Unit') === 'Per Head'
+            $roomQuantity = $booking->usesPerHeadPricing()
                 ? ($payingGuestCount === null ? 'Paying guests as booked' : $payingGuestCount.' paying guests').' × '.$nights.' nights'
                 : $nights.' nights';
             $roomPrice = '₱'.number_format($nightlyRate, 2)
-                .(($booking->pricing_mode ?? 'Per Unit') === 'Per Head' ? ' / guest / night' : ' / unit / night');
+                .($booking->usesPerHeadPricing() ? ' / guest / night' : ' / unit / night');
         @endphp
 
         <div class="downpayment-layout">
@@ -129,11 +195,77 @@
                     </section>
                 </div>
             @else
-                <livewire:guest.downpayment-form
-                    :booking="$booking"
-                    :downpayment-amount="$downpaymentAmount"
-                    :remaining-balance="$remainingBalance"
-                />
+                <form id="downpayment-form" class="downpayment-form" method="POST" action="{{ route('guest.bookings.payments.store', $booking->booking_id) }}" enctype="multipart/form-data">
+                    @csrf
+                    <section class="card">
+                        <div class="card-header">Choose payment method</div>
+                        <div class="card-body">
+                            <p class="form-hint">Select how you paid.</p>
+                            <div class="downpayment-method-tabs">
+                                <input class="downpayment-method-input" id="downpayment-gcash" type="radio" name="payment_method" value="GCash" @checked(old('payment_method', 'GCash') === 'GCash') required>
+                                <label class="downpayment-method-tab" for="downpayment-gcash">
+                                    <i class="fa fa-mobile-alt" aria-hidden="true"></i> GCash
+                                </label>
+                                <input class="downpayment-method-input" id="downpayment-bank" type="radio" name="payment_method" value="Bank Transfer" @checked(old('payment_method') === 'Bank Transfer')>
+                                <label class="downpayment-method-tab" for="downpayment-bank">
+                                    <i class="fa fa-university" aria-hidden="true"></i> Bank Transfer
+                                </label>
+                                <div class="policy-box downpayment-method-instructions downpayment-method-instructions-gcash">
+                                    Use the GCash details from the property. Enter the reference and attach proof.
+                                </div>
+                                <div class="policy-box downpayment-method-instructions downpayment-method-instructions-bank">
+                                    Use the bank details from the property. Enter the reference and attach proof.
+                                </div>
+                                <div class="policy-box downpayment-method-instructions downpayment-method-instructions-default">
+                                    Choose GCash or Bank Transfer for instructions.
+                                </div>
+                            </div>
+                            @error('payment_method')<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                        </div>
+                    </section>
+
+                    <section class="card">
+                        <div class="card-header">Submit payment details</div>
+                        <div class="card-body">
+                            <div class="flex-between fw-bold fs-lg mb-2">
+                                <span>Downpayment due</span>
+                                <strong>₱{{ number_format($downpaymentAmount, 2) }}</strong>
+                            </div>
+                            @if ($errors->any())
+                                <div class="alert alert-danger" role="alert">
+                                    <ul class="mb-0">
+                                        @foreach ($errors->all() as $error)
+                                            <li>{{ $error }}</li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @endif
+                            <div class="form-group">
+                                <label for="downpayment-amount">Amount (₱)</label>
+                                <input id="downpayment-amount" name="amount" type="number" inputmode="decimal" value="{{ old('amount', number_format($downpaymentAmount, 2, '.', '')) }}" min="{{ number_format($downpaymentAmount, 2, '.', '') }}" max="{{ number_format($remainingBalance, 2, '.', '') }}" step="0.01" required>
+                                <small class="form-hint">Minimum downpayment: ₱{{ number_format($downpaymentAmount, 2) }}.</small>
+                                @error('amount')<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                            </div>
+                            <div class="form-group">
+                                <label for="downpayment-reference">Reference number</label>
+                                <input id="downpayment-reference" name="reference_number" type="text" value="{{ old('reference_number') }}" maxlength="100">
+                                @error('reference_number')<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                            </div>
+                            <div class="form-group">
+                                <label for="downpayment-proof">Payment proof (JPG, PNG, or PDF)</label>
+                                <input id="downpayment-proof" class="downpayment-file-input" name="payment_receipt" type="file" accept="image/jpeg,image/png,application/pdf" required>
+                                <small class="form-hint">Up to 5 MB.</small>
+                                @error('payment_receipt')<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                            </div>
+                            <div class="form-group">
+                                <label for="downpayment-notes">Notes</label>
+                                <textarea id="downpayment-notes" name="notes" rows="2" maxlength="1000">{{ old('notes') }}</textarea>
+                                @error('notes')<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-block">Submit Downpayment</button>
+                        </div>
+                    </section>
+                </form>
             @endif
 
             <div class="downpayment-breakdown-column">

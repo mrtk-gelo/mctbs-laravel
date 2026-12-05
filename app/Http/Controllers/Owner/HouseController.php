@@ -483,16 +483,21 @@ class HouseController extends Controller
     {
         $this->authorizeHouseAccess($house);
 
+        $pricingMode = $request->input('pricing_mode', 'Per Unit');
         $data = $request->validate([
             'unit_type' => ['required', 'string', 'max:100'],
             'capacity' => ['required', 'integer', 'min:1'],
-            'maximum_capacity' => ['sometimes', 'required', 'integer', 'gte:capacity'],
+            'maximum_capacity' => ['nullable', 'integer', 'gte:capacity'],
             'check_in_time' => ['sometimes', 'required', 'date_format:H:i'],
             'check_out_time' => ['sometimes', 'required', 'date_format:H:i'],
-            'pricing_mode' => ['sometimes', 'required', Rule::in(['Per Unit', 'Per Head'])],
+            'pricing_mode' => ['sometimes', 'required', Rule::in(['Per Unit', 'Per Head', 'Mixed'])],
+            'pricing_tiers' => [Rule::requiredIf($pricingMode === 'Mixed'), 'nullable', 'array', 'min:1', 'max:20'],
+            'pricing_tiers.*.min_guest_count' => ['required', 'integer', 'min:1', 'distinct'],
+            'pricing_tiers.*.pricing_type' => ['required', Rule::in(['fixed', 'per_head'])],
+            'pricing_tiers.*.price' => ['required', 'numeric', 'gt:0'],
             'extra_guest_fee' => ['sometimes', 'required', 'numeric', 'min:0'],
             'child_free_through_age' => ['nullable', 'integer', 'between:0,17'],
-            'price' => ['required', 'numeric', 'gt:0'],
+            'price' => [Rule::requiredIf($pricingMode !== 'Mixed'), 'nullable', 'numeric', 'gt:0'],
             'status' => ['required', 'string', Rule::in(['Available', 'Unavailable', 'Booked'])],
             'bed_arrangement' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
@@ -501,7 +506,6 @@ class HouseController extends Controller
             'addons.*.price' => ['required', 'numeric', 'min:0'],
             'damage_items' => ['sometimes', 'array'],
             'damage_items.*.name' => ['required', 'string', 'max:100'],
-            'damage_items.*.price' => ['required', 'numeric', 'min:0'],
             'photos' => ['nullable', 'array', 'max:10'],
             'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
         ]);
@@ -509,15 +513,20 @@ class HouseController extends Controller
         $data['check_in_time'] ??= '14:00';
         $data['check_out_time'] ??= '12:00';
         $data['pricing_mode'] ??= 'Per Unit';
+        $data = $this->normalizeUnitPricingData($data);
         if (! $this->hasMinimumTurnoverInterval($data['check_out_time'], $data['check_in_time'])) {
             throw ValidationException::withMessages([
                 'check_out_time' => 'Check-in time must be at least two hours after check-out time.',
             ]);
         }
-        $data['maximum_capacity'] ??= $data['capacity'];
+        $data['maximum_capacity'] = ($data['maximum_capacity'] ?? null) ?: $data['capacity'];
         $data['extra_guest_fee'] ??= 0;
         $addons = $data['addons'] ?? [];
         $damageItems = $data['damage_items'] ?? [];
+        $damageItems = array_map(fn (array $item): array => [
+            'name' => $item['name'],
+            'price' => 0,
+        ], $damageItems);
         $photos = $data['photos'] ?? [];
         unset($data['addons'], $data['damage_items'], $data['photos']);
 
@@ -544,16 +553,21 @@ class HouseController extends Controller
     {
         $this->authorizeUnitAccess($house, $unit);
 
+        $pricingMode = $request->input('pricing_mode', $unit->pricing_mode ?? 'Per Unit');
         $data = $request->validate([
             'unit_type' => ['required', 'string', 'max:100'],
             'capacity' => ['required', 'integer', 'min:1'],
-            'maximum_capacity' => ['sometimes', 'required', 'integer', 'gte:capacity'],
+            'maximum_capacity' => ['nullable', 'integer', 'gte:capacity'],
             'check_in_time' => ['sometimes', 'required', 'date_format:H:i'],
             'check_out_time' => ['sometimes', 'required', 'date_format:H:i'],
-            'pricing_mode' => ['sometimes', 'required', Rule::in(['Per Unit', 'Per Head'])],
+            'pricing_mode' => ['sometimes', 'required', Rule::in(['Per Unit', 'Per Head', 'Mixed'])],
+            'pricing_tiers' => [Rule::requiredIf($pricingMode === 'Mixed'), 'nullable', 'array', 'min:1', 'max:20'],
+            'pricing_tiers.*.min_guest_count' => ['required', 'integer', 'min:1', 'distinct'],
+            'pricing_tiers.*.pricing_type' => ['required', Rule::in(['fixed', 'per_head'])],
+            'pricing_tiers.*.price' => ['required', 'numeric', 'gt:0'],
             'extra_guest_fee' => ['sometimes', 'required', 'numeric', 'min:0'],
             'child_free_through_age' => ['nullable', 'integer', 'between:0,17'],
-            'price' => ['required', 'numeric', 'gt:0'],
+            'price' => [Rule::requiredIf($pricingMode !== 'Mixed'), 'nullable', 'numeric', 'gt:0'],
             'status' => ['required', 'string', Rule::in(['Available', 'Unavailable', 'Booked'])],
             'bed_arrangement' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
@@ -562,7 +576,6 @@ class HouseController extends Controller
             'addons.*.price' => ['required', 'numeric', 'min:0'],
             'damage_items' => ['sometimes', 'array'],
             'damage_items.*.name' => ['required', 'string', 'max:100'],
-            'damage_items.*.price' => ['required', 'numeric', 'min:0'],
             'photos' => ['nullable', 'array', 'max:10'],
             'photos.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
             'remove_photos' => ['nullable', 'array', 'max:10'],
@@ -572,15 +585,20 @@ class HouseController extends Controller
         $data['check_in_time'] ??= substr((string) $unit->check_in_time, 0, 5);
         $data['check_out_time'] ??= substr((string) $unit->check_out_time, 0, 5);
         $data['pricing_mode'] ??= $unit->pricing_mode ?? 'Per Unit';
+        $data = $this->normalizeUnitPricingData($data);
         if (! $this->hasMinimumTurnoverInterval($data['check_out_time'], $data['check_in_time'])) {
             throw ValidationException::withMessages([
                 'check_out_time' => 'Check-in time must be at least two hours after check-out time.',
             ]);
         }
-        $data['maximum_capacity'] ??= $data['capacity'];
+        $data['maximum_capacity'] = ($data['maximum_capacity'] ?? null) ?: $data['capacity'];
         $data['extra_guest_fee'] ??= $unit->extra_guest_fee ?? 0;
         $addons = $data['addons'] ?? [];
         $damageItems = $data['damage_items'] ?? [];
+        $damageItems = array_map(fn (array $item): array => [
+            'name' => $item['name'],
+            'price' => 0,
+        ], $damageItems);
         $photos = $data['photos'] ?? [];
         $removePhotoIds = array_unique(array_map('intval', $data['remove_photos'] ?? []));
         unset($data['addons'], $data['damage_items'], $data['photos'], $data['remove_photos']);
@@ -659,6 +677,36 @@ class HouseController extends Controller
         $checkInTotalMinutes = ($checkInHours * 60) + $checkInMinutes;
 
         return $checkInTotalMinutes - $checkOutTotalMinutes >= 120;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function normalizeUnitPricingData(array $data): array
+    {
+        if ($data['pricing_mode'] !== 'Mixed') {
+            $data['pricing_tiers'] = null;
+
+            return $data;
+        }
+
+        $pricingTiers = collect($data['pricing_tiers'] ?? [])
+            ->sortBy('min_guest_count')
+            ->values()
+            ->all();
+
+        if ($pricingTiers === [] || (int) $pricingTiers[0]['min_guest_count'] !== 1) {
+            throw ValidationException::withMessages([
+                'pricing_tiers' => 'Add a pricing tier that starts at 1 guest.',
+            ]);
+        }
+
+        $data['pricing_tiers'] = $pricingTiers;
+        $data['price'] = $pricingTiers[0]['price'];
+        $data['extra_guest_fee'] = 0;
+
+        return $data;
     }
 
     /**

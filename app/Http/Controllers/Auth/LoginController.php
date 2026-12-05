@@ -19,7 +19,7 @@ class LoginController extends Controller
         return view('auth.login');
     }
 
-    public function createSystemAdmin(): View|RedirectResponse
+    public function createAccountAdmin(): View|RedirectResponse
     {
         if (Auth::check()) {
             $user = Auth::user();
@@ -29,7 +29,7 @@ class LoginController extends Controller
                 : redirect($user->dashboardPath());
         }
 
-        return view('auth.login', ['systemAdminLogin' => true]);
+        return view('auth.login', ['accountAdminLogin' => true]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -37,7 +37,7 @@ class LoginController extends Controller
         return $this->authenticate($request);
     }
 
-    public function storeSystemAdmin(Request $request): RedirectResponse
+    public function storeAccountAdmin(Request $request): RedirectResponse
     {
         if (Auth::check()) {
             $user = Auth::user();
@@ -50,7 +50,7 @@ class LoginController extends Controller
         return $this->authenticate($request, true);
     }
 
-    private function authenticate(Request $request, bool $systemAdminOnly = false): RedirectResponse
+    private function authenticate(Request $request, bool $accountAdminOnly = false): RedirectResponse
     {
         $credentials = $request->validate([
             'email' => ['required', 'email'],
@@ -67,15 +67,15 @@ class LoginController extends Controller
             ]);
         }
 
-        if ($systemAdminOnly && $user->role?->name !== 'Account Admin') {
+        if ($accountAdminOnly && $user->role?->name !== 'Account Admin') {
             throw ValidationException::withMessages([
-                'email' => 'This sign-in is for System Admin accounts only.',
+                'email' => 'This sign-in is for Account Admin accounts only.',
             ]);
         }
 
-        if (! $systemAdminOnly && $user->role?->name === 'Account Admin') {
+        if (! $accountAdminOnly && $user->role?->name === 'Account Admin') {
             throw ValidationException::withMessages([
-                'email' => 'Account Admins must sign in through the dedicated System Admin login page.',
+                'email' => 'Account Admins must sign in through the dedicated Account Admin login page.',
             ]);
         }
 
@@ -100,7 +100,7 @@ class LoginController extends Controller
         $greetingName = $user->role?->name === 'Account Admin' ? 'Admin' : $user->first_name;
         session()->flash('success', "Welcome back, {$greetingName}!");
 
-        if ($systemAdminOnly) {
+        if ($accountAdminOnly) {
             return redirect()->route('accadmin.dashboard');
         }
 

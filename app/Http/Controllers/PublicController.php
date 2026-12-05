@@ -175,28 +175,44 @@ class PublicController extends Controller
         $reservedBookings = Booking::query()
             ->where('unit_id', $unit->unit_id)
             ->whereIn('status', [BookingStatus::ACCEPTED, BookingStatus::CONFIRMED, BookingStatus::CHECKED_IN])
-            ->where('check_out', '>', $today->copy()->startOfDay())
+            ->where(function ($query) use ($today): void {
+                $query->whereHas('stays', fn ($stayQuery) => $stayQuery
+                    ->whereDate('check_out', '>', $today->toDateString()))
+                    ->orWhere(function ($legacyQuery) use ($today): void {
+                        $legacyQuery->doesntHave('stays')
+                            ->whereDate('check_out', '>', $today->toDateString());
+                    });
+            })
+            ->with('stays')
             ->get();
         $checkoutDates = [];
         $checkInDates = [];
 
         foreach ($reservedBookings as $booking) {
-            $checkInDates[$booking->check_in->toDateString()] = true;
-            $lastReservedDate = $booking->check_out->copy()->startOfDay()->subDay();
-            $checkoutDates[$booking->check_out->toDateString()] = true;
-            if ($lastReservedDate->lt($booking->check_in->copy()->startOfDay())) {
-                continue;
-            }
+            foreach ($booking->stayRanges() as $stayRange) {
+                $checkIn = Carbon::parse($stayRange['check_in'])->startOfDay();
+                $checkOut = Carbon::parse($stayRange['check_out'])->startOfDay();
+                if ($checkOut->lte($today->copy()->startOfDay())) {
+                    continue;
+                }
 
-            $reservedDates = CarbonPeriod::create(
-                $booking->check_in->copy()->startOfDay()->max($today->copy()->startOfDay()),
-                '1 day',
-                $lastReservedDate
-            );
-            foreach ($reservedDates as $date) {
-                $dateKey = $date->toDateString();
-                $blocked[$dateKey] = 'BOOKED';
-                $blockedNotes[$dateKey] = 'The reservation is confirmed for this date.';
+                $checkInDates[$checkIn->toDateString()] = true;
+                $lastReservedDate = $checkOut->copy()->subDay();
+                $checkoutDates[$checkOut->toDateString()] = true;
+                if ($lastReservedDate->lt($checkIn)) {
+                    continue;
+                }
+
+                $reservedDates = CarbonPeriod::create(
+                    $checkIn->copy()->max($today->copy()->startOfDay()),
+                    '1 day',
+                    $lastReservedDate
+                );
+                foreach ($reservedDates as $date) {
+                    $dateKey = $date->toDateString();
+                    $blocked[$dateKey] = 'BOOKED';
+                    $blockedNotes[$dateKey] = 'The reservation is confirmed for this date.';
+                }
             }
         }
 

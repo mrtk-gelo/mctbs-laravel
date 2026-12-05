@@ -322,9 +322,37 @@ test('walk-in discount estimates use the allocated individual shares', function 
         ->call('addSenior')
         ->set('seniorIds.1', 'SC-WALKIN-2')
         ->call('addPwd')
-        ->set('pwdIds.0', 'PWD-WALKIN-1')
+        ->set('pwdIds.0', '1234567890123456')
         ->assertSee('−₱20.01');
 });
+
+test('walk-in booking rejects PWD IDs that are not exactly 16 digits', function (string $pwdId) {
+    ['owner' => $owner, 'unit' => $unit] = makeWalkInBookingScenario();
+    [$checkIn, $checkOut] = walkInStayDates();
+    $this->actingAs($owner);
+
+    Livewire::test(WalkInBookingForm::class)
+        ->set('unitId', $unit->unit_id)
+        ->set('walkInName', 'PWD Validation Guest')
+        ->set('walkInPhone', '09170000000')
+        ->set('checkIn', $checkIn)
+        ->set('checkOut', $checkOut)
+        ->set('adultCount', '2')
+        ->call('addPwd')
+        ->set('pwdIds.0', $pwdId)
+        ->set('paymentAmount', '1800')
+        ->call('submit')
+        ->assertHasErrors('pwdIds.0')
+        ->assertSee('inputmode="numeric"', false)
+        ->assertSee('pattern="[0-9]{16}"', false)
+        ->assertSee('minlength="16" maxlength="16"', false)
+        ->assertSee('PWD ID must contain exactly 16 digits (0-9).');
+})->with([
+    'too short' => '123456789012345',
+    'too long' => '12345678901234567',
+    'contains letters' => '123456789012345a',
+    'contains whitespace' => '123456789012345 ',
+]);
 
 test('walk-in capacity counts free children and rejects entries above maximum', function () {
     ['owner' => $owner, 'unit' => $unit] = makeWalkInBookingScenario(maximumCapacity: 3);
@@ -599,18 +627,32 @@ test('walk-in can check in today and submit one review from the feedback token w
         'token' => basename($feedbackUrl),
     ]);
     $this->from($feedbackUrl)
-        ->post($feedbackRoute, ['rating' => 5, 'comment' => 'Good stay.'])
+        ->post($feedbackRoute, [
+            'service_rating' => 5,
+            'accommodation_rating' => 4,
+            'environment_rating' => 5,
+            'rating' => 5,
+            'comment' => 'Good stay.',
+        ])
         ->assertRedirect($feedbackUrl)
         ->assertSessionHas('success');
 
     $this->assertDatabaseHas('reviews', [
         'booking_id' => $booking->booking_id,
         'user_id' => null,
+        'service_rating' => 5,
+        'accommodation_rating' => 4,
+        'environment_rating' => 5,
         'rating' => 5,
         'comment' => 'Good stay.',
     ]);
     $this->from($feedbackUrl)
-        ->post($feedbackRoute, ['rating' => 4])
+        ->post($feedbackRoute, [
+            'service_rating' => 4,
+            'accommodation_rating' => 4,
+            'environment_rating' => 4,
+            'rating' => 4,
+        ])
         ->assertSessionHasErrors('feedback');
     expect(Review::query()->where('booking_id', $booking->booking_id)->count())->toBe(1);
     $this->get(route('guest.feedback.show', ['booking' => $booking->booking_id, 'token' => 'invalid']))

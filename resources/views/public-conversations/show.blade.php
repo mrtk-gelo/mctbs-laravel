@@ -74,18 +74,21 @@
                     data-csrf-token="{{ csrf_token() }}"
                     data-conversation-id="{{ $conversation->conversation_id }}"
                     data-viewer-type="visitor"
+                    data-guest-id="{{ $conversation->guest_user_id }}"
                     data-last-message-id="{{ $conversation->messages->max('message_id') ?? 0 }}"
                 >
                     @if ($conversation->messages->isNotEmpty())
                         @include('conversations.partials.messages', [
                             'messages' => $conversation->messages,
                             'viewerUserId' => null,
+                            'viewerType' => 'visitor',
                             'conversationGuestId' => $conversation->guest_user_id,
                             'visitorName' => $conversation->visitor_name,
                             'conversationId' => $conversation->conversation_id,
                             'pinnedMessageIds' => $pinnedMessages->map(fn ($message): int => (int) $message->message_id)->all(),
                             'pinRoute' => $pinRoute,
                             'unsendRoute' => $unsendRoute,
+                            'attachmentRoute' => $attachmentRoute,
                             'canPin' => true,
                         ])
                     @else
@@ -123,12 +126,20 @@
                     @endif
 
                     @include('conversations.partials.reply-preview')
-                    <form method="POST" action="{{ route('public.visitor-conversations.reply', $conversation->conversation_id) }}" class="chat-composer-form">
+                    <form method="POST" action="{{ route('public.visitor-conversations.reply', $conversation->conversation_id) }}" class="chat-composer-form" enctype="multipart/form-data">
                         @csrf
                         <input type="hidden" name="reply_to_message_id" value="{{ old('reply_to_message_id') }}" data-chat-reply-id>
-                        <label class="sr-only" for="visitor-message">Write a reply</label>
+                        <label class="sr-only required" for="visitor-message">Write a reply</label>
                         <textarea class="form-control" id="visitor-message" name="message" rows="1" maxlength="5000" required placeholder="Write a message..." data-message-composer>{{ old('message') }}</textarea>
                         @error('message')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
+                        <label class="chat-attachment-input">
+                            <i class="fa fa-image" aria-hidden="true"></i>
+                            <span>Add photos</span>
+                            <input type="file" name="attachments[]" accept="image/jpeg,image/png,image/webp" multiple>
+                        </label>
+                        <small class="chat-attachment-hint">Up to 3 JPG, PNG, or WebP photos, 10 MB each.</small>
+                        @error('attachments')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
+                        @error('attachments.*')<div class="text-danger fs-sm mt-1">{{ $message }}</div>@enderror
                         <button class="btn btn-primary" type="submit" aria-label="Send reply">
                             <i class="fa fa-paper-plane" aria-hidden="true"></i>
                         </button>

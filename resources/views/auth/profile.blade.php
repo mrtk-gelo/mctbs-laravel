@@ -62,9 +62,6 @@
                             {{ $user->role?->displayName() ?? 'Member' }}
                         </span>
 
-                        <small>
-                            These details are shared with guests and teammates when you manage a booking or property.
-                        </small>
                     </div>
                 </div>
 
@@ -83,6 +80,7 @@
 
                                 <input
                                     id="first_name"
+                                    type="text"
                                     name="first_name"
                                     value="{{ old('first_name', $user->first_name) }}"
                                     maxlength="100"
@@ -103,6 +101,7 @@
 
                                 <input
                                     id="last_name"
+                                    type="text"
                                     name="last_name"
                                     value="{{ old('last_name', $user->last_name) }}"
                                     maxlength="100"
@@ -149,6 +148,7 @@
 
                                 <input
                                     id="phone"
+                                    type="tel"
                                     name="phone"
                                     value="{{ old('phone', $user->phone) }}"
                                     maxlength="30"
@@ -171,7 +171,6 @@
                     </span>
 
                     <button type="submit" class="btn btn-primary">
-                        <i class="fa fa-floppy-disk"></i>
                         Save profile
                     </button>
                 </div>

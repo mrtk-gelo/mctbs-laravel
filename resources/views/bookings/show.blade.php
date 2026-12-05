@@ -35,14 +35,21 @@
                     $bookingBalance = $booking->outstandingBalance();
                     $verifiedBadge = $booking->status === \App\Support\BookingStatus::ACCEPTED
                         ? ($hasPaymentUnderReview ? 'badge-pending' : 'badge-unpaid')
-                        : ($bookingBalance === 0.0
+                        : ($bookingBalance < 0
+                            ? 'badge-verified'
+                            : ($bookingBalance === 0.0
                             ? 'badge-paid'
-                            : ($verifiedPaymentTotal > 0 ? 'badge-downpaid' : 'badge-unpaid'));
+                            : ($verifiedPaymentTotal > 0 ? 'badge-downpaid' : 'badge-unpaid')));
                     $paymentLabel = $booking->status === \App\Support\BookingStatus::ACCEPTED
                         ? ($hasPaymentUnderReview ? 'Downpayment under review' : 'Downpayment due')
-                        : ($bookingBalance === 0.0
+                        : ($bookingBalance < 0
+                            ? 'Refunded'
+                            : ($bookingBalance === 0.0
                             ? 'Paid'
-                            : ($verifiedPaymentTotal > 0 ? 'Partially paid' : 'Due at checkout'));
+                            : ($verifiedPaymentTotal > 0 ? 'Partially paid' : 'Due at checkout')));
+                    $completedRefundTotal = (float) $booking->refunds
+                        ->where('refund_status', 'Refunded')
+                        ->sum('amount');
                 @endphp
                 @include('bookings.partials.status-indicator', [
                     'booking' => $booking,
@@ -68,17 +75,17 @@
         @endif
 
         @php
-            $nights = max(1, $booking->check_in->diffInDays($booking->check_out));
+            $nights = $booking->stayNights();
             $activeGuests = $booking->activeGuests;
             $payingGuestCount = $activeGuests->isNotEmpty()
                 ? $activeGuests->where('is_free_child', false)->count()
                 : null;
             $nightlyRate = (float) ($booking->nightly_rate ?? $booking->unit->price);
-            $roomQuantity = ($booking->pricing_mode ?? 'Per Unit') === 'Per Head'
+            $roomQuantity = $booking->usesPerHeadPricing()
                 ? ($payingGuestCount === null ? 'Paying guests as booked' : $payingGuestCount.' paying guests').' × '.$nights.' nights'
                 : $nights.' nights';
             $roomPrice = '₱'.number_format($nightlyRate, 2)
-                .(($booking->pricing_mode ?? 'Per Unit') === 'Per Head' ? ' / guest / night' : ' / unit / night');
+                .($booking->usesPerHeadPricing() ? ' / guest / night' : ' / unit / night');
             $approvedDiscountTotal = \App\Support\BookingFinancialContract::approvedDiscounts($booking);
         @endphp
         <div class="booking-details-layout">
@@ -87,8 +94,11 @@
                 <div class="card-body">
                     <div class="fw-bold">{{ $booking->unit->unit_type }}</div>
                     <div class="text-muted fs-sm mb-3">{{ $booking->unit->house->name }} — {{ $booking->unit->house->city }}</div>
-                    <div class="flex-between mb-2"><span>Check-in</span><strong>{{ $booking->check_in->format('M j, Y') }}</strong></div>
-                    <div class="flex-between mb-2"><span>Check-out</span><strong>{{ $booking->check_out->format('M j, Y') }}</strong></div>
+                    <div class="mb-2"><span class="text-muted">Stay periods</span>
+                        @foreach ($booking->stayRanges() as $stayIndex => $stayRange)
+                            <strong class="d-block">Stay {{ $stayIndex + 1 }}: {{ \Carbon\Carbon::parse($stayRange['check_in'])->format('M j, Y') }} – {{ \Carbon\Carbon::parse($stayRange['check_out'])->format('M j, Y') }}</strong>
+                        @endforeach
+                    </div>
                     <div class="flex-between mb-2"><span>Nights</span><strong>{{ $nights }}</strong></div>
                     <div class="flex-between mb-2"><span>Guests</span><strong>{{ $booking->adult_count + $booking->child_count }}</strong></div>
                     <hr class="divider">
@@ -122,9 +132,21 @@
                         <span>Payments made <small class="booking-price-detail">Verified total / amount due at checkout</small></span>
                         <strong class="booking-price-amount booking-price-amount--green">₱{{ number_format((float) $verifiedPaymentTotal, 2) }} / ₱{{ number_format((float) $bookingTotalDue, 2) }}</strong>
                     </div>
+                    @if ($completedRefundTotal > 0)
+                        <div class="booking-price-line">
+                            <span>Refunds</span>
+                            <strong class="booking-price-amount booking-price-amount--orange">−₱{{ number_format($completedRefundTotal, 2) }}</strong>
+                        </div>
+                    @endif
                     <div class="booking-price-line booking-price-line--total">
-                        <span>Balance to pay</span>
-                        <strong class="booking-price-amount booking-price-amount--{{ $bookingBalance > 0 ? 'red' : 'green' }}">₱{{ number_format((float) $bookingBalance, 2) }}</strong>
+                        <span>{{ $bookingBalance < 0 ? 'Refunded' : 'Balance to pay' }}</span>
+                        <strong class="booking-price-amount booking-price-amount--{{ $bookingBalance < 0 ? 'orange' : ($bookingBalance > 0 ? 'red' : 'green') }}">
+                            @if ($bookingBalance < 0)
+                                −₱{{ number_format(abs($bookingBalance), 2) }}
+                            @else
+                                ₱{{ number_format($bookingBalance, 2) }}
+                            @endif
+                        </strong>
                     </div>
                     @forelse ($booking->payments->sortByDesc('payment_date') as $payment)
                         @php
@@ -145,7 +167,9 @@
                                     <div class="text-muted fs-sm">Reference: {{ $payment->reference_number }}</div>
                                 @endif
                                 @if ($payment->payment_receipt)
-                                    <button type="button" class="btn btn-outline btn-sm mt-2" data-proof-viewer data-proof-url="{{ route('payments.proof', $payment->payment_id) }}" data-proof-download-url="{{ route('payments.proof', [$payment->payment_id, 'download' => 1]) }}" data-proof-type="{{ strtolower(pathinfo($payment->payment_receipt, PATHINFO_EXTENSION)) }}" data-proof-reference="{{ $payment->reference_number ?: '—' }}" data-proof-amount="₱{{ number_format((float) $payment->amount, 2) }}">View Receipt</button>
+                                    <div class="payment-receipt-action">
+                                        <button type="button" class="btn btn-outline btn-sm mt-2" data-proof-viewer data-proof-url="{{ route('payments.proof', $payment->payment_id) }}" data-proof-download-url="{{ route('payments.proof', [$payment->payment_id, 'download' => 1]) }}" data-proof-type="{{ strtolower(pathinfo($payment->payment_receipt, PATHINFO_EXTENSION)) }}" data-proof-reference="{{ $payment->reference_number ?: '—' }}" data-proof-amount="₱{{ number_format((float) $payment->amount, 2) }}">View Receipt</button>
+                                    </div>
                                 @endif
                                 @if ($payment->notes)
                                     <p class="text-muted fs-sm mt-2 mb-0">{{ $payment->notes }}</p>
@@ -164,7 +188,7 @@
                                             @error('notes')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                                             <div class="btn-group mt-2">
                                                 <button type="submit" name="status" value="{{ \App\Support\PaymentStatus::INCORRECT }}" class="btn btn-danger">Reject payment</button>
-                                                <button type="button" class="btn btn-outline" data-hide-payment-reason>Go back</button>
+                                                <button type="button" class="btn btn-outline" data-hide-payment-reason>Cancel</button>
                                             </div>
                                         </div>
                                     </form>
@@ -194,7 +218,7 @@
                 @unless ($booking->status === \App\Support\BookingStatus::CHECKED_IN)
                     <section class="card booking-details-actions">
                         <div class="card-header">Actions</div>
-                        <div class="card-body" style="display:flex;flex-direction:column;gap:10px">
+                        <div class="card-body booking-actions">
                         @if ($booking->status === \App\Support\BookingStatus::PENDING)
                             @if ($booking->has_active_hold)
                                 <p class="form-hint">Another booking has reserved overlapping dates.</p>
@@ -207,7 +231,6 @@
                                 </form>
                             @endif
                             <button type="button" class="btn btn-danger btn-block" data-modal-open="reject-booking-modal">Reject Booking Request</button>
-                            <button type="button" class="btn btn-outline btn-block" data-modal-open="cancel-booking-modal">Cancel Booking</button>
                         @elseif (in_array($booking->status, [\App\Support\BookingStatus::ACCEPTED, \App\Support\BookingStatus::CONFIRMED], true))
                             <button type="button" class="btn btn-danger btn-block" data-modal-open="cancel-booking-modal">Cancel Booking</button>
                         @elseif ($booking->status === \App\Support\BookingStatus::CANCELLED)
@@ -225,6 +248,26 @@
             </div>
         </div>
 
+        @if ($booking->refunds->isNotEmpty())
+            <section class="card mt-3">
+                <div class="card-header">Refund History</div>
+                <div class="card-body">
+                    <p class="form-hint">Total recorded refunds: ₱{{ number_format((float) $booking->refunds->where('refund_status', 'Refunded')->sum('amount'), 2) }}</p>
+                    @foreach ($booking->refunds->sortByDesc('created_at') as $refund)
+                        <article class="booking-refund-entry">
+                            <div class="flex-between" style="gap:12px">
+                                <strong class="booking-price-amount--orange">₱{{ number_format((float) $refund->amount, 2) }}</strong>
+                                <span class="badge {{ $refund->refund_status === 'Refunded' ? 'badge-verified' : 'badge-pending' }}">{{ $refund->refund_status }}</span>
+                            </div>
+                            <p class="text-muted fs-sm mt-1 mb-0">{{ $refund->refund_category ? $refund->refund_category.' · ' : '' }}{{ $refund->reason }}</p>
+                            <p class="text-muted fs-sm mt-1 mb-0">{{ $refund->processed_at?->format('M j, Y g:i A') ?? $refund->created_at?->format('M j, Y g:i A') }}@if ($refund->processedBy) · {{ $refund->processedBy->first_name }} {{ $refund->processedBy->last_name }}@endif</p>
+                        </article>
+                        @if (! $loop->last)<hr class="divider">@endif
+                    @endforeach
+                </div>
+            </section>
+        @endif
+
         @if ($booking->review || $booking->legacyFeedback->isNotEmpty())
             <section class="card mt-3">
                 <div class="card-header">Guest Feedback</div>
@@ -232,7 +275,8 @@
                     @if ($booking->review)
                         <article>
                             <strong>Current review · {{ $booking->review->displayGuestName() }}</strong>
-                            <div class="text-muted fs-sm">{{ $booking->review->created_at->format('M j, Y') }} · {{ $booking->review->rating }} out of 5</div>
+                            <div class="text-muted fs-sm">{{ $booking->review->created_at->format('M j, Y') }}</div>
+                            @include('partials.review-ratings', ['review' => $booking->review])
                             @if ($booking->review->comment)
                                 <p class="mb-0 mt-2">{{ $booking->review->comment }}</p>
                             @endif
@@ -268,7 +312,7 @@
                             <textarea id="rejection-reason" name="reason" rows="3" maxlength="500" required>{{ old('reason') }}</textarea>
                             @error('reason')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                         </div>
-                        <div class="btn-group">
+                        <div class="booking-modal-actions">
                             <button type="submit" class="btn btn-danger">Reject Booking Request</button>
                             <button type="button" class="btn btn-outline" data-modal-close>Cancel</button>
                         </div>
@@ -278,7 +322,7 @@
         </div>
     @endif
 
-    @if (in_array($booking->status, [\App\Support\BookingStatus::PENDING, \App\Support\BookingStatus::ACCEPTED, \App\Support\BookingStatus::CONFIRMED], true))
+    @if (in_array($booking->status, [\App\Support\BookingStatus::ACCEPTED, \App\Support\BookingStatus::CONFIRMED], true))
         <div id="cancel-booking-modal" class="modal-overlay" aria-hidden="true">
             <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="cancel-modal-title">
                 <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border)">
@@ -324,7 +368,7 @@
                             <label class="required" for="refund-category">Category</label>
                             <select id="refund-category" name="category" required>
                                 <option value="">Select a category</option>
-                                @foreach (['Early Departure', 'Cancellation', 'Senior/PWD Discount', 'Overpayment or Duplicate', 'Courtesy Refund', 'Other'] as $category)
+                                @foreach (['Early Departure', 'Cancellation', 'Overpayment or Duplicate', 'Courtesy Refund', 'Other'] as $category)
                                     <option value="{{ $category }}" @selected(old('category') === $category)>{{ $category }}</option>
                                 @endforeach
                             </select>

@@ -15,6 +15,7 @@
 
 
 
+        <div class="property-edit-sections">
         <div class="card">
             <div class="card-header">Unit Details</div>
             <div class="card-body">
@@ -43,9 +44,9 @@
                             <input id="capacity" type="number" name="capacity" value="{{ old('capacity', $unit->capacity) }}" min="1" required>
                         </div>
                         <div class="form-group" style="flex:1">
-                            <label class="required" for="maximum_capacity">Maximum counted guests</label>
-                            <input id="maximum_capacity" type="number" name="maximum_capacity" value="{{ old('maximum_capacity', $unit->maximum_capacity ?? $unit->capacity) }}" min="{{ old('capacity', $unit->capacity) }}" required>
-                            <p class="form-hint">The maximum total guests, including free children.</p>
+                            <label for="maximum_capacity">Maximum counted guests <span class="text-muted fs-sm">(optional)</span></label>
+                            <input id="maximum_capacity" type="number" name="maximum_capacity" value="{{ old('maximum_capacity', $unit->maximum_capacity > $unit->capacity ? $unit->maximum_capacity : '') }}" min="{{ old('capacity', $unit->capacity) }}">
+                            <p class="form-hint">Leave blank to use the standard capacity. Set a higher number to allow extra guests; free children also count toward this maximum.</p>
                         </div>
                     </div>
                     <div class="form-group">
@@ -69,6 +70,7 @@
                         'pricingMode' => old('pricing_mode', $unit->pricing_mode),
                         'price' => old('price', $unit->price),
                         'extraGuestFee' => old('extra_guest_fee', $unit->extra_guest_fee ?? 0),
+                        'pricingTiers' => old('pricing_tiers', $unit->pricing_tiers),
                     ])
                     <div class="form-group">
                         <label for="child_free_through_age">Free child age limit <span class="text-muted fs-sm">(optional)</span></label>
@@ -81,7 +83,7 @@
                     </div>
                     @include('owner.houses.partials.unit-extra-items', [
                         'addons' => old('addons', $unit->addons->map(fn ($addon) => ['name' => $addon->name, 'price' => $addon->price])->all()),
-                        'damageItems' => old('damage_items', $unit->damageItems->map(fn ($item) => ['name' => $item->name, 'price' => $item->price])->all()),
+                        'damageItems' => old('damage_items', $unit->damageItems->map(fn ($item) => ['name' => $item->name])->all()),
                     ])
                     <div class="form-group">
                         <label>Current Unit Photos</label>
@@ -115,7 +117,7 @@
                 </form>
             </div>
         </div>
-        <div class="card mt-4 border-danger">
+        <div class="card border-danger">
             <div class="card-header text-danger">Danger Zone</div>
             <div class="card-body">
                 <p>Archiving removes this unit from public listings and new bookings. Existing bookings and history are preserved. You can restore it from Archived Properties.</p>
@@ -129,6 +131,7 @@
                     <button type="submit" class="btn btn-danger"><i class="fa fa-box-archive"></i> Archive Unit</button>
                 </form>
             </div>
+        </div>
         </div>
     </div>
 </x-shell>

@@ -27,7 +27,12 @@
                             <div class="operations-row-main">
                                 <strong>{{ $booking->displayGuestName() }}</strong>
                                 <span class="operations-row-meta">{{ $booking->unit->house->name }} · {{ $booking->unit->unit_type }}</span>
-                                <span class="operations-row-detail">{{ $booking->check_in->format('M j') }}–{{ $booking->check_out->format('M j, Y') }} · {{ $booking->adult_count + $booking->child_count }} guests</span>
+                                <span class="operations-row-detail">
+                                    @foreach ($booking->stays as $stay)
+                                        {{ $stay->check_in->format('M j') }}–{{ $stay->check_out->format('M j, Y') }}@if (! $loop->last) · @endif
+                                    @endforeach
+                                    · {{ $booking->adult_count + $booking->child_count }} guests
+                                </span>
                             </div>
                             <div class="operations-row-side">
                                 <span class="text-muted fs-sm">{{ $booking->booking_reference ?? '#'.$booking->booking_id }}</span>
@@ -104,11 +109,11 @@
                             <div class="operations-row-main">
                                 <strong>{{ $booking->displayGuestName() }}</strong>
                                 <span class="operations-row-meta">{{ $booking->unit->house->name }} · {{ $booking->unit->unit_type }}</span>
-                                <span class="operations-row-detail">{{ $booking->check_in->format('M j, Y') }} · {{ $booking->adult_count + $booking->child_count }} guests</span>
+                                <span class="operations-row-detail">{{ $booking->nextStay?->check_in->format('M j, Y') ?? $booking->check_in->format('M j, Y') }} · {{ $booking->adult_count + $booking->child_count }} guests</span>
                             </div>
                             <div class="operations-row-side">
                                 <span class="text-muted fs-sm">{{ $booking->booking_reference ?? '#'.$booking->booking_id }}</span>
-                                @if ($booking->check_in->isToday())<span class="badge badge-pending">Today</span>@elseif ($booking->check_in->isTomorrow())<span class="badge badge-pending">Tomorrow</span>@endif
+                                @if ($booking->nextStay?->check_in->isToday())<span class="badge badge-pending">Today</span>@elseif ($booking->nextStay?->check_in->isTomorrow())<span class="badge badge-pending">Tomorrow</span>@endif
                             </div>
                             <button
                                 type="button"
@@ -116,9 +121,13 @@
                                 data-open-arrival-review="{{ $booking->booking_id }}"
                                 aria-haspopup="dialog"
                                 aria-controls="arrival-review-{{ $booking->booking_id }}"
-                            >Review &amp; Check-in</button>
+                            >Review</button>
                         </article>
-                        @include('partials.arrival-review-dialog', ['booking' => $booking, 'dashboardPrefix' => $dashboardPrefix, 'allowCheckIn' => true])
+                        @include('partials.arrival-review-dialog', [
+                            'booking' => $booking,
+                            'dashboardPrefix' => $dashboardPrefix,
+                            'allowCheckIn' => true,
+                        ])
                     @empty
                         <div class="operations-empty"><i class="fa fa-calendar"></i><p>No upcoming arrivals scheduled.</p></div>
                     @endforelse
@@ -139,11 +148,11 @@
                             <div class="operations-row-main">
                                 <strong>{{ $booking->displayGuestName() }}</strong>
                                 <span class="operations-row-meta">{{ $booking->unit->house->name }} · {{ $booking->unit->unit_type }}</span>
-                                <span class="operations-row-detail">Check-out {{ $booking->check_out->format('M j, Y') }}</span>
+                                <span class="operations-row-detail">Check-out {{ $booking->activeStay?->check_out->format('M j, Y') ?? $booking->check_out->format('M j, Y') }}</span>
                             </div>
                             <div class="operations-row-side">
                                 <span class="text-muted fs-sm">{{ $booking->booking_reference ?? '#'.$booking->booking_id }}</span>
-                                @if ($booking->check_out->isToday())<span class="badge badge-pending">Checking out today</span>@endif
+                                @if ($booking->activeStay?->check_out->isToday())<span class="badge badge-pending">Checking out today</span>@endif
                             </div>
                             <a href="{{ route($dashboardPrefix.'.guests.check-in', $booking->booking_id) }}" class="btn btn-outline btn-sm operations-action">Manage Guest</a>
                         </article>

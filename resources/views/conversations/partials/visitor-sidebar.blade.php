@@ -32,7 +32,7 @@
             <div class="chat-list-empty">
                 <span class="chat-empty-icon"><i class="fa fa-comments" aria-hidden="true"></i></span>
                 <strong>{{ $folder === 'inbox' ? 'No conversations yet' : 'No archived conversations' }}</strong>
-                <span>{{ $folder === 'inbox' ? 'Start with a quick question using Chat with us.' : 'Chats you archive will appear here.' }}</span>
+                <span>{{ $folder === 'inbox' ? 'Start with a quick question using Chat.' : 'Chats you archive will appear here.' }}</span>
             </div>
         @endforelse
     </nav>

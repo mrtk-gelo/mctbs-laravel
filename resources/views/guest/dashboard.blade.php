@@ -40,7 +40,11 @@
                                             <div class="fw-bold" style="font-size:16px">{{ $b->unit->unit_type }}</div>
                                             <div class="text-muted fs-sm">{{ $b->unit->house->name }} — {{ $b->unit->house->city }}</div>
                                             <div class="fs-sm mt-1">
-                                                <i class="fa fa-calendar-alt"></i> {{ \Illuminate\Support\Carbon::parse($b->check_in)->format('M j, Y') }} → {{ \Illuminate\Support\Carbon::parse($b->check_out)->format('M j, Y') }}
+                                                <i class="fa fa-calendar-alt"></i>
+                                                @foreach ($b->stayRanges() as $stayIndex => $stayRange)
+                                                    @if ($stayIndex > 0) · @endif
+                                                    {{ \Illuminate\Support\Carbon::parse($stayRange['check_in'])->format('M j, Y') }} → {{ \Illuminate\Support\Carbon::parse($stayRange['check_out'])->format('M j, Y') }}
+                                                @endforeach
                                             </div>
                                             <a href="{{ route('guest.bookings.show', $b->booking_id) }}" class="btn btn-outline-primary btn-sm mt-2">View booking</a>
                                         </div>

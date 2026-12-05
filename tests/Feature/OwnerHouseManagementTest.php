@@ -100,7 +100,7 @@ test('owner creates a house and unit that appear on public transient pages', fun
         ->assertSee('Add Unit');
     $this->get(route('owner.houses.units.create', $house))
         ->assertSee('Add-on Amenities')
-        ->assertSee('Damage Policies')
+        ->assertSee('Affected Item Catalog')
         ->assertSee('class="form-row unit-time-fields"', false)
         ->assertSee('data-add-unit-item', false);
 
@@ -118,7 +118,7 @@ test('owner creates a house and unit that appear on public transient pages', fun
             ['name' => 'Karaoke', 'price' => '800.00'],
         ],
         'damage_items' => [
-            ['name' => 'Electric stove', 'price' => '3500.00'],
+            ['name' => 'Electric stove'],
         ],
         'house_id' => 999,
     ])->assertRedirect(route('owner.houses.units', $house))
@@ -135,7 +135,8 @@ test('owner creates a house and unit that appear on public transient pages', fun
         ->and($unit->child_free_through_age)->toBe(3)
         ->and($unit->price)->toBe('1250.00')
         ->and($unit->addons()->orderBy('unit_addon_id')->pluck('name')->all())->toBe(['Extra bed', 'Karaoke'])
-        ->and($unit->damageItems()->pluck('name')->all())->toBe(['Electric stove']);
+        ->and($unit->damageItems()->pluck('name')->all())->toBe(['Electric stove'])
+        ->and($unit->damageItems()->first()->price)->toBe('0.00');
     $this->get(route('owner.houses.units', $house))
         ->assertSee('Queen Studio')
         ->assertSee('1,250.00');
@@ -185,19 +186,33 @@ test('owner creates a house and unit that appear on public transient pages', fun
 test('saved house policies load into separate edit inputs and display as public cards', function () {
     $owner = createHouseManagementUser('Owner', 'house-policy-owner@example.com');
     $house = createManagedHouse($owner, 'House Policy Property');
-    $house->update(['policies' => "No smoking.\r\nKeep the gate closed."]);
+    $policies = collect(range(1, 10))
+        ->map(fn (int $number): string => 'House policy '.$number)
+        ->all();
+    $house->update(['policies' => implode("\n", $policies)]);
 
     $this->actingAs($owner)
         ->get(route('owner.houses.edit', $house))
         ->assertSee('name="policies[0]"', false)
-        ->assertSee('value="No smoking."', false)
+        ->assertSee('value="House policy 1"', false)
         ->assertSee('name="policies[1]"', false)
-        ->assertSee('value="Keep the gate closed."', false);
+        ->assertSee('value="House policy 2"', false);
 
-    $this->get(route('public.house', $house))
-        ->assertSee('class="house-policy-card"', false)
-        ->assertSee('No smoking.')
-        ->assertSee('Keep the gate closed.');
+    $houseResponse = $this->get(route('public.house', $house))
+        ->assertSee('View more policies')
+        ->assertSee('House policy 10');
+    expect(substr_count($houseResponse->getContent(), 'class="house-policy-card"'))->toBe(10);
+
+    $unit = $house->units()->create([
+        'unit_type' => 'House Policy Unit',
+        'capacity' => 2,
+        'price' => '1000.00',
+        'status' => 'Available',
+    ]);
+    $unitResponse = $this->get(route('public.unit', $unit))
+        ->assertSee('View more policies')
+        ->assertSee('House policy 10');
+    expect(substr_count($unitResponse->getContent(), 'class="policy-card"'))->toBe(10);
 
     $this->put(route('owner.houses.update', $house), [
         'name' => 'House Policy Property',
@@ -286,6 +301,44 @@ test('owner can edit template values and save bed arrangement', function () {
         ->and($unit->maximum_capacity)->toBe(5)
         ->and($unit->bed_arrangement)->toBe('1 queen bed and 1 bunk bed')
         ->and($unit->description)->toBe('Customized description for this family room.');
+});
+
+test('unit maximum guest count is optional and accepts owner-defined limits', function () {
+    $owner = createHouseManagementUser('Owner', 'unit-maximum-guests-owner@example.com');
+    $house = createManagedHouse($owner, 'Unit Maximum Guests House');
+
+    $this->actingAs($owner)
+        ->post(route('owner.houses.units.store', $house), [
+            'unit_type' => 'Studio for Two',
+            'capacity' => 2,
+            'pricing_mode' => 'Mixed',
+            'pricing_tiers' => [
+                ['min_guest_count' => 1, 'pricing_type' => 'fixed', 'price' => '2000.00'],
+                ['min_guest_count' => 3, 'pricing_type' => 'per_head', 'price' => '400.00'],
+            ],
+            'status' => 'Available',
+        ])
+        ->assertRedirect(route('owner.houses.units', $house));
+
+    $studio = Unit::query()->where('unit_type', 'Studio for Two')->firstOrFail();
+    expect($studio->maximum_capacity)->toBe(2)
+        ->and($studio->pricing_mode)->toBe('Mixed')
+        ->and($studio->pricing_tiers)->toBe([
+            ['min_guest_count' => 1, 'pricing_type' => 'fixed', 'price' => '2000.00'],
+            ['min_guest_count' => 3, 'pricing_type' => 'per_head', 'price' => '400.00'],
+        ]);
+
+    $this->post(route('owner.houses.units.store', $house), [
+        'unit_type' => 'Owner Defined Guest Limit',
+        'capacity' => 2,
+        'maximum_capacity' => 10000,
+        'pricing_mode' => 'Per Head',
+        'price' => '350.00',
+        'status' => 'Available',
+    ])->assertRedirect(route('owner.houses.units', $house));
+
+    expect(Unit::query()->where('unit_type', 'Owner Defined Guest Limit')->firstOrFail()->maximum_capacity)
+        ->toBe(10000);
 });
 
 test('owner can create a unit manually and existing units remain compatible without bed arrangement', function () {
@@ -570,11 +623,11 @@ test('owner can edit or remove unit add-ons and damage policies', function () {
     $this->actingAs($owner)
         ->get(route('owner.houses.units.edit', [$house, $unit]))
         ->assertSee('Add-on Amenities')
-        ->assertSee('Damage Policies')
+        ->assertSee('Affected Item Catalog')
         ->assertSee('value="Extra bed"', false)
         ->assertSee('value="500.00"', false)
         ->assertSee('value="Electric stove"', false)
-        ->assertSee('value="3500.00"', false);
+        ->assertDontSee('damage_items[0][price]', false);
 
     $this->put(route('owner.houses.units.update', [$house, $unit]), [
         'unit_type' => 'Garden Suite',
@@ -607,13 +660,13 @@ test('unit add-on and damage rows require names and non-negative numeric prices'
                 ['name' => '', 'price' => '-1'],
             ],
             'damage_items' => [
-                ['name' => 'Electric stove', 'price' => 'not-a-number'],
+                ['name' => ''],
             ],
         ])
         ->assertSessionHasErrors([
             'addons.0.name',
             'addons.0.price',
-            'damage_items.0.price',
+            'damage_items.0.name',
         ]);
 
     expect(Unit::query()->count())->toBe(0)
@@ -1027,19 +1080,25 @@ test('staff can manage only houses assigned by a redeemed staff invitation', fun
         ->get(route('staff.houses.index'))
         ->assertSee('Assigned House')
         ->assertSee('Transient Houses')
-        ->assertDontSee('Unassigned House');
+        ->assertDontSee('Unassigned House')
+        ->assertDontSee('Reports');
     $this->get(route('staff.houses.units', $assignedHouse))->assertOk();
     $this->get(route('staff.houses.units', $unassignedHouse))->assertNotFound();
     $this->get(route('staff.houses.edit', $unassignedHouse))->assertNotFound();
     $this->get(route('staff.houses.units.edit', [$assignedHouse, $unassignedUnit]))->assertNotFound();
-    $this->post(route('staff.houses.units.store', $assignedHouse), [
+    $this->get('/staff/houses/create')->assertMethodNotAllowed();
+    $this->post('/staff/houses', [])->assertMethodNotAllowed();
+    $this->get('/staff/houses/'.$assignedHouse->house_id.'/units/create')->assertMethodNotAllowed();
+    $this->post('/staff/houses/'.$assignedHouse->house_id.'/units', [
         'unit_type' => 'Assigned Staff Unit',
         'capacity' => 2,
         'price' => 900,
         'status' => 'Available',
-    ])->assertRedirect(route('staff.houses.units', $assignedHouse));
+    ])->assertMethodNotAllowed();
+    $this->get(route('staff.bookings.index', ['section' => 'reports']))->assertNotFound();
+    $this->get('/staff/reports/excel')->assertNotFound();
 
-    $this->assertDatabaseHas('units', [
+    $this->assertDatabaseMissing('units', [
         'house_id' => $assignedHouse->house_id,
         'unit_type' => 'Assigned Staff Unit',
     ]);

@@ -149,7 +149,13 @@ function makeReceiptStandardizationScenario(
         'unit_id' => $unit->unit_id,
         'reported_by' => $owner->user_id,
         'description' => 'Approved lamp damage',
+        'item_name' => 'Bedside lamp',
+        'severity' => 'Moderate',
+        'assessment_explanation' => 'The agreed amount reflects a partial repair.',
         'amount' => 50,
+        'proposed_amount' => 75,
+        'agreed_amount' => 50,
+        'settlement_status' => DamageReport::SETTLEMENT_AGREED,
         'quantity' => 2,
         'unit_price' => 25,
         'status' => 'Reported',
@@ -163,7 +169,12 @@ function makeReceiptStandardizationScenario(
         'unit_id' => $unit->unit_id,
         'reported_by' => $owner->user_id,
         'description' => 'Pending chair damage',
+        'item_name' => 'Chair',
+        'severity' => 'Minor',
+        'assessment_explanation' => 'A reasonable repair contribution.',
         'amount' => 100,
+        'proposed_amount' => 100,
+        'settlement_status' => DamageReport::SETTLEMENT_PROPOSED,
         'quantity' => 1,
         'unit_price' => 100,
         'status' => 'Reported',
@@ -268,27 +279,25 @@ test('guest HTML receipt displays contract totals and all financial record statu
         ->assertSee('₱150.00')
         ->assertSee('Completed refunds')
         ->assertSee('₱10.00')
-        ->assertSee('Damage charges')
-        ->assertDontSee('Approved damage charges')
+        ->assertSee('Agreed damage settlements')
         ->assertSee('Outstanding balance')
-        ->assertSee('₱120.00')
+        ->assertSee('₱100.00')
         ->assertSee('PAY-VERIFIED-01')
         ->assertSee('Under Review')
         ->assertSee('PAY-REJECTED-01')
         ->assertSee('Pending partial refund')
         ->assertSee('REF-001')
-        ->assertSee('Pending chair damage')
-        ->assertSee('not included in amount due')
-        ->assertSee('Approved lamp damage')
-        ->assertSee('Qty 2')
-        ->assertSee('included in amount due')
-        ->assertDontSee('(Approved; included in amount due)')
-        ->assertDontSee('(Pending; not included in amount due)')
-        ->assertSee('₱25.00 / item')
+        ->assertSee('Chair')
+        ->assertSee('Proposed: ₱100.00')
+        ->assertSee('Not included in amount due until agreed.')
+        ->assertSee('Bedside lamp')
+        ->assertSee('Proposed: ₱75.00')
+        ->assertSee('Final agreed amount: ₱50.00')
+        ->assertDontSee('₱25.00 / item')
         ->assertSee('₱50.00')
         ->assertSee('Legacy damage amount only')
-        ->assertSee('Unit price unavailable')
-        ->assertSee('₱45.00')
+        ->assertSee('Historical record only; no evidence-based proposal or charge was recorded.')
+        ->assertDontSee('₱45.00')
         ->assertDontSee('₱15.00 / item')
         ->assertSee('Removed guest; discount excluded')
         ->assertSee('Not applied to final amount due');
@@ -306,7 +315,7 @@ test('guest HTML receipt displays contract totals and all financial record statu
         'finalAmountDue' => 260.0,
         'verifiedPayments' => 150.0,
         'completedRefunds' => 10.0,
-        'outstandingBalance' => 120.0,
+        'outstandingBalance' => 100.0,
         'refundableOverpayment' => 0.0,
     ]);
 });
@@ -343,7 +352,9 @@ test('guest HTML and PDF receipts render the same financial contract totals', fu
         ->assertSee('Refundable overpayment')
         ->assertSee('₱130.00')
         ->assertSee('Final amount due')
-        ->assertSee('₱260.00');
+        ->assertSee('₱260.00')
+        ->assertSee('Refunded')
+        ->assertSee('−₱150.00');
     $pdfResponse = $this->get(route('guest.bookings.receipt.pdf', $booking->booking_id))
         ->assertOk()
         ->assertHeader('content-type', 'application/pdf');
@@ -353,22 +364,23 @@ test('guest HTML and PDF receipts render the same financial contract totals', fu
         ->toContain('₱260.00')
         ->toContain('Adult paying guests: <strong>3</strong>')
         ->toContain('Free children: <strong>2</strong>')
-        ->toContain('Qty 2')
-        ->toContain('included in amount due')
-        ->not->toContain('(Approved; included in amount due)')
-        ->not->toContain('(Pending; not included in amount due)')
-        ->toContain('₱25.00 / item')
+        ->toContain('Proposed ₱75.00')
+        ->toContain('Final agreed ₱50.00')
+        ->not->toContain('₱25.00 / item')
         ->toContain('₱50.00')
         ->toContain('Legacy damage amount only')
-        ->toContain('Unit price unavailable')
+        ->toContain('Historical record only; no evidence-based proposal or charge was recorded.')
         ->toContain('Refundable overpayment')
         ->toContain('₱130.00')
+        ->toContain('Refunded')
+        ->toContain('−₱150.00')
         ->toContain('PAY-VERIFIED-01')
         ->toContain('PAY-PENDING-01')
         ->toContain('PAY-REJECTED-01')
         ->toContain('Pending partial refund')
         ->and($pdfResponse->getContent())->toStartWith('%PDF')
         ->and(BookingFinancialContract::receiptSummary($booking)['finalAmountDue'])->toBe(260.0)
+        ->and(BookingFinancialContract::receiptSummary($booking)['outstandingBalance'])->toBe(-150.0)
         ->and(BookingFinancialContract::receiptSummary($booking)['refundableOverpayment'])->toBe(130.0)
         ->and($htmlResponse->getContent())->toContain('₱130.00');
     expect($pdfView)->not->toContain('₱15.00 / item');

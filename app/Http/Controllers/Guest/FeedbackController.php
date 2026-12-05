@@ -52,6 +52,9 @@ class FeedbackController extends Controller
 
         $validated = $request->validate([
             'rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'service_rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'accommodation_rating' => ['required', 'integer', 'min:1', 'max:5'],
+            'environment_rating' => ['required', 'integer', 'min:1', 'max:5'],
             'comment' => ['nullable', 'string', 'max:2000'],
         ]);
 
@@ -79,6 +82,9 @@ class FeedbackController extends Controller
                 'unit_id' => $lockedBooking->unit_id,
                 'user_id' => $lockedBooking->user_id,
                 'rating' => $validated['rating'],
+                'service_rating' => $validated['service_rating'],
+                'accommodation_rating' => $validated['accommodation_rating'],
+                'environment_rating' => $validated['environment_rating'],
                 'comment' => $validated['comment'] ?? null,
             ]);
 

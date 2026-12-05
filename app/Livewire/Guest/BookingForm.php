@@ -20,6 +20,11 @@ class BookingForm extends Component
 
     public string $checkOut = '';
 
+    /**
+     * @var array<int, array{check_in: string, check_out: string}>
+     */
+    public array $additionalStayPeriods = [];
+
     public string $paxCount = '1';
 
     public string $freeChildCount = '0';
@@ -89,6 +94,29 @@ class BookingForm extends Component
         $this->validateDateAvailability('checkOut');
     }
 
+    public function addStayPeriod(): void
+    {
+        if (count($this->additionalStayPeriods) >= 9) {
+            $this->addError('additionalStayPeriods', 'A booking can include up to ten stay periods.');
+
+            return;
+        }
+
+        $this->additionalStayPeriods[] = ['check_in' => '', 'check_out' => ''];
+        $this->resetErrorBag('additionalStayPeriods');
+    }
+
+    public function removeStayPeriod(int $index): void
+    {
+        if (! array_key_exists($index, $this->additionalStayPeriods)) {
+            return;
+        }
+
+        unset($this->additionalStayPeriods[$index]);
+        $this->additionalStayPeriods = array_values($this->additionalStayPeriods);
+        $this->resetErrorBag('additionalStayPeriods');
+    }
+
     public function updatedFreeChildCount(mixed $value): void
     {
         $this->validateGuestCapacity();
@@ -111,6 +139,9 @@ class BookingForm extends Component
         $rules = [
             'checkIn' => ['required', 'date', 'after_or_equal:tomorrow'],
             'checkOut' => ['required', 'date', 'after:checkIn'],
+            'additionalStayPeriods' => ['array', 'max:9'],
+            'additionalStayPeriods.*.check_in' => ['required', 'date', 'after_or_equal:tomorrow'],
+            'additionalStayPeriods.*.check_out' => ['required', 'date'],
             'paxCount' => ['required', 'integer', 'min:1', 'max:'.($this->unit->maximum_capacity ?? $this->unit->capacity)],
             'freeChildCount' => [
                 'required',
@@ -123,7 +154,7 @@ class BookingForm extends Component
             'seniorIds' => ['array', 'size:'.$this->seniorCount],
             'seniorIds.*' => ['required', 'string', 'max:100'],
             'pwdIds' => ['array', 'size:'.$this->pwdCount],
-            'pwdIds.*' => ['required', 'string', 'max:100'],
+            'pwdIds.*' => ['required', 'string', 'regex:/\A[0-9]{16}\z/'],
             'ackPolicy' => ['accepted'],
         ];
 
@@ -138,6 +169,7 @@ class BookingForm extends Component
             'paxCount.max' => 'Maximum is '.($this->unit->maximum_capacity ?? $this->unit->capacity).' guests.',
             'seniorIds.*.required' => 'Enter an ID reference for each Senior Citizen.',
             'pwdIds.*.required' => 'Enter an ID reference for each PWD guest.',
+            'pwdIds.*.regex' => 'PWD ID must contain exactly 16 digits (0-9).',
             'ackPolicy.accepted' => 'You must acknowledge the cancellation policy.',
         ];
     }
@@ -156,18 +188,53 @@ class BookingForm extends Component
             return null;
         }
 
-        $summary = app(BookingService::class)->calculate(
-            $this->unit,
-            $this->checkIn,
-            $this->checkOut,
-            $paxCount
-        );
+        $ranges = [['check_in' => $this->checkIn, 'check_out' => $this->checkOut]];
+        foreach ($this->additionalStayPeriods as $stayPeriod) {
+            if (! $this->isValidDate($stayPeriod['check_in'] ?? null)
+                || ! $this->isValidDate($stayPeriod['check_out'] ?? null)
+                || Carbon::parse($stayPeriod['check_out'])->lte(Carbon::parse($stayPeriod['check_in']))) {
+                return null;
+            }
+
+            $ranges[] = [
+                'check_in' => $stayPeriod['check_in'],
+                'check_out' => $stayPeriod['check_out'],
+            ];
+        }
+
+        $summary = [
+            'nights' => 0,
+            'pricing_mode' => $this->unit->pricing_mode ?? 'Per Unit',
+            'nightly_rate' => (float) $this->unit->price,
+            'room_subtotal' => 0.0,
+            'extra_guest_count' => 0,
+            'extra_guest_fee' => (float) ($this->unit->extra_guest_fee ?? 0),
+            'extra_guest_total' => 0.0,
+            'total' => 0.0,
+        ];
+        foreach ($ranges as $range) {
+            $staySummary = app(BookingService::class)->calculate(
+                $this->unit,
+                $range['check_in'],
+                $range['check_out'],
+                $paxCount
+            );
+            foreach (['nights', 'room_subtotal', 'extra_guest_total', 'total'] as $amountKey) {
+                $summary[$amountKey] += $staySummary[$amountKey];
+            }
+            $summary['extra_guest_count'] = $staySummary['extra_guest_count'];
+        }
+
+        foreach (['room_subtotal', 'extra_guest_total', 'total'] as $amountKey) {
+            $summary[$amountKey] = round((float) $summary[$amountKey], 2);
+        }
 
         return $summary;
     }
 
     public function submit(BookingService $bookingService): RedirectResponse|Redirector|null
     {
+        $this->resetErrorBag();
         $this->validate();
 
         if (! $this->validateGuestCapacity()) {
@@ -187,6 +254,10 @@ class BookingForm extends Component
             $booking = $bookingService->createBooking(auth()->user(), $this->unit, [
                 'check_in' => $this->checkIn,
                 'check_out' => $this->checkOut,
+                'stay_periods' => [
+                    ['check_in' => $this->checkIn, 'check_out' => $this->checkOut],
+                    ...array_values($this->additionalStayPeriods),
+                ],
                 'adult_count' => $paxCount,
                 'child_count' => $freeChildCount,
                 'free_child_count' => $freeChildCount,
@@ -197,7 +268,24 @@ class BookingForm extends Component
             ]);
         } catch (ValidationException $e) {
             foreach ($e->errors() as $field => $messages) {
-                $componentField = $field === 'guests' ? 'freeChildCount' : ($field === 'check_in' ? 'checkIn' : $field);
+                if (preg_match('/\Astay_periods\.(\d+)\./', $field, $matches) === 1) {
+                    $stayIndex = (int) $matches[1];
+                    $componentField = $stayIndex === 0
+                        ? 'checkIn'
+                        : 'additionalStayPeriods.'.($stayIndex - 1).'.check_in';
+                } else {
+                    $componentField = str_starts_with($field, 'pwd_ids.')
+                        ? 'pwdIds.'.substr($field, strlen('pwd_ids.'))
+                        : match ($field) {
+                            'guests' => 'freeChildCount',
+                            'check_in' => 'checkIn',
+                            'stay_periods' => $this->additionalStayPeriods === []
+                                ? 'checkIn'
+                                : 'additionalStayPeriods.0.check_in',
+                            'pwd_ids' => 'pwdIds',
+                            default => $field,
+                        };
+                }
                 $this->addError($componentField, $messages[0]);
             }
 
@@ -309,7 +397,7 @@ class BookingForm extends Component
 
     private function validateDateAvailability(string $changedDateField): void
     {
-        $this->resetErrorBag(['checkIn', 'checkOut']);
+        $this->resetErrorBag(['checkIn', 'checkOut', 'additionalStayPeriods']);
 
         if (! $this->isValidDate($this->checkIn)) {
             return;
@@ -341,6 +429,23 @@ class BookingForm extends Component
             $this->addError($changedDateField, 'Your selected stay includes an unavailable date. Choose different dates.');
         } elseif ($rangeConflict === 'booking') {
             $this->addError($changedDateField, 'Your selected stay overlaps an active booking. Choose different dates.');
+        }
+
+        foreach ($this->additionalStayPeriods as $index => $stayPeriod) {
+            $checkIn = $stayPeriod['check_in'] ?? '';
+            $checkOut = $stayPeriod['check_out'] ?? '';
+            if (! $this->isValidDate($checkIn) || ! $this->isValidDate($checkOut)
+                || Carbon::parse($checkOut)->lte(Carbon::parse($checkIn))) {
+                continue;
+            }
+
+            $conflict = $bookingService->dateRangeConflict($this->unit, $checkIn, $checkOut);
+            if ($conflict !== null) {
+                $message = $conflict === 'blocked'
+                    ? 'This stay period includes an unavailable date.'
+                    : 'This stay period overlaps an active booking.';
+                $this->addError("additionalStayPeriods.{$index}.check_in", $message);
+            }
         }
     }
 

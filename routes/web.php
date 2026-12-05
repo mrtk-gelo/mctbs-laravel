@@ -20,16 +20,25 @@ use App\Http\Controllers\Owner\HouseController as OwnerHouseController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\PublicVisitorConversationController;
 use App\Http\Controllers\Staff\DashboardController as StaffDashboardController;
+use App\Http\Middleware\RedirectStaffFromPublicBrowsing;
 use App\Livewire\Guest\BookingForm;
 use App\Livewire\Owner\WalkInBookingForm;
 use Illuminate\Support\Facades\Route;
 
 // Public browsing — no auth required
-Route::get('/', [PublicController::class, 'home'])->name('home');
-Route::get('/transients', [PublicController::class, 'transients'])->name('public.transients');
-Route::get('/houses/{house}', [PublicController::class, 'house'])->name('public.house');
+Route::get('/', [PublicController::class, 'home'])
+    ->middleware(RedirectStaffFromPublicBrowsing::class)
+    ->name('home');
+Route::get('/transients', [PublicController::class, 'transients'])
+    ->middleware(RedirectStaffFromPublicBrowsing::class)
+    ->name('public.transients');
+Route::get('/houses/{house}', [PublicController::class, 'house'])
+    ->middleware(RedirectStaffFromPublicBrowsing::class)
+    ->name('public.house');
 Route::post('/houses/{house}/inquiries', [PublicController::class, 'sendHouseInquiry'])->middleware('throttle:5,1')->name('public.houses.inquiries.store');
-Route::get('/units/{unit}', [PublicController::class, 'unit'])->name('public.unit');
+Route::get('/units/{unit}', [PublicController::class, 'unit'])
+    ->middleware(RedirectStaffFromPublicBrowsing::class)
+    ->name('public.unit');
 Route::post('/units/{unit}/questions', [PublicController::class, 'unitQuestion'])
     ->middleware('throttle:10,1')
     ->name('public.units.questions.store');
@@ -55,6 +64,10 @@ Route::get('/public-chat/conversations/{conversationId}/sign-in', [PublicVisitor
 Route::get('/public-chat/conversations/{conversationId}', [PublicVisitorConversationController::class, 'show'])
     ->whereNumber('conversationId')
     ->name('public.visitor-conversations.show');
+Route::get('/public-chat/conversations/{conversationId}/attachments/{attachmentId}', [PublicVisitorConversationController::class, 'downloadAttachment'])
+    ->whereNumber('conversationId')
+    ->whereNumber('attachmentId')
+    ->name('public.visitor-conversations.attachments.show');
 Route::get('/public-chat/conversations/{conversationId}/updates', [PublicVisitorConversationController::class, 'updates'])
     ->whereNumber('conversationId')
     ->middleware('throttle:60,1')
@@ -101,13 +114,16 @@ Route::middleware('guest')->group(function () {
         ->name('password.update');
 });
 
-Route::get('/sysadmin/login', [LoginController::class, 'createSystemAdmin'])->name('sysadmin.login');
-Route::post('/sysadmin/login', [LoginController::class, 'storeSystemAdmin'])
+Route::get('/accadmin/login', [LoginController::class, 'createAccountAdmin'])->name('accadmin.login');
+Route::post('/accadmin/login', [LoginController::class, 'storeAccountAdmin'])
     ->middleware('throttle:5,1')
-    ->name('sysadmin.login.store');
+    ->name('accadmin.login.store');
 
 Route::get('/register', [RegisterController::class, 'create'])->name('register');
 Route::post('/register', [RegisterController::class, 'store'])->name('register.store');
+Route::post('/register/invitation-resend', [RegisterController::class, 'requestInvitationResend'])
+    ->middleware('throttle:5,1')
+    ->name('register.invitation-resend');
 
 Route::get('/logout', fn () => redirect()->route('home'));
 
@@ -124,6 +140,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/notifications/{notificationId}', [NotificationController::class, 'open'])->name('notifications.open');
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
     Route::get('/payments/{paymentId}/proof', [BookingWorkflowController::class, 'downloadProof'])->name('payments.proof');
+    Route::get('/damage-evidence/{evidenceId}', [BookingWorkflowController::class, 'showDamageEvidence'])
+        ->whereNumber('evidenceId')
+        ->name('damage-evidence.show');
 });
 
 Route::middleware(['auth', 'role:guest'])->group(function () {
@@ -133,6 +152,10 @@ Route::middleware(['auth', 'role:guest'])->group(function () {
     Route::get('/guest/conversations/{conversationId}', [ConversationController::class, 'guestShow'])
         ->whereNumber('conversationId')
         ->name('guest.conversations.show');
+    Route::get('/guest/conversations/{conversationId}/attachments/{attachmentId}', [ConversationController::class, 'downloadAttachment'])
+        ->whereNumber('conversationId')
+        ->whereNumber('attachmentId')
+        ->name('guest.conversations.attachments.show');
     Route::get('/guest/conversations/{conversationId}/updates', [ConversationController::class, 'updates'])
         ->whereNumber('conversationId')
         ->middleware('throttle:60,1')
@@ -166,6 +189,9 @@ Route::middleware(['auth', 'role:guest'])->group(function () {
     Route::post('/guest/bookings/{booking_id}/ticket/email', [GuestBookingController::class, 'resendTicket'])->name('guest.bookings.ticket.email');
     Route::get('/guest/bookings/{booking_id}/payment', [GuestBookingController::class, 'payment'])->name('guest.bookings.payment');
     Route::post('/guest/bookings/{booking_id}/payments', [GuestBookingController::class, 'submitPayment'])->name('guest.bookings.payments.store');
+    Route::post('/guest/bookings/{booking_id}/damage-reports/{damageId}/response', [BookingWorkflowController::class, 'respondToDamageAssessment'])
+        ->whereNumber('damageId')
+        ->name('guest.bookings.damage-reports.response');
     Route::post('/guest/bookings/{booking_id}/cancel', [GuestBookingController::class, 'cancel'])->name('guest.bookings.cancel');
     Route::get('/guest/bookings/{booking_id}/receipt', [GuestBookingController::class, 'receipt'])->name('guest.bookings.receipt');
     Route::get('/guest/bookings/{booking_id}/receipt/pdf', [GuestBookingController::class, 'receiptPdf'])->name('guest.bookings.receipt.pdf');
@@ -180,6 +206,7 @@ Route::middleware(['auth', 'role:accadmin'])->prefix('accadmin')->name('accadmin
     Route::get('/owners/deactivated', [AccadminOwnerController::class, 'deactivated'])->name('owners.deactivated');
     Route::post('/owners/invite', [AccadminOwnerController::class, 'invite'])->name('owners.invite');
     Route::post('/owners/invitations/{invitation}/resend', [AccadminOwnerController::class, 'resendInvitation'])->name('owners.invitations.resend');
+    Route::delete('/owners/invitations/{invitation}', [AccadminOwnerController::class, 'cancelInvitation'])->name('owners.invitations.cancel');
     Route::post('/owners/deactivate-selected', [AccadminOwnerController::class, 'bulkDeactivate'])->name('owners.bulk-deactivate');
     Route::post('/owners/reactivate-selected', [AccadminOwnerController::class, 'bulkReactivate'])->name('owners.bulk-reactivate');
     Route::post('/owners/{ownerId}/deactivate', [AccadminOwnerController::class, 'deactivate'])->whereNumber('ownerId')->name('owners.deactivate');
@@ -194,6 +221,10 @@ Route::middleware(['auth', 'role:owner'])->prefix('owner')->name('owner.')->grou
     Route::get('/messages/new', [ConversationController::class, 'staffCreate'])->name('conversations.create');
     Route::post('/messages/new', [ConversationController::class, 'staffCreateStore'])->name('conversations.create.store');
     Route::get('/messages/{conversationId}', [ConversationController::class, 'staffShow'])->whereNumber('conversationId')->name('conversations.show');
+    Route::get('/messages/{conversationId}/attachments/{attachmentId}', [ConversationController::class, 'downloadAttachment'])
+        ->whereNumber('conversationId')
+        ->whereNumber('attachmentId')
+        ->name('conversations.attachments.show');
     Route::get('/messages/{conversationId}/updates', [ConversationController::class, 'updates'])
         ->whereNumber('conversationId')
         ->middleware('throttle:60,1')
@@ -273,11 +304,10 @@ Route::middleware(['auth', 'role:owner'])->prefix('owner')->name('owner.')->grou
     Route::post('/guests/{bookingId}/amenities', [BookingWorkflowController::class, 'addBookingAddons'])->name('guests.addons.store');
     Route::post('/guests/{bookingId}/amenities/{addonId}/quantity', [BookingWorkflowController::class, 'adjustBookingAddonQuantity'])->whereNumber('addonId')->name('guests.addons.quantity');
     Route::post('/guests/{bookingId}/feedback', [BookingWorkflowController::class, 'sendFeedbackRequest'])->name('guests.feedback.send');
-    Route::post('/bookings/{bookingId}/checkout/charges', [BookingWorkflowController::class, 'addCheckoutCharge'])->name('bookings.checkout.charges');
-    Route::post('/bookings/{bookingId}/checkout/charges/{chargeId}/quantity', [BookingWorkflowController::class, 'adjustCheckoutChargeQuantity'])->whereNumber('chargeId')->name('bookings.checkout.charges.quantity');
     Route::post('/bookings/{bookingId}/checkout/damages', [BookingWorkflowController::class, 'addCheckoutDamages'])->name('bookings.checkout.damages.store');
-    Route::post('/bookings/{bookingId}/checkout/damages/custom', [BookingWorkflowController::class, 'addCustomCheckoutDamage'])->name('bookings.checkout.damages.custom');
-    Route::post('/bookings/{bookingId}/checkout/damages/{damageId}/quantity', [BookingWorkflowController::class, 'adjustCheckoutDamageQuantity'])->whereNumber('damageId')->name('bookings.checkout.damages.quantity');
+    Route::post('/bookings/{bookingId}/damage-reports/{damageId}/settlement', [BookingWorkflowController::class, 'recordDamageSettlement'])
+        ->whereNumber('damageId')
+        ->name('bookings.damage-reports.settlement');
     Route::post('/bookings/{bookingId}/checkout/payments', [BookingWorkflowController::class, 'recordCheckoutPayment'])->name('bookings.checkout.payments');
     Route::post('/bookings/{bookingId}/checkout/refunds/{refundId}', [BookingWorkflowController::class, 'processCheckoutRefund'])->whereNumber('refundId')->name('bookings.checkout.refunds.process');
     Route::post('/bookings/{bookingId}/checkout/complete', [BookingWorkflowController::class, 'completeCheckout'])->name('bookings.checkout.complete');
@@ -293,6 +323,10 @@ Route::middleware(['auth', 'role:staff'])->prefix('staff')->name('staff.')->grou
     Route::get('/messages/new', [ConversationController::class, 'staffCreate'])->name('conversations.create');
     Route::post('/messages/new', [ConversationController::class, 'staffCreateStore'])->name('conversations.create.store');
     Route::get('/messages/{conversationId}', [ConversationController::class, 'staffShow'])->whereNumber('conversationId')->name('conversations.show');
+    Route::get('/messages/{conversationId}/attachments/{attachmentId}', [ConversationController::class, 'downloadAttachment'])
+        ->whereNumber('conversationId')
+        ->whereNumber('attachmentId')
+        ->name('conversations.attachments.show');
     Route::get('/messages/{conversationId}/updates', [ConversationController::class, 'updates'])
         ->whereNumber('conversationId')
         ->middleware('throttle:60,1')
@@ -326,16 +360,12 @@ Route::middleware(['auth', 'role:staff'])->prefix('staff')->name('staff.')->grou
     Route::put('/houses/{house}', [OwnerHouseController::class, 'update'])->name('houses.update');
     Route::put('/houses/{house}/availability', [OwnerHouseController::class, 'updateHouseAvailability'])->name('houses.availability');
     Route::get('/houses/{house}/units', [OwnerHouseController::class, 'units'])->name('houses.units');
-    Route::get('/houses/{house}/units/create', [OwnerHouseController::class, 'createUnit'])->name('houses.units.create');
-    Route::post('/houses/{house}/units', [OwnerHouseController::class, 'storeUnit'])->name('houses.units.store');
     Route::post('/houses/{house}/units/{unit}/archive', [OwnerHouseController::class, 'archiveUnit'])->name('houses.units.archive');
     Route::post('/houses/{house}/units/{unit}/restore', [OwnerHouseController::class, 'restoreUnit'])->name('houses.units.restore');
     Route::delete('/houses/{house}/units/{unit}/permanently', [OwnerHouseController::class, 'permanentlyDeleteUnit'])->name('houses.units.permanently-delete');
     Route::get('/houses/{house}/units/{unit}/edit', [OwnerHouseController::class, 'editUnit'])->name('houses.units.edit');
     Route::put('/houses/{house}/units/{unit}', [OwnerHouseController::class, 'updateUnit'])->name('houses.units.update');
     Route::put('/houses/{house}/units/{unit}/availability', [OwnerHouseController::class, 'updateUnitAvailability'])->name('houses.units.availability');
-    Route::get('/reports/excel', [BookingWorkflowController::class, 'downloadExcel'])->name('reports.excel');
-    Route::get('/reports/pdf', [BookingWorkflowController::class, 'downloadPdf'])->name('reports.pdf');
     Route::get('/bookings', [BookingWorkflowController::class, 'index'])->name('bookings.index');
     Route::get('/bookings/create', WalkInBookingForm::class)->name('bookings.create');
     Route::get('/bookings/{bookingId}', [BookingWorkflowController::class, 'show'])->name('bookings.show');
@@ -359,11 +389,10 @@ Route::middleware(['auth', 'role:staff'])->prefix('staff')->name('staff.')->grou
     Route::post('/guests/{bookingId}/amenities', [BookingWorkflowController::class, 'addBookingAddons'])->name('guests.addons.store');
     Route::post('/guests/{bookingId}/amenities/{addonId}/quantity', [BookingWorkflowController::class, 'adjustBookingAddonQuantity'])->whereNumber('addonId')->name('guests.addons.quantity');
     Route::post('/guests/{bookingId}/feedback', [BookingWorkflowController::class, 'sendFeedbackRequest'])->name('guests.feedback.send');
-    Route::post('/bookings/{bookingId}/checkout/charges', [BookingWorkflowController::class, 'addCheckoutCharge'])->name('bookings.checkout.charges');
-    Route::post('/bookings/{bookingId}/checkout/charges/{chargeId}/quantity', [BookingWorkflowController::class, 'adjustCheckoutChargeQuantity'])->whereNumber('chargeId')->name('bookings.checkout.charges.quantity');
     Route::post('/bookings/{bookingId}/checkout/damages', [BookingWorkflowController::class, 'addCheckoutDamages'])->name('bookings.checkout.damages.store');
-    Route::post('/bookings/{bookingId}/checkout/damages/custom', [BookingWorkflowController::class, 'addCustomCheckoutDamage'])->name('bookings.checkout.damages.custom');
-    Route::post('/bookings/{bookingId}/checkout/damages/{damageId}/quantity', [BookingWorkflowController::class, 'adjustCheckoutDamageQuantity'])->whereNumber('damageId')->name('bookings.checkout.damages.quantity');
+    Route::post('/bookings/{bookingId}/damage-reports/{damageId}/settlement', [BookingWorkflowController::class, 'recordDamageSettlement'])
+        ->whereNumber('damageId')
+        ->name('bookings.damage-reports.settlement');
     Route::post('/bookings/{bookingId}/checkout/payments', [BookingWorkflowController::class, 'recordCheckoutPayment'])->name('bookings.checkout.payments');
     Route::post('/bookings/{bookingId}/checkout/refunds/{refundId}', [BookingWorkflowController::class, 'processCheckoutRefund'])->whereNumber('refundId')->name('bookings.checkout.refunds.process');
     Route::post('/bookings/{bookingId}/checkout/complete', [BookingWorkflowController::class, 'completeCheckout'])->name('bookings.checkout.complete');

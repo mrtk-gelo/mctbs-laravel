@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Exports\BookingReportExport;
 use App\Models\Booking;
 use App\Models\BookingGuest;
+use App\Models\DamageReport;
+use App\Models\DamageReportEvidence;
 use App\Models\Invitation;
 use App\Models\Payment;
 use App\Models\Role;
@@ -14,10 +16,10 @@ use App\Models\UnitCalendar;
 use App\Services\BookingReportService;
 use App\Services\BookingService;
 use App\Services\BookingWorkflowService;
-use App\Services\ConversationReportService;
 use App\Support\BookingFinancialContract;
 use App\Support\BookingStatus;
 use App\Support\PaymentStatus;
+use App\Support\ReportExportLayout;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -32,6 +34,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -73,6 +76,9 @@ class BookingWorkflowController extends Controller
             'transaction_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:transaction_from'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
+        $section = $validated['section'] ?? 'bookings';
+        abort_if($dashboardPrefix === 'staff' && $section === 'reports', 404);
+
         $rangeValidator = Validator::make($request->query(), [
             'from_date' => ['nullable', 'string', 'date_format:Y-m-d', 'required_with:to_date'],
             'to_date' => ['nullable', 'string', 'date_format:Y-m-d', 'required_with:from_date', 'after_or_equal:from_date'],
@@ -86,8 +92,6 @@ class BookingWorkflowController extends Controller
         }
 
         $validated = array_merge($validated, $rangeValidator->validated());
-        $section = $validated['section'] ?? 'bookings';
-
         if ($section === 'calendar') {
             return $this->calendar($houseIds, $dashboardPrefix, $validated);
         }
@@ -99,7 +103,7 @@ class BookingWorkflowController extends Controller
         $search = trim($validated['q'] ?? '');
         $bookingsQuery = Booking::query()
             ->whereHas('unit', fn ($query) => $query->whereIn('house_id', $houseIds))
-            ->with(['unit.house', 'guest', 'guests', 'payments', 'discounts.guest', 'refunds', 'archive'])
+            ->with(['unit.house', 'guest', 'guests', 'payments', 'discounts.guest', 'refunds', 'archive', 'stays'])
             ->orderByRaw('CASE status WHEN ? THEN 1 WHEN ? THEN 2 WHEN ? THEN 3 WHEN ? THEN 4 WHEN ? THEN 5 WHEN ? THEN 6 ELSE 7 END', [
                 BookingStatus::PENDING,
                 BookingStatus::ACCEPTED,
@@ -137,14 +141,12 @@ class BookingWorkflowController extends Controller
             $booking->has_active_hold = Booking::query()
                 ->where('unit_id', $booking->unit_id)
                 ->whereIn('status', [BookingStatus::ACCEPTED, BookingStatus::CONFIRMED, BookingStatus::CHECKED_IN])
-                ->whereDate('check_in', '<', $booking->check_out->toDateString())
-                ->whereDate('check_out', '>', $booking->check_in->toDateString())
+                ->overlappingStayRanges($booking->stayRanges())
                 ->exists();
             $booking->queue_position = Booking::query()
                 ->where('unit_id', $booking->unit_id)
                 ->where('status', BookingStatus::PENDING)
-                ->whereDate('check_in', '<', $booking->check_out->toDateString())
-                ->whereDate('check_out', '>', $booking->check_in->toDateString())
+                ->overlappingStayRanges($booking->stayRanges())
                 ->where(function ($query) use ($booking): void {
                     $query->where('created_at', '<', $booking->created_at)
                         ->orWhere(function ($query) use ($booking): void {
@@ -219,6 +221,7 @@ class BookingWorkflowController extends Controller
             $checkoutBookingsByDate = [];
             $bookings = Booking::query()
                 ->with(['guest', 'guests'])
+                ->with('stays')
                 ->where('unit_id', $selectedUnit->unit_id)
                 ->whereIn('status', [
                     BookingStatus::ACCEPTED,
@@ -226,23 +229,34 @@ class BookingWorkflowController extends Controller
                     BookingStatus::CHECKED_IN,
                     ...BookingStatus::completedStatuses(),
                 ])
-                ->whereDate('check_in', '<', $monthStart->copy()->addMonth()->toDateString())
-                ->whereDate('check_out', '>=', $monthStart->toDateString())
+                ->where(function (Builder $query) use ($monthStart): void {
+                    $query->whereHas('stays', fn (Builder $stayQuery) => $stayQuery
+                        ->whereDate('check_in', '<', $monthStart->copy()->addMonth()->toDateString())
+                        ->whereDate('check_out', '>=', $monthStart->toDateString()))
+                        ->orWhere(function (Builder $legacyQuery) use ($monthStart): void {
+                            $legacyQuery->doesntHave('stays')
+                                ->whereDate('check_in', '<', $monthStart->copy()->addMonth()->toDateString())
+                                ->whereDate('check_out', '>=', $monthStart->toDateString());
+                        });
+                })
                 ->orderBy('check_in')
                 ->get();
 
             foreach ($bookings as $booking) {
-                $bookingDay = $booking->check_in->copy()->startOfDay()->max($monthStart);
-                $lastOccupiedDay = $booking->check_out->copy()->startOfDay()->subDay()->min($monthEnd);
+                foreach ($booking->stayRanges() as $stayRange) {
+                    $checkIn = Carbon::parse($stayRange['check_in']);
+                    $checkOut = Carbon::parse($stayRange['check_out']);
+                    $bookingDay = $checkIn->copy()->startOfDay()->max($monthStart);
+                    $lastOccupiedDay = $checkOut->copy()->startOfDay()->subDay()->min($monthEnd);
 
-                $checkoutDay = $booking->check_out->copy()->startOfDay();
-                if ($checkoutDay->gte($monthStart) && $checkoutDay->lte($monthEnd)) {
-                    $checkoutBookingsByDate[$booking->check_out->toDateString()] = $booking;
-                }
+                    if ($checkOut->gte($monthStart) && $checkOut->lte($monthEnd)) {
+                        $checkoutBookingsByDate[$checkOut->toDateString()] = $booking;
+                    }
 
-                while ($bookingDay->lte($lastOccupiedDay)) {
-                    $bookingsByDate[$bookingDay->toDateString()] = $booking;
-                    $bookingDay->addDay();
+                    while ($bookingDay->lte($lastOccupiedDay)) {
+                        $bookingsByDate[$bookingDay->toDateString()] = $booking;
+                        $bookingDay->addDay();
+                    }
                 }
             }
 
@@ -299,14 +313,6 @@ class BookingWorkflowController extends Controller
             $houseIds,
             $this->resolvedReportFilters($filters, $houseIds)
         );
-        $conversationMetrics = app(ConversationReportService::class)->generate(
-            $houseIds,
-            [
-                'house_id' => $report['selectedHouseId'],
-                'from_date' => $report['fromDate'],
-                'to_date' => $report['toDate'],
-            ]
-        );
         $transactions = $report['transactions'];
         $search = trim((string) ($filters['transaction_search'] ?? ''));
         $type = $filters['transaction_type'] ?? 'All';
@@ -355,7 +361,6 @@ class BookingWorkflowController extends Controller
 
         return view('bookings.reports', [
             ...$report,
-            'conversationMetrics' => $conversationMetrics,
             'dashboardPrefix' => $dashboardPrefix,
             'houses' => TransientHouse::query()->whereIn('house_id', $houseIds)->orderBy('name')->get(),
             'transactions' => $transactionPaginator,
@@ -387,7 +392,11 @@ class BookingWorkflowController extends Controller
         $report = $reports->generate($houseIds, $this->resolvedReportFilters($filters, $houseIds));
 
         return Excel::download(
-            new BookingReportExport($report),
+            new BookingReportExport(
+                $report,
+                config('mail.from.name', 'MCTBS'),
+                trim($request->user()->first_name.' '.$request->user()->last_name)
+            ),
             'booking-report-'.$report['selectedYear'].'.xlsx'
         );
     }
@@ -397,6 +406,13 @@ class BookingWorkflowController extends Controller
         $houseIds = $this->reportAccess($request);
         $filters = $this->validatedReportFilters($request);
         $report = $reports->generate($houseIds, $this->resolvedReportFilters($filters, $houseIds));
+        $report['companyName'] = config('mail.from.name', 'MCTBS');
+        $report['reportTitle'] = ReportExportLayout::title(
+            'Booking and Revenue',
+            $report['fromDate'],
+            $report['toDate']
+        );
+        $report['preparedBy'] = trim($request->user()->first_name.' '.$request->user()->last_name);
 
         return Pdf::loadView('bookings.reports-export', $report)
             ->setPaper('a4', 'landscape')
@@ -512,9 +528,10 @@ class BookingWorkflowController extends Controller
                 'guest',
                 'guests',
                 'payments',
-                'refunds',
+                'refunds.processedBy',
                 'review.guest',
                 'legacyFeedback.user',
+                'stays',
             ])
             ->findOrFail($bookingId);
         abort_unless($workflow->canManageHouse($request->user(), $booking->unit->house), 404);
@@ -523,8 +540,7 @@ class BookingWorkflowController extends Controller
         $booking->has_active_hold = Booking::query()
             ->where('unit_id', $booking->unit_id)
             ->whereIn('status', [BookingStatus::ACCEPTED, BookingStatus::CONFIRMED, BookingStatus::CHECKED_IN])
-            ->whereDate('check_in', '<', $booking->check_out->toDateString())
-            ->whereDate('check_out', '>', $booking->check_in->toDateString())
+            ->overlappingStayRanges($booking->stayRanges())
             ->exists();
         $booking->queue_position = $pendingRequests->search(
             fn (Booking $request): bool => $request->booking_id === $booking->booking_id
@@ -558,6 +574,7 @@ class BookingWorkflowController extends Controller
                 'refunds.processedBy',
                 'addons',
                 'unit.addons',
+                'stays',
             ])
             ->findOrFail($bookingId);
         abort_unless($workflow->canManageHouse($request->user(), $booking->unit->house), 404);
@@ -565,18 +582,32 @@ class BookingWorkflowController extends Controller
 
         $verifiedPaymentTotal = BookingFinancialContract::verifiedPayments($booking);
         $refundTotal = BookingFinancialContract::completedRefunds($booking);
+        $stayPeriods = $booking->stays;
+        if ($stayPeriods->isEmpty()) {
+            $stayPeriods = collect([(object) [
+                'position' => 1,
+                'check_in' => $booking->check_in,
+                'check_out' => $booking->check_out,
+                'checked_in_at' => $booking->checked_in_at,
+                'checked_out_at' => $booking->checked_out_at,
+            ]]);
+        }
+        $nextStay = $stayPeriods->first(
+            fn ($stay): bool => $stay->checked_in_at === null && $stay->checked_out_at === null
+        );
+        $canCheckIn = $booking->status === BookingStatus::CONFIRMED && $nextStay !== null;
 
         return view('bookings.guest-check-in', [
             'booking' => $booking,
             'dashboardPrefix' => strtolower($request->user()->role->name) === 'staff' ? 'staff' : 'owner',
             'canUpdateCheckInHeadcount' => $booking->status === BookingStatus::CONFIRMED
-                && $booking->check_in->toDateString() === today()->toDateString(),
-            'refundAmountLimit' => max(
-                0,
-                round($booking->refundableOverpayment() - (float) $booking->refunds()
-                    ->where('refund_status', 'Pending')
-                    ->sum('amount'), 2)
-            ),
+                && collect($booking->stayRanges())->contains(
+                    fn (array $range): bool => $range['check_in'] === today()->toDateString()
+                ),
+            'canCheckIn' => $canCheckIn,
+            'nextStay' => $nextStay,
+            'stayPeriods' => $stayPeriods,
+            'refundAmountLimit' => $workflow->refundableAmountForCheckedInGuest($booking),
         ]);
     }
 
@@ -834,12 +865,23 @@ class BookingWorkflowController extends Controller
             $overlappingBookings = Booking::query()
                 ->where('unit_id', $lockedUnit->unit_id)
                 ->whereIn('status', [BookingStatus::ACCEPTED, BookingStatus::CONFIRMED, BookingStatus::CHECKED_IN])
-                ->whereDate('check_in', '<', $dates->last()->copy()->addDay()->toDateString())
-                ->whereDate('check_out', '>', $dates->first()->toDateString())
-                ->get(['check_in', 'check_out']);
+                ->with('stays')
+                ->overlappingStayRanges([[
+                    'check_in' => $dates->first()->toDateString(),
+                    'check_out' => $dates->last()->copy()->addDay()->toDateString(),
+                ]])
+                ->get();
             $hasBooking = $dates->contains(function (Carbon $date) use ($overlappingBookings): bool {
-                return $overlappingBookings->contains(fn (Booking $booking): bool => $date->gte($booking->check_in->copy()->startOfDay())
-                    && $date->lt($booking->check_out->copy()->startOfDay()));
+                return $overlappingBookings->contains(function (Booking $booking) use ($date): bool {
+                    foreach ($booking->stayRanges() as $stayRange) {
+                        if ($date->gte(Carbon::parse($stayRange['check_in'])->startOfDay())
+                            && $date->lt(Carbon::parse($stayRange['check_out'])->startOfDay())) {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                });
             });
 
             if ($hasBooking || $hasBookedCalendarDate) {
@@ -896,8 +938,10 @@ class BookingWorkflowController extends Controller
             'damageReports',
             'payments',
             'addons',
+            'stays',
         ])->findOrFail($bookingId);
         abort_unless($workflow->canManageHouse($request->user(), $booking->unit->house), 404);
+        abort_if($booking->stays->count() > 1, 404);
         abort_unless(in_array($booking->status, [
             BookingStatus::PENDING,
             BookingStatus::ACCEPTED,
@@ -928,9 +972,10 @@ class BookingWorkflowController extends Controller
         BookingService $bookingService
     ): RedirectResponse {
         $booking = Booking::query()
-            ->with(['unit.house'])
+            ->with(['unit.house', 'stays'])
             ->findOrFail($bookingId);
         abort_unless($workflow->canManageHouse($request->user(), $booking->unit->house), 404);
+        abort_if($booking->stays->count() > 1, 404);
         $checkedIn = $booking->status === BookingStatus::CHECKED_IN;
         $rules = [
             'check_out' => $checkedIn
@@ -984,6 +1029,9 @@ class BookingWorkflowController extends Controller
                 'damages',
                 'additionalCharges.createdBy',
                 'damageReports.reportedBy',
+                'damageReports.evidence',
+                'damageReports.events.actor',
+                'stays',
                 'receipt',
             ])
             ->findOrFail($bookingId);
@@ -999,6 +1047,18 @@ class BookingWorkflowController extends Controller
         $netBalance = $financialSummary['outstandingBalance'];
         $approvedDiscountTotal = $financialSummary['approvedDiscounts'];
         $isReadOnly = BookingStatus::isTerminal($booking->status);
+        $activeStay = $booking->stays->first(
+            fn ($stay): bool => $stay->checked_in_at !== null && $stay->checked_out_at === null
+        );
+        if ($activeStay === null && $booking->status === BookingStatus::CHECKED_IN) {
+            $activeStay = (object) [
+                'check_in' => $booking->check_in,
+                'check_out' => $booking->check_out,
+                'checked_in_at' => $booking->checked_in_at ?? $booking->updated_at,
+                'checked_out_at' => $booking->checked_out_at,
+                'early_checkout_reason' => $booking->early_checkout_reason,
+            ];
+        }
 
         return view('bookings.checkout', [
             'booking' => $booking,
@@ -1011,119 +1071,133 @@ class BookingWorkflowController extends Controller
             'approvedDiscountTotal' => $approvedDiscountTotal,
             'hasUnderReviewPayment' => $booking->payments->contains('payment_status', PaymentStatus::UNDER_REVIEW),
             'isReadOnly' => $isReadOnly,
+            'activeStay' => $activeStay,
             'isEarlyCheckout' => ! $isReadOnly
                 && $booking->status === BookingStatus::CHECKED_IN
-                && today()->lt($booking->check_out->copy()->startOfDay()),
+                && $activeStay !== null
+                && today()->lt($activeStay->check_out->copy()->startOfDay()),
         ]);
     }
 
     public function addCheckoutDamages(Request $request, int $bookingId, BookingWorkflowService $workflow): RedirectResponse
     {
         $validated = $request->validate([
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.unit_damage_item_id' => ['required', 'integer', 'distinct', Rule::exists('unit_damage_items', 'unit_damage_item_id')],
-            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100'],
+            'unit_damage_item_id' => ['nullable', 'integer', 'exists:unit_damage_items,unit_damage_item_id'],
+            'item_name' => ['required', 'string', 'max:191'],
+            'description' => ['required', 'string', 'max:1000'],
+            'condition_before' => ['nullable', 'string', 'max:1000'],
+            'condition_after' => ['nullable', 'string', 'max:1000'],
+            'severity' => ['required', Rule::in(['Minor', 'Moderate', 'Severe', 'Missing'])],
+            'proposed_amount' => ['required', 'numeric', 'gt:0', 'max:999999'],
+            'assessment_explanation' => ['required', 'string', 'max:2000'],
+            'evidence' => ['required', 'array', 'min:1', 'max:5'],
+            'evidence.*' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
         ]);
-        $workflow->addBookingDamages($request->user(), $bookingId, array_values($validated['items']));
-
-        $dashboardPrefix = strtolower($request->user()->role->name) === 'staff' ? 'staff' : 'owner';
-
-        return redirect()
-            ->route($dashboardPrefix.'.bookings.checkout', $bookingId)
-            ->with('success', 'Damage or missing items were added to the checkout.');
-    }
-
-    public function addCustomCheckoutDamage(Request $request, int $bookingId, BookingWorkflowService $workflow): RedirectResponse
-    {
-        $validated = $request->validate([
-            'description' => ['required', 'string', 'max:500'],
-            'quantity' => ['required', 'integer', 'min:1', 'max:100'],
-            'unit_price' => ['required', 'numeric', 'gt:0', 'max:999999'],
-        ]);
-        $workflow->addCustomBookingDamage(
+        $workflow->createDamageAssessment(
             $request->user(),
             $bookingId,
+            $validated['unit_damage_item_id'] ?? null,
+            $validated['item_name'],
             $validated['description'],
-            (int) $validated['quantity'],
-            (float) $validated['unit_price']
+            $validated['condition_before'] ?? null,
+            $validated['condition_after'] ?? null,
+            $validated['severity'],
+            (float) $validated['proposed_amount'],
+            $validated['assessment_explanation'],
+            $validated['evidence']
         );
 
         $dashboardPrefix = strtolower($request->user()->role->name) === 'staff' ? 'staff' : 'owner';
 
         return redirect()
             ->route($dashboardPrefix.'.bookings.checkout', $bookingId)
-            ->with('success', 'The custom damage charge was added to the checkout.');
+            ->with('success', 'The damage assessment was recorded and shared with the Guest.');
     }
 
-    public function adjustCheckoutDamageQuantity(Request $request, int $bookingId, int $damageId, BookingWorkflowService $workflow): RedirectResponse
-    {
+    public function recordDamageSettlement(
+        Request $request,
+        int $bookingId,
+        int $damageId,
+        BookingWorkflowService $workflow
+    ): RedirectResponse {
         $validated = $request->validate([
-            'change' => ['required', 'integer', Rule::in([-1, 1])],
+            'settlement_status' => ['required', Rule::in([
+                DamageReport::SETTLEMENT_AGREED,
+                DamageReport::SETTLEMENT_WAIVED,
+            ])],
+            'agreed_amount' => [
+                Rule::requiredIf($request->input('settlement_status') === DamageReport::SETTLEMENT_AGREED),
+                'nullable',
+                'numeric',
+                'gt:0',
+                'max:999999',
+            ],
+            'resolution_notes' => ['required', 'string', 'max:2000'],
         ]);
-        $workflow->adjustDamageReportQuantity(
+        $workflow->recordDamageSettlement(
             $request->user(),
             $bookingId,
             $damageId,
-            (int) $validated['change']
+            $validated['settlement_status'],
+            isset($validated['agreed_amount']) ? (float) $validated['agreed_amount'] : null,
+            $validated['resolution_notes']
         );
 
         $dashboardPrefix = strtolower($request->user()->role->name) === 'staff' ? 'staff' : 'owner';
 
         return redirect()
             ->route($dashboardPrefix.'.bookings.checkout', $bookingId)
-            ->with('success', 'Damage quantity updated.');
+            ->with('success', 'The final damage settlement was recorded and shared with the Guest.');
     }
 
-    public function adjustCheckoutChargeQuantity(Request $request, int $bookingId, int $chargeId, BookingWorkflowService $workflow): RedirectResponse
-    {
+    public function respondToDamageAssessment(
+        Request $request,
+        int $booking_id,
+        int $damageId,
+        BookingWorkflowService $workflow
+    ): RedirectResponse {
         $validated = $request->validate([
-            'change' => ['required', 'integer', Rule::in([-1, 1])],
+            'response' => ['required', Rule::in(['agree', 'dispute'])],
+            'notes' => [
+                Rule::requiredIf($request->input('response') === 'dispute'),
+                'nullable',
+                'string',
+                'max:2000',
+            ],
         ]);
-        $workflow->adjustCheckoutChargeQuantity(
+        $workflow->respondToDamageAssessment(
             $request->user(),
-            $bookingId,
-            $chargeId,
-            (int) $validated['change']
+            $booking_id,
+            $damageId,
+            $validated['response'] === 'dispute',
+            $validated['notes'] ?? null
         );
 
-        $dashboardPrefix = strtolower($request->user()->role->name) === 'staff' ? 'staff' : 'owner';
-
         return redirect()
-            ->route($dashboardPrefix.'.bookings.checkout', $bookingId)
-            ->with('success', 'Checkout charge quantity updated.');
+            ->route('guest.bookings.show', $booking_id)
+            ->with('success', 'Your response to the damage assessment was recorded.');
     }
 
-    public function addCheckoutCharge(Request $request, int $bookingId, BookingWorkflowService $workflow): RedirectResponse
+    public function showDamageEvidence(Request $request, int $evidenceId, BookingWorkflowService $workflow): StreamedResponse|BinaryFileResponse
     {
-        $validated = $request->validate([
-            'description' => ['required', 'string', 'max:200'],
-            'quantity' => ['required', 'integer', 'min:1', 'max:100'],
-            'unit_price' => ['required', 'numeric', 'gt:0', 'max:999999'],
-        ]);
-        $workflow->addCheckoutCharge(
-            $request->user(),
-            $bookingId,
-            $validated['description'],
-            (int) $validated['quantity'],
-            (float) $validated['unit_price']
-        );
+        $evidence = DamageReportEvidence::query()
+            ->with(['damageReport.booking.unit.house'])
+            ->findOrFail($evidenceId);
+        $booking = $evidence->damageReport->booking;
+        $user = $request->user();
+        if ($user->role?->name === 'Guest') {
+            abort_unless($booking->user_id === $user->user_id, 404);
+        } else {
+            abort_unless($workflow->canManageHouse($user, $booking->unit->house), 404);
+        }
 
-        $dashboardPrefix = strtolower($request->user()->role->name) === 'staff' ? 'staff' : 'owner';
+        $disk = Storage::disk($evidence->disk);
+        abort_unless($disk->exists($evidence->path), 404);
+        $filename = 'damage-evidence-'.$evidence->evidence_id.'.'.pathinfo($evidence->path, PATHINFO_EXTENSION);
 
-        return redirect()
-            ->route($dashboardPrefix.'.bookings.checkout', $bookingId)
-            ->with('success', 'The checkout charge was added.');
-    }
-
-    public function removeCheckoutCharge(Request $request, int $bookingId, int $chargeId, BookingWorkflowService $workflow): RedirectResponse
-    {
-        $workflow->removeCheckoutCharge($request->user(), $bookingId, $chargeId);
-
-        $dashboardPrefix = strtolower($request->user()->role->name) === 'staff' ? 'staff' : 'owner';
-
-        return redirect()
-            ->route($dashboardPrefix.'.bookings.checkout', $bookingId)
-            ->with('success', 'The checkout charge was removed.');
+        return $request->boolean('download')
+            ? $disk->download($evidence->path, $filename)
+            : $disk->response($evidence->path, $filename);
     }
 
     public function recordCheckoutPayment(Request $request, int $bookingId, BookingWorkflowService $workflow): RedirectResponse
@@ -1221,6 +1295,16 @@ class BookingWorkflowController extends Controller
                 ->with('openArrivalReview', $discount->booking_id);
         }
 
+        if ($request->boolean('return_to_checkout')
+            && Booking::query()
+                ->whereKey($discount->booking_id)
+                ->where('status', BookingStatus::CHECKED_IN)
+                ->exists()) {
+            return redirect()
+                ->route($dashboardPrefix.'.bookings.checkout', $discount->booking_id)
+                ->with('success', 'The Senior/PWD ID review was saved.');
+        }
+
         return redirect()
             ->route($dashboardPrefix.'.guests.check-in', $discount->booking_id)
             ->with('success', 'The Senior/PWD ID review was saved.');
@@ -1231,12 +1315,18 @@ class BookingWorkflowController extends Controller
         $validated = $request->validate([
             'early_checkout_reason' => ['nullable', 'string', 'max:1000'],
         ]);
-        $workflow->completeCheckout(
+        $receipt = $workflow->completeCheckout(
             $request->user(),
             $bookingId,
             $validated['early_checkout_reason'] ?? null
         );
         $dashboardPrefix = strtolower($request->user()->role->name) === 'staff' ? 'staff' : 'owner';
+
+        if ($receipt === null) {
+            return redirect()
+                ->route($dashboardPrefix.'.bookings.show', $bookingId)
+                ->with('success', 'This stay period is checked out. The booking remains confirmed for its next separate stay period.');
+        }
 
         if (Booking::query()
             ->whereKey($bookingId)

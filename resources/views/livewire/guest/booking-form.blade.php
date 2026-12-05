@@ -15,7 +15,10 @@
 
                 <form wire:submit="submit">
                     <div class="booking-form-section">
-                        <h3>Stay dates</h3>
+                        <div class="flex-between">
+                            <h3>Stay dates</h3>
+                            <button type="button" class="btn btn-outline btn-sm" wire:click="addStayPeriod">Add another stay</button>
+                        </div>
                         <div class="booking-fields-grid booking-date-fields">
                             <div class="form-group">
                                 <label class="required" for="booking-check-in">Check-in date</label>
@@ -28,6 +31,24 @@
                                 @error('checkOut')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                             </div>
                         </div>
+                        @foreach ($additionalStayPeriods as $index => $stayPeriod)
+                            <div class="booking-fields-grid booking-date-fields mt-2" wire:key="additional-stay-{{ $index }}">
+                                <div class="form-group">
+                                    <label class="required" for="additional-stay-{{ $index }}-check-in">Additional stay {{ $index + 1 }} check-in</label>
+                                    <input id="additional-stay-{{ $index }}-check-in" type="date" wire:model.live="additionalStayPeriods.{{ $index }}.check_in" min="{{ today()->addDay()->toDateString() }}" required>
+                                    @error("additionalStayPeriods.$index.check_in")<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                                </div>
+                                <div class="form-group">
+                                    <label class="required" for="additional-stay-{{ $index }}-check-out">Additional stay {{ $index + 1 }} check-out</label>
+                                    <div class="flex-center gap-1">
+                                        <input id="additional-stay-{{ $index }}-check-out" type="date" wire:model.live="additionalStayPeriods.{{ $index }}.check_out" min="{{ ($stayPeriod['check_in'] ?? '') ? \Carbon\Carbon::parse($stayPeriod['check_in'])->addDay()->toDateString() : today()->addDays(2)->toDateString() }}" required>
+                                        <button type="button" class="btn btn-outline btn-sm" wire:click="removeStayPeriod({{ $index }})" aria-label="Remove additional stay {{ $index + 1 }}">Remove</button>
+                                    </div>
+                                    @error("additionalStayPeriods.$index.check_out")<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                                </div>
+                            </div>
+                        @endforeach
+                        @error('additionalStayPeriods')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                     </div>
 
                     <div class="booking-form-section">
@@ -61,8 +82,13 @@
                                 <p class="booking-section-note booking-guest-summary-guidance">
                                     @if (($unit->pricing_mode ?? 'Per Unit') === 'Per Unit')
                                         ₱{{ number_format((float) $unit->price, 2) }} / night | Extra guest: ₱{{ number_format((float) $unit->extra_guest_fee, 2) }} / night
-                                    @else
+                                    @elseif ($unit->pricing_mode === 'Per Head')
                                         ₱{{ number_format((float) $unit->price, 2) }} / head / night
+                                    @else
+                                        Mixed rates by paying guest count:
+                                        @foreach ($unit->pricing_tiers ?? [] as $tier)
+                                            <span>{{ $tier['min_guest_count'] }}+ guests · ₱{{ number_format((float) $tier['price'], 2) }}{{ $tier['pricing_type'] === 'per_head' ? ' per head' : ' fixed' }}/night</span>@if (! $loop->last); @endif
+                                        @endforeach
                                     @endif
                                 </p>
                             </div>
@@ -80,7 +106,7 @@
                                         @error("seniorIds.$index")<p class="form-hint text-danger">{{ $message }}</p>@enderror
                                     </div>
                                 @endforeach
-                                <button type="button" class="btn btn-outline btn-sm" wire:click="addSenior" @disabled($seniorCount + $pwdCount >= $paxCount)>{{ $seniorCount > 0 ? 'Add another senior' : 'Add a senior' }}</button>
+                                <button type="button" class="btn btn-outline btn-sm booking-discount-add" wire:click="addSenior" @disabled($seniorCount + $pwdCount >= $paxCount)>{{ $seniorCount > 0 ? 'Add another senior' : 'Add a senior' }}</button>
                                 @error('seniorCount')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                             </section>
                             <section class="booking-discount-group">
@@ -89,13 +115,17 @@
                                     <div class="form-group" wire:key="pwd-id-{{ $index }}">
                                         <label class="required" for="pwd-id-{{ $index }}">PWD {{ $index + 1 }} reference ID</label>
                                         <div class="flex-between" style="gap:8px">
-                                            <input id="pwd-id-{{ $index }}" type="text" wire:model="pwdIds.{{ $index }}" maxlength="100">
+                                            <input id="pwd-id-{{ $index }}" type="text" inputmode="numeric" pattern="[0-9]{16}" minlength="16" maxlength="16" title="Enter exactly 16 digits." required wire:model="pwdIds.{{ $index }}">
                                             <button type="button" class="btn btn-outline btn-sm" wire:click="removePwd({{ $index }})" aria-label="Remove PWD {{ $index + 1 }}">Remove</button>
                                         </div>
-                                        @error("pwdIds.$index")<p class="form-hint text-danger">{{ $message }}</p>@enderror
+                                        @error("pwdIds.$index")
+                                            <p class="form-hint text-danger">{{ $message }}</p>
+                                        @else
+                                            <p class="form-hint">Enter exactly 16 digits (0-9).</p>
+                                        @enderror
                                     </div>
                                 @endforeach
-                                <button type="button" class="btn btn-outline btn-sm" wire:click="addPwd" @disabled($seniorCount + $pwdCount >= $paxCount)>{{ $pwdCount > 0 ? 'Add another PWD' : 'Add a PWD' }}</button>
+                                <button type="button" class="btn btn-outline btn-sm booking-discount-add" wire:click="addPwd" @disabled($seniorCount + $pwdCount >= $paxCount)>{{ $pwdCount > 0 ? 'Add another PWD' : 'Add a PWD' }}</button>
                                 @error('pwdCount')<p class="form-hint text-danger">{{ $message }}</p>@enderror
                             </section>
                         </div>
@@ -141,12 +171,18 @@
                         $guestShare = round((float) $this->summary['total'] / $countedGuests, 2);
                         $estimatedDiscount = round($guestShare * 0.2 * $discountedGuests, 2);
                         $pricingMode = $unit->pricing_mode ?? 'Per Unit';
-                        $roomQuantity = $pricingMode === 'Per Head'
+                        $usesPerHeadPricing = $pricingMode === 'Per Head'
+                            || ($pricingMode === 'Mixed' && $this->summary['pricing_tier_type'] === 'per_head');
+                        $roomQuantity = $usesPerHeadPricing
                             ? (int) $paxCount.' '.\Illuminate\Support\Str::plural('paying guest', (int) $paxCount).' × '.$this->summary['nights'].' nights'
                             : $this->summary['nights'].' nights';
-                        $roomPrice = '₱'.number_format((float) $unit->price, 2)
-                            .($pricingMode === 'Per Head' ? ' / guest / night' : ' / unit / night');
+                        $roomPrice = '₱'.number_format((float) $this->summary['nightly_rate'], 2)
+                            .($usesPerHeadPricing ? ' / guest / night' : ' / unit / night');
                     @endphp
+                    <div class="booking-price-line">
+                        <span>Separate stay periods</span>
+                        <strong class="booking-price-amount">{{ 1 + count($additionalStayPeriods) }}</strong>
+                    </div>
                     <div class="booking-price-lines">
                         <div class="booking-price-line">
                             <span>Stay/room charge · {{ $pricingMode }} <small class="booking-price-detail">{{ $roomQuantity }} × {{ $roomPrice }}</small></span>

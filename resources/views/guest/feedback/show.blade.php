@@ -33,13 +33,8 @@
                 @endunless
                 @if ($booking->review)
                     <div class="feedback-review">
-                        <strong>Your rating</strong>
-                        <span class="feedback-review-rating" aria-label="{{ $booking->review->rating }} out of 5 stars">
-                            @for ($rating = 1; $rating <= 5; $rating++)
-                                <i class="fa fa-star{{ $rating <= $booking->review->rating ? '' : '-o' }}" aria-hidden="true"></i>
-                            @endfor
-                            {{ $booking->review->rating }} / 5
-                        </span>
+                        <strong>Your ratings</strong>
+                        @include('partials.review-ratings', ['review' => $booking->review])
                         @if ($booking->review->comment)
                             <p>{{ $booking->review->comment }}</p>
                         @endif
@@ -48,32 +43,55 @@
             @else
                 <form method="POST" action="{{ route('guest.feedback.store', ['booking' => $booking->booking_id, 'token' => $token]) }}" class="feedback-form" data-feedback-form>
                     @csrf
-                    <fieldset class="feedback-rating-fieldset">
-                        <legend>Rate your stay <span aria-hidden="true">*</span></legend>
-                        <p>Select the rating that best reflects your experience.</p>
-                        <div class="feedback-rating-options">
+                    @php
+                        $ratingCategories = [
+                            'service_rating' => 'Service',
+                            'accommodation_rating' => 'Room / Accommodation',
+                            'environment_rating' => 'Environment',
+                            'rating' => 'Overall Experience',
+                        ];
+                        $ratingDescriptions = [
+                            1 => 'Poor',
+                            2 => 'Fair',
+                            3 => 'Average',
+                            4 => 'Good',
+                            5 => 'Excellent',
+                        ];
+                    @endphp
+                    <p id="feedback-rating-scale" class="feedback-rating-guide">
+                        <i class="fa fa-circle-info" aria-hidden="true"></i>
+                        <span><strong>Rating scale:</strong> 1 = Poor · 2 = Fair · 3 = Average · 4 = Good · 5 = Excellent</span>
+                    </p>
+                    <div class="feedback-ratings-grid">
+                    @foreach ($ratingCategories as $ratingField => $ratingLabel)
+                        <fieldset class="feedback-rating-fieldset{{ $errors->has($ratingField) ? ' has-error' : '' }}">
+                            <legend class="required">{{ $ratingLabel }}</legend>
+                            <div class="feedback-rating-options">
                             @for ($rating = 1; $rating <= 5; $rating++)
                                 <div class="feedback-rating-option">
                                     <input
-                                        id="rating-{{ $rating }}"
+                                        id="{{ $ratingField }}-{{ $rating }}"
                                         type="radio"
-                                        name="rating"
+                                        name="{{ $ratingField }}"
                                         value="{{ $rating }}"
-                                        aria-label="{{ $rating }} {{ $rating === 1 ? 'star' : 'stars' }}"
-                                        @checked(old('rating') == $rating)
+                                        aria-label="{{ $ratingLabel }}: {{ $rating }} - {{ $ratingDescriptions[$rating] }}"
+                                        aria-describedby="feedback-rating-scale"
+                                        @checked(old($ratingField) == $rating)
                                         required
                                     >
-                                    <label for="rating-{{ $rating }}">
+                                    <label for="{{ $ratingField }}-{{ $rating }}">
                                         <i class="fa fa-star" aria-hidden="true"></i>
                                         <span>{{ $rating }}</span>
                                     </label>
                                 </div>
                             @endfor
-                        </div>
-                        @error('rating')
-                            <p class="feedback-error" role="alert">{{ $message }}</p>
-                        @enderror
-                    </fieldset>
+                            </div>
+                            @error($ratingField)
+                                <p class="feedback-error" role="alert">{{ $message }}</p>
+                            @enderror
+                        </fieldset>
+                    @endforeach
+                    </div>
 
                     <div class="feedback-comment-field">
                         <label for="comment">Anything else you would like us to know? <span>(optional)</span></label>
@@ -110,17 +128,23 @@
         .feedback-booking strong, .feedback-booking span:not(.feedback-booking-icon) { display: block; }
         .feedback-booking strong { color: #49372b; font-size: 14px; }
         .feedback-booking div > span { margin-top: 3px; color: #78685e; font-size: 12px; }
-        .feedback-rating-fieldset { margin: 0 0 25px; padding: 0; border: 0; }
-        .feedback-rating-fieldset legend { color: #49372b; font-size: 15px; font-weight: 700; }
+        .feedback-ratings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 25px; }
+        .feedback-rating-fieldset { min-width: 0; margin: 0; padding: 16px; border: 1px solid #eadfd3; border-radius: 14px; background: linear-gradient(160deg, #fffdfa, #fff); transition: border-color .15s, box-shadow .15s; }
+        .feedback-rating-fieldset:focus-within { border-color: #d6a177; box-shadow: 0 0 0 3px rgba(191, 104, 46, .1); }
+        .feedback-rating-fieldset.has-error { border-color: #cf6a58; background: #fff9f7; }
+        .feedback-rating-fieldset legend { max-width: 100%; padding: 0; color: #49372b; font-size: 15px; font-weight: 700; }
         .feedback-rating-fieldset legend span { color: #b65f25; }
-        .feedback-rating-fieldset > p { margin: 5px 0 15px; color: #78685e; font-size: 13px; }
-        .feedback-rating-options { display: flex; flex-wrap: wrap; gap: 10px; }
-        .feedback-rating-option { position: relative; }
+        .feedback-rating-guide { display: flex; align-items: flex-start; gap: 9px; margin: 0 0 14px; padding: 11px 14px; border: 1px solid #ead8c7; border-radius: 11px; background: #fff8f1; color: #704a2e; font-size: 13px; line-height: 1.55; }
+        .feedback-rating-guide i { margin-top: 3px; color: #a95320; }
+        .feedback-rating-guide strong { color: #49372b; }
+        .feedback-rating-options { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+        .feedback-rating-option { position: relative; min-width: 0; }
         .feedback-rating-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-        .feedback-rating-option label { display: flex; min-width: 64px; min-height: 54px; align-items: center; justify-content: center; gap: 7px; padding: 9px 13px; border: 1px solid #e6d9cd; border-radius: 11px; background: #fff; color: #7a6b60; cursor: pointer; font-weight: 700; transition: background-color .15s, border-color .15s, color .15s; }
-        .feedback-rating-option label i { color: #c9b8a7; }
-        .feedback-rating-option input:checked + label { border-color: #bf682e; background: #fff3e8; color: #8c4318; }
-        .feedback-rating-option input:checked + label i, .feedback-rating-option label:hover i { color: #d88230; }
+        .feedback-rating-option label { display: flex; box-sizing: border-box; width: 100%; min-height: 46px; align-items: center; justify-content: center; gap: 5px; padding: 7px 3px; border: 1px solid #e6d9cd; border-radius: 9px; background: #fff; color: #6d5e54; cursor: pointer; font-size: 13px; font-weight: 700; transition: background-color .15s, border-color .15s, box-shadow .15s, color .15s; }
+        .feedback-rating-option label i { color: #c5a982; font-size: 12px; }
+        .feedback-rating-option label:hover { border-color: #cf9568; background: #fff8f1; }
+        .feedback-rating-option input:checked + label { border-color: #a95320; background: #a95320; box-shadow: 0 3px 8px rgba(169, 83, 32, .2); color: #fff; }
+        .feedback-rating-option input:checked + label i { color: #ffe3b2; }
         .feedback-rating-option input:focus-visible + label { outline: 3px solid rgba(191, 104, 46, .28); outline-offset: 2px; }
         .feedback-comment-field label { display: block; margin-bottom: 8px; color: #49372b; font-size: 14px; font-weight: 700; }
         .feedback-comment-field label span { color: #8b7c70; font-weight: 400; }
@@ -138,11 +162,10 @@
         .feedback-alert--info { border: 1px solid #ead8c7; background: #fff8f1; color: #704a2e; }
         .feedback-review { padding-top: 19px; border-top: 1px solid #eee3d7; }
         .feedback-review > strong { display: block; margin-bottom: 8px; color: #49372b; }
-        .feedback-review-rating { color: #9a4f20; font-weight: 700; }
-        .feedback-review-rating i { margin-right: 2px; color: #d88230; }
         .feedback-review p { margin: 12px 0 0; color: #5f5148; line-height: 1.7; white-space: pre-line; }
         .feedback-error { margin: 8px 0 0; color: #a33324; font-size: 13px; }
-        @media (max-width: 480px) { .feedback-page { margin-top: 20px; } .feedback-rating-options { gap: 7px; } .feedback-rating-option label { min-width: 55px; padding: 8px; } }
+        @media (max-width: 600px) { .feedback-ratings-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
+        @media (max-width: 480px) { .feedback-page { margin-top: 20px; } .feedback-rating-fieldset { padding: 14px; } .feedback-rating-options { gap: 5px; } .feedback-rating-option label { min-height: 44px; gap: 4px; font-size: 12px; } }
     </style>
     <script>
         const feedbackForm = document.querySelector('[data-feedback-form]');

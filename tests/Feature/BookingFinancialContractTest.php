@@ -174,6 +174,9 @@ test('final amount uses the net active discount once and only authorized bill re
         'reported_by' => $owner->user_id,
         'description' => 'Approved damage charge',
         'amount' => 50,
+        'proposed_amount' => 50,
+        'agreed_amount' => 25,
+        'settlement_status' => DamageReport::SETTLEMENT_AGREED,
         'quantity' => 2,
         'unit_price' => 25,
         'status' => 'Reported',
@@ -205,12 +208,12 @@ test('final amount uses the net active discount once and only authorized bill re
         ->and(BookingFinancialContract::storedAccommodationAmountAfterAppliedDiscounts($booking))->toBe(180.0)
         ->and(BookingFinancialContract::additionalCharges($booking))->toBe(15.0)
         ->and(BookingFinancialContract::amenities($booking))->toBe(5.0)
-        ->and(BookingFinancialContract::approvedDamageCharges($booking))->toBe(80.0)
-        ->and(BookingFinancialContract::finalAmountDue($booking))->toBe(280.0)
+        ->and(BookingFinancialContract::approvedDamageCharges($booking))->toBe(25.0)
+        ->and(BookingFinancialContract::finalAmountDue($booking))->toBe(225.0)
         ->and($booking->amountDueBeforeCheckout())->toBe(180.0)
         ->and(BookingFinancialContract::roomAmountBeforeDiscounts($booking))->toBe(200.0)
         ->and(BookingFinancialContract::accommodationAmountBeforeDiscounts($booking))->toBe(200.0)
-        ->and($booking->amountDueAtCheckout())->toBe(280.0);
+        ->and($booking->amountDueAtCheckout())->toBe(225.0);
 });
 
 test('legacy bookings derive their gross room amount from the stored total and verified discounts', function () {
@@ -233,9 +236,9 @@ test('financial balance counts verified payments and completed refunds only', fu
 
     expect(BookingFinancialContract::verifiedPayments($booking))->toBe(150.0)
         ->and(BookingFinancialContract::completedRefunds($booking))->toBe(10.0)
-        ->and(BookingFinancialContract::outstandingBalance($booking))->toBe(0.0)
+        ->and(BookingFinancialContract::outstandingBalance($booking))->toBe(-60.0)
         ->and(BookingFinancialContract::refundableOverpayment($booking))->toBe(40.0)
-        ->and($booking->outstandingBalance())->toBe(0.0)
+        ->and($booking->outstandingBalance())->toBe(-60.0)
         ->and($booking->refundableOverpayment())->toBe(40.0);
 });
 
@@ -261,6 +264,42 @@ test('checked-in refunds allow partial amounts but never exceed remaining refund
         'Excess refund.'
     ))->toThrow(ValidationException::class);
     expect($booking->refunds()->where('refund_status', 'Refunded')->sum('amount'))->toBe(45);
+});
+
+test('early-departure refunds show a negative balance when the booking is fully paid', function () {
+    ['owner' => $owner, 'booking' => $booking] = makeBookingFinancialScenario(
+        bookingStatus: BookingStatus::CHECKED_IN,
+        accommodationGross: 200,
+        storedAccommodationTotal: 200
+    );
+    $payments = [
+        createFinancialPayment($booking, 125, PaymentStatus::VERIFIED),
+        createFinancialPayment($booking, 75, PaymentStatus::VERIFIED),
+    ];
+
+    $refund = app(BookingWorkflowService::class)->refundCheckedInGuest(
+        $owner,
+        $booking->booking_id,
+        150,
+        'Guest and owner agreed on an early departure refund.',
+        'Early Departure'
+    );
+
+    $refundedPaymentIds = $booking->fresh()->refunds()->pluck('payment_id')->sort()->values()->all();
+    $verifiedPaymentIds = collect($payments)->pluck('payment_id')->sort()->values()->all();
+
+    expect($refundedPaymentIds)->toBe($verifiedPaymentIds)
+        ->and($booking->fresh()->refunds()->sum('amount'))->toBe(150)
+        ->and($booking->fresh()->refunds()->count())->toBe(2)
+        ->and($booking->fresh()->outstandingBalance())->toBe(-150.0)
+        ->and($booking->fresh()->refundableOverpayment())->toBe(0.0);
+    expect(fn () => app(BookingWorkflowService::class)->refundCheckedInGuest(
+        $owner,
+        $booking->booking_id,
+        1,
+        'This is not an early-departure refund.',
+        'Other'
+    ))->toThrow(ValidationException::class);
 });
 
 test('checkout rejects a refund not linked to a verified payment or beyond the remaining credit', function () {

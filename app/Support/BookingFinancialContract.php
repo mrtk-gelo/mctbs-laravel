@@ -22,7 +22,7 @@ class BookingFinancialContract
         $verifiedPayments = self::verifiedPayments($booking);
         $completedRefunds = self::completedRefunds($booking);
 
-        return round(max(0.0, $finalAmountDue - $verifiedPayments + $completedRefunds), 2);
+        return round($finalAmountDue - $verifiedPayments - $completedRefunds, 2);
     }
 
     public static function refundableOverpayment(Booking $booking): float
@@ -80,7 +80,7 @@ class BookingFinancialContract
 
     public static function additionalCharges(Booking $booking): float
     {
-        // AdditionalCharge rows are created only by authorized checkout charge actions.
+        // Existing checkout charges remain in the financial contract for backward compatibility.
         return round((float) ($booking->relationLoaded('additionalCharges')
             ? $booking->additionalCharges->sum('total_amount')
             : $booking->additionalCharges()->sum('total_amount')), 2);

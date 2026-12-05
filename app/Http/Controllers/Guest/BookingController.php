@@ -166,7 +166,21 @@ class BookingController extends Controller
     {
         $booking = Booking::query()
             ->where('user_id', $request->user()->user_id)
-            ->with(['unit.house.owner', 'guests', 'addons', 'damages', 'additionalCharges', 'damageReports', 'discounts.guest', 'payments', 'refunds.payment', 'edits.editor', 'receipt'])
+            ->with([
+                'unit.house.owner',
+                'guests',
+                'addons',
+                'damages',
+                'additionalCharges',
+                'damageReports.evidence',
+                'damageReports.events.actor',
+                'discounts.guest',
+                'payments',
+                'refunds.payment',
+                'edits.editor',
+                'stays',
+                'receipt',
+            ])
             ->findOrFail($bookingId);
         $verifiedPaymentTotal = BookingFinancialContract::verifiedPayments($booking);
         $hasUnderReviewPayment = $booking->payments->contains('payment_status', PaymentStatus::UNDER_REVIEW);
@@ -174,9 +188,10 @@ class BookingController extends Controller
 
         return [
             'booking' => $booking,
-            'nights' => max(1, $booking->check_in->diffInDays($booking->check_out)),
+            'nights' => $booking->stayNights(),
             'checkoutTotal' => $checkoutTotal,
             'verifiedPaymentTotal' => $verifiedPaymentTotal,
+            'outstandingBalance' => BookingFinancialContract::outstandingBalance($booking),
             'hasUnderReviewPayment' => $hasUnderReviewPayment,
         ];
     }
@@ -218,6 +233,7 @@ class BookingController extends Controller
                 'damages',
                 'additionalCharges',
                 'damageReports',
+                'stays',
                 'refunds' => fn ($query) => $query
                     ->with('payment')
                     ->orderBy('created_at')
@@ -231,7 +247,7 @@ class BookingController extends Controller
             'booking' => $booking,
             'receipt' => $booking->receipt,
             'financialSummary' => BookingFinancialContract::receiptSummary($booking),
-            'nights' => max(1, $booking->check_in->diffInDays($booking->check_out)),
+            'nights' => $booking->stayNights(),
         ];
     }
 }
