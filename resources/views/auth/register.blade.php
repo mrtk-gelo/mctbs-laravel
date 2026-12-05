@@ -46,7 +46,7 @@
             </h2>
             <p class="card-subtitle">Create your account in two quick steps.</p>
 
-            @php($registrationStartsAtPassword = ! ($errors->has('first_name') || $errors->has('last_name') || $errors->has('email') || $errors->has('phone')) && ($errors->has('password') || $errors->has('password_confirmation') || $errors->has('terms_accepted')))
+            @php($registrationStartsAtPassword = ! ($errors->has('first_name') || $errors->has('last_name') || $errors->has('email') || $errors->has('phone') || $errors->has('terms_accepted')) && ($errors->has('password') || $errors->has('password_confirmation')))
 
             <form method="POST" action="{{ route('register') }}" autocomplete="on" class="auth-register-form" data-register-form data-register-initial-step="{{ $registrationStartsAtPassword ? 2 : 1 }}">
                 @csrf
@@ -123,6 +123,19 @@
                         </div>
                     </div>
 
+                    <div class="terms-consent">
+                        <input id="terms_accepted" type="checkbox" name="terms_accepted" value="1" required disabled aria-describedby="terms-consent-help terms-consent-feedback">
+                        <label for="terms_accepted">I have read and accept the</label>
+                        <a href="#registration-terms" data-terms-open>Terms and Conditions</a>
+                        <span class="field-requirement">Required</span>
+                    </div>
+                    <p class="terms-consent-help" id="terms-consent-help" data-terms-consent-help>Read to the end of the Terms and Conditions to enable this checkbox.</p>
+                    <div class="field-error terms-error" id="terms-consent-feedback" data-terms-feedback role="alert" aria-live="polite" tabindex="-1" @if (! $errors->has('terms_accepted')) hidden @endif>
+                        @error('terms_accepted')
+                            {{ $message }}
+                        @enderror
+                    </div>
+
                     <button type="button" class="btn-signin register-next-button" data-register-next>
                         Continue to password <i class="fa fa-arrow-right" aria-hidden="true"></i>
                     </button>
@@ -165,16 +178,6 @@
                         @enderror
                     </div>
 
-                    <div class="terms-consent">
-                        <input id="terms_accepted" type="checkbox" name="terms_accepted" value="1" @checked(old('terms_accepted')) required>
-                        <label for="terms_accepted">I have read and accept the</label>
-                        <a href="#registration-terms" data-terms-open>Terms and Conditions</a>
-                        <span class="field-requirement">Required</span>
-                    </div>
-                    @error('terms_accepted')
-                        <div class="field-error terms-error">{{ $message }}</div>
-                    @enderror
-
                     <div class="register-step-actions">
                         <button type="button" class="btn-register-back" data-register-back>
                             <i class="fa fa-arrow-left" aria-hidden="true"></i> Back
@@ -204,28 +207,56 @@
             <i class="fa fa-xmark"></i>
         </button>
     </div>
-    <div class="terms-dialog-content">
-        <p class="terms-draft-notice">Draft terms for MCTBS. These are a starting point and will be replaced with the final terms.</p>
+    <div class="terms-dialog-content" data-terms-scroll tabindex="0" aria-label="Terms and Conditions. Scroll to the end to enable acceptance.">
+        <p>These Terms explain the rules for using MCTBS (Motal and Contero's Transient Booking System) to create accounts, view transient properties, request stays, and manage property listings. Read them together with the details and rules shown for each property and booking.</p>
         <section>
-            <h3>Using your account</h3>
-            <p>Provide accurate registration details, keep your password private, and use your account only for its intended purpose. You are responsible for activity carried out through your account and should contact the Account Admin if you believe it has been accessed without permission.</p>
+            <h3>1. Registration and account information</h3>
+            <p>Give your correct name and email address, and keep your contact details up to date. A phone number is optional unless a booking or property specifically requires it. Use only your own account or an account created for you through an MCTBS invitation. Keep your password private and tell the Account Admin if you think someone else has accessed your account. Owners and staff must use their invited account only for the role and properties assigned to them.</p>
         </section>
         <section>
-            <h3>Transient listings and booking requests</h3>
-            <p>MCTBS helps guests browse transient properties and submit booking requests. A submitted request is not a confirmed reservation; it remains subject to review by the property owner or authorized staff. Availability, rates, and property details should be confirmed through the information shown for the listing and booking.</p>
+            <h3>2. Guest and property-owner responsibilities</h3>
+            <p>Guests are responsible for checking the property description, dates, guest count, displayed price, included amenities, and property rules before sending a request. Provide truthful information and follow the confirmed booking details. Property owners and authorized staff are responsible for keeping their listings, availability, rates, and property-specific rules accurate, and for reviewing requests and payment submissions for the properties they manage. Ask the property owner to clarify any listing detail that is unclear before booking.</p>
         </section>
         <section>
-            <h3>Payments and booking policies</h3>
-            <p>When a booking requires payment, follow the instructions shown in the system and submit genuine payment details or proof. Any applicable payment deadlines, cancellation terms, and other booking-specific policies are presented during the booking process and should be reviewed before proceeding.</p>
+            <h3>3. Booking requests and reservation confirmation</h3>
+            <p>Sending a booking request does not reserve the property. Requests are reviewed by the owner or authorized staff and may be accepted or declined. When a request is accepted, MCTBS shows the required downpayment and any payment deadline. The reservation becomes confirmed only after the required downpayment is received and approved in MCTBS. Check the booking status and instructions in your account; do not treat a pending request or an unverified payment as a confirmed reservation.</p>
         </section>
         <section>
-            <h3>Responsible use and account information</h3>
-            <p>Do not submit false information, misuse another person’s account, interfere with the system, or use MCTBS for unlawful activity. Information you provide may be used to operate bookings and may be visible to the owner or authorized staff responsible for the relevant property.</p>
+            <h3>4. Payments and cancellations</h3>
+            <p>Follow the amount, deadline, and payment instructions shown for your booking. The MCTBS payment form currently accepts GCash and bank transfer submissions with payment details or proof for review. A payment is not recorded as approved until it has been reviewed in the system. Keep your own transaction confirmation.</p>
+            <p>MCTBS allows guests to cancel pending requests and upcoming accepted or confirmed bookings. Owners or authorized staff may cancel pending, accepted, or confirmed bookings through the system. A cancellation is recorded with a reason. The current business information does not set one cancellation deadline or refund amount, eligibility rule, or processing time for every property. Ask the property owner what cancellation and refund terms apply before paying; do not assume a refund is automatic.</p>
         </section>
         <section>
-            <h3>Changes and support</h3>
-            <p>These draft terms may be updated as the service changes. Contact the Account Admin or the property owner through the available channels if you have a question about your account or booking.</p>
+            <h3>5. Staying at a property and house rules</h3>
+            <p>Follow the rules shown for the specific property, respect the owner, staff, neighbors, and other guests, and use the property and its belongings carefully. Report damage or a safety concern to the owner or staff promptly. Property-specific charges are not the same for every listing; ask the owner about any charge you are unsure of before booking.</p>
+            <p>For MTH properties, the owner-provided rules include quiet hours from 10:00 PM to 5:00 AM; no smoking inside rooms (smoking is allowed only on the balcony or terrace, with cigarette butts disposed of properly); no gambling or illegal drugs; and no disruptive behavior. Turn off taps, lights, gas, and appliances when not in use, keep doors locked, use the provided bins and sinks for waste, do not throw anything from a balcony, and keep kitchen utensils and equipment on the premises. Guests may be charged for damage they cause or for lost room keys under those property rules. These MTH rules do not automatically apply to other properties; follow the rules provided for your chosen property.</p>
         </section>
+        <section>
+            <h3>6. Reviews and proper use of MCTBS</h3>
+            <p>If invited to leave feedback, make it honest, relevant to your stay, and respectful. Do not post someone else's private information, threats, harassment, knowingly false claims, spam, or content that is unlawful. Do not use MCTBS to impersonate another person, mislead users, interfere with the service, or make fraudulent booking or payment submissions. The process for reviewing or removing disputed reviews has not been specified.</p>
+        </section>
+        <section>
+            <h3>7. Account access, suspension, and deactivation</h3>
+            <p>Owners can deactivate their own accounts, and the Account Admin has account-management controls that can deactivate accounts. A deactivated account cannot use account features that require an active sign-in. The project has not documented general suspension grounds, advance notice, an appeal process, or a time for restoring access. Contact the Account Admin if you cannot access your account or believe it was deactivated by mistake.</p>
+        </section>
+        <section>
+            <h3>8. Personal information</h3>
+            <p>MCTBS uses the details you submit, such as your name, email, optional phone number, booking information, and payment submissions, to operate accounts, review bookings and payments, and communicate about them. The relevant property owner or authorized staff and the Account Admin can access information needed to manage the account or booking. Do not submit another person's personal information unless it is needed for the booking and you are allowed to provide it.</p>
+            <p>A general retention period, deletion process, backup schedule, and complete list of any further information sharing have not been documented. Ask the Account Admin how your information is handled if you need more detail. These Terms do not promise a specific retention period or security outcome.</p>
+        </section>
+        <section>
+            <h3>9. Questions and booking concerns</h3>
+            <p>For a property, booking, payment, cancellation, or refund question, contact the owner or authorized staff for that booking through MCTBS Messages. For account access or use of MCTBS, contact the Account Admin through the available MCTBS assistance or messaging options. Include your booking reference where relevant, and do not send your password. No formal dispute-resolution steps or response times have been set; raise the concern with the relevant owner or Account Admin so they can review it.</p>
+        </section>
+        <section>
+            <h3>10. Details still requiring confirmation</h3>
+            <p>The project information does not include CHTH-specific house rules. Ask that property's owner for the applicable rules before booking. The project owner should confirm and publish any missing property rules, cancellation and refund terms, information-retention and deletion practices, account suspension or appeal process, and formal dispute and support procedures. Where those details are not shown or confirmed, these Terms do not create a promise or replace the information agreed for an individual booking.</p>
+        </section>
+        <section>
+            <h3>11. Your acceptance</h3>
+            <p>By selecting the acceptance checkbox, you confirm that you have read and agree to these Terms for use of MCTBS. You must reach the end of the Terms and select the checkbox before continuing registration. If you do not agree, do not continue creating an account.</p>
+        </section>
+        <p class="terms-scroll-hint" data-terms-scroll-hint>Scroll to the end of these Terms to enable the acceptance checkbox.</p>
     </div>
     <div class="terms-dialog-actions">
         <button type="button" class="btn-terms-close" data-terms-close>Close</button>
@@ -234,10 +265,28 @@
 
 <script>
     const termsDialog = document.getElementById('registration-terms');
+    const termsContent = termsDialog.querySelector('[data-terms-scroll]');
+    const termsCheckbox = document.getElementById('terms_accepted');
+    const termsFeedback = document.querySelector('[data-terms-feedback]');
+    const termsConsentHelp = document.querySelector('[data-terms-consent-help]');
 
+    const enableTermsAcceptanceAtEnd = () => {
+        const reachedEnd = termsContent.scrollTop + termsContent.clientHeight >= termsContent.scrollHeight - 1;
+        if (!reachedEnd || !termsCheckbox.disabled) {
+            return;
+        }
+
+        termsCheckbox.disabled = false;
+        termsConsentHelp.textContent = 'You have reached the end. Select the checkbox to accept and continue.';
+        termsContent.querySelector('[data-terms-scroll-hint]').textContent = 'You have reached the end. You can now close these Terms and select the acceptance checkbox.';
+    };
+
+    termsContent.addEventListener('scroll', enableTermsAcceptanceAtEnd);
     document.querySelector('[data-terms-open]').addEventListener('click', (event) => {
         event.preventDefault();
         termsDialog.showModal();
+        enableTermsAcceptanceAtEnd();
+        termsContent.focus();
     });
 
     document.querySelectorAll('[data-terms-close]').forEach((button) => {
@@ -248,6 +297,11 @@
         if (event.target === termsDialog) {
             termsDialog.close();
         }
+    });
+
+    termsCheckbox.addEventListener('change', () => {
+        termsFeedback.textContent = '';
+        termsFeedback.hidden = true;
     });
 </script>
 @endsection
