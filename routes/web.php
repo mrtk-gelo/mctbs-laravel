@@ -140,6 +140,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/notifications/{notificationId}', [NotificationController::class, 'open'])->name('notifications.open');
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
     Route::get('/payments/{paymentId}/proof', [BookingWorkflowController::class, 'downloadProof'])->name('payments.proof');
+    Route::get('/damage-evidence/{evidenceId}', [BookingWorkflowController::class, 'showDamageEvidence'])
+        ->whereNumber('evidenceId')
+        ->name('damage-evidence.show');
 });
 
 Route::middleware(['auth', 'role:guest'])->group(function () {
@@ -186,6 +189,9 @@ Route::middleware(['auth', 'role:guest'])->group(function () {
     Route::post('/guest/bookings/{booking_id}/ticket/email', [GuestBookingController::class, 'resendTicket'])->name('guest.bookings.ticket.email');
     Route::get('/guest/bookings/{booking_id}/payment', [GuestBookingController::class, 'payment'])->name('guest.bookings.payment');
     Route::post('/guest/bookings/{booking_id}/payments', [GuestBookingController::class, 'submitPayment'])->name('guest.bookings.payments.store');
+    Route::post('/guest/bookings/{booking_id}/damage-reports/{damageId}/response', [BookingWorkflowController::class, 'respondToDamageAssessment'])
+        ->whereNumber('damageId')
+        ->name('guest.bookings.damage-reports.response');
     Route::post('/guest/bookings/{booking_id}/cancel', [GuestBookingController::class, 'cancel'])->name('guest.bookings.cancel');
     Route::get('/guest/bookings/{booking_id}/receipt', [GuestBookingController::class, 'receipt'])->name('guest.bookings.receipt');
     Route::get('/guest/bookings/{booking_id}/receipt/pdf', [GuestBookingController::class, 'receiptPdf'])->name('guest.bookings.receipt.pdf');
@@ -298,11 +304,11 @@ Route::middleware(['auth', 'role:owner'])->prefix('owner')->name('owner.')->grou
     Route::post('/guests/{bookingId}/amenities', [BookingWorkflowController::class, 'addBookingAddons'])->name('guests.addons.store');
     Route::post('/guests/{bookingId}/amenities/{addonId}/quantity', [BookingWorkflowController::class, 'adjustBookingAddonQuantity'])->whereNumber('addonId')->name('guests.addons.quantity');
     Route::post('/guests/{bookingId}/feedback', [BookingWorkflowController::class, 'sendFeedbackRequest'])->name('guests.feedback.send');
-    Route::post('/bookings/{bookingId}/checkout/charges', [BookingWorkflowController::class, 'addCheckoutCharge'])->name('bookings.checkout.charges');
-    Route::post('/bookings/{bookingId}/checkout/charges/{chargeId}/quantity', [BookingWorkflowController::class, 'adjustCheckoutChargeQuantity'])->whereNumber('chargeId')->name('bookings.checkout.charges.quantity');
+    Route::delete('/bookings/{bookingId}/feedback', [BookingWorkflowController::class, 'removeFeedback'])->name('bookings.feedback.destroy');
     Route::post('/bookings/{bookingId}/checkout/damages', [BookingWorkflowController::class, 'addCheckoutDamages'])->name('bookings.checkout.damages.store');
-    Route::post('/bookings/{bookingId}/checkout/damages/custom', [BookingWorkflowController::class, 'addCustomCheckoutDamage'])->name('bookings.checkout.damages.custom');
-    Route::post('/bookings/{bookingId}/checkout/damages/{damageId}/quantity', [BookingWorkflowController::class, 'adjustCheckoutDamageQuantity'])->whereNumber('damageId')->name('bookings.checkout.damages.quantity');
+    Route::post('/bookings/{bookingId}/damage-reports/{damageId}/settlement', [BookingWorkflowController::class, 'recordDamageSettlement'])
+        ->whereNumber('damageId')
+        ->name('bookings.damage-reports.settlement');
     Route::post('/bookings/{bookingId}/checkout/payments', [BookingWorkflowController::class, 'recordCheckoutPayment'])->name('bookings.checkout.payments');
     Route::post('/bookings/{bookingId}/checkout/refunds/{refundId}', [BookingWorkflowController::class, 'processCheckoutRefund'])->whereNumber('refundId')->name('bookings.checkout.refunds.process');
     Route::post('/bookings/{bookingId}/checkout/complete', [BookingWorkflowController::class, 'completeCheckout'])->name('bookings.checkout.complete');
@@ -384,11 +390,10 @@ Route::middleware(['auth', 'role:staff'])->prefix('staff')->name('staff.')->grou
     Route::post('/guests/{bookingId}/amenities', [BookingWorkflowController::class, 'addBookingAddons'])->name('guests.addons.store');
     Route::post('/guests/{bookingId}/amenities/{addonId}/quantity', [BookingWorkflowController::class, 'adjustBookingAddonQuantity'])->whereNumber('addonId')->name('guests.addons.quantity');
     Route::post('/guests/{bookingId}/feedback', [BookingWorkflowController::class, 'sendFeedbackRequest'])->name('guests.feedback.send');
-    Route::post('/bookings/{bookingId}/checkout/charges', [BookingWorkflowController::class, 'addCheckoutCharge'])->name('bookings.checkout.charges');
-    Route::post('/bookings/{bookingId}/checkout/charges/{chargeId}/quantity', [BookingWorkflowController::class, 'adjustCheckoutChargeQuantity'])->whereNumber('chargeId')->name('bookings.checkout.charges.quantity');
     Route::post('/bookings/{bookingId}/checkout/damages', [BookingWorkflowController::class, 'addCheckoutDamages'])->name('bookings.checkout.damages.store');
-    Route::post('/bookings/{bookingId}/checkout/damages/custom', [BookingWorkflowController::class, 'addCustomCheckoutDamage'])->name('bookings.checkout.damages.custom');
-    Route::post('/bookings/{bookingId}/checkout/damages/{damageId}/quantity', [BookingWorkflowController::class, 'adjustCheckoutDamageQuantity'])->whereNumber('damageId')->name('bookings.checkout.damages.quantity');
+    Route::post('/bookings/{bookingId}/damage-reports/{damageId}/settlement', [BookingWorkflowController::class, 'recordDamageSettlement'])
+        ->whereNumber('damageId')
+        ->name('bookings.damage-reports.settlement');
     Route::post('/bookings/{bookingId}/checkout/payments', [BookingWorkflowController::class, 'recordCheckoutPayment'])->name('bookings.checkout.payments');
     Route::post('/bookings/{bookingId}/checkout/refunds/{refundId}', [BookingWorkflowController::class, 'processCheckoutRefund'])->whereNumber('refundId')->name('bookings.checkout.refunds.process');
     Route::post('/bookings/{bookingId}/checkout/complete', [BookingWorkflowController::class, 'completeCheckout'])->name('bookings.checkout.complete');

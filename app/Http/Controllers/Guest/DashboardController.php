@@ -12,7 +12,7 @@ class DashboardController extends Controller
 {
     public function index(): View
     {
-        $bookings = Booking::with(['unit.house', 'discounts.guest'])
+        $bookings = Booking::with(['unit.house', 'discounts.guest', 'stays'])
             ->where('user_id', Auth::id())
             ->latest('created_at')
             ->get();

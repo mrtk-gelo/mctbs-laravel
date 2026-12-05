@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use App\Support\BookingFinancialContract;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
 class Booking extends Model
 {
@@ -187,6 +189,87 @@ class Booking extends Model
     public function damageReports(): HasMany
     {
         return $this->hasMany(DamageReport::class, 'booking_id', 'booking_id');
+    }
+
+    public function stays(): HasMany
+    {
+        return $this->hasMany(BookingStay::class, 'booking_id', 'booking_id')
+            ->orderBy('position')
+            ->orderBy('booking_stay_id');
+    }
+
+    /**
+     * @return array<int, array{check_in: string, check_out: string}>
+     */
+    public function stayRanges(): array
+    {
+        $stays = $this->relationLoaded('stays')
+            ? $this->stays
+            : ($this->exists ? $this->stays()->get() : collect());
+
+        if ($stays->isNotEmpty()) {
+            return $stays->map(fn (BookingStay $stay): array => [
+                'check_in' => $stay->check_in->toDateString(),
+                'check_out' => $stay->check_out->toDateString(),
+            ])->all();
+        }
+
+        return [[
+            'check_in' => $this->check_in->toDateString(),
+            'check_out' => $this->check_out->toDateString(),
+        ]];
+    }
+
+    public function stayNights(): int
+    {
+        return array_sum(array_map(
+            fn (array $range): int => max(1, (int) Carbon::parse($range['check_in'])
+                ->diffInDays(Carbon::parse($range['check_out']))),
+            $this->stayRanges()
+        ));
+    }
+
+    /**
+     * @param  array<int, array{check_in: string, check_out: string}>  $ranges
+     */
+    public function scopeOverlappingStayRanges(Builder $query, array $ranges): Builder
+    {
+        if ($ranges === []) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->where(function (Builder $bookingQuery) use ($ranges): void {
+            $bookingQuery->whereHas('stays', function (Builder $stayQuery) use ($ranges): void {
+                $stayQuery->where(function (Builder $rangeQuery) use ($ranges): void {
+                    foreach ($ranges as $index => $range) {
+                        $constraint = fn (Builder $query): Builder => $query
+                            ->whereDate('check_in', '<', $range['check_out'])
+                            ->whereDate('check_out', '>', $range['check_in']);
+
+                        if ($index === 0) {
+                            $constraint($rangeQuery);
+                        } else {
+                            $rangeQuery->orWhere(fn (Builder $query) => $constraint($query));
+                        }
+                    }
+                });
+            })->orWhere(function (Builder $legacyQuery) use ($ranges): void {
+                $legacyQuery->doesntHave('stays')
+                    ->where(function (Builder $rangeQuery) use ($ranges): void {
+                        foreach ($ranges as $index => $range) {
+                            $constraint = fn (Builder $query): Builder => $query
+                                ->whereDate('check_in', '<', $range['check_out'])
+                                ->whereDate('check_out', '>', $range['check_in']);
+
+                            if ($index === 0) {
+                                $constraint($rangeQuery);
+                            } else {
+                                $rangeQuery->orWhere(fn (Builder $query) => $constraint($query));
+                            }
+                        }
+                    });
+            });
+        });
     }
 
     public function feedback(): HasMany

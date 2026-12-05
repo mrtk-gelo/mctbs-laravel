@@ -125,6 +125,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const progressBar = form.querySelector('[data-register-progress-bar]');
         const stepStatus = form.querySelector('[data-register-step-status]');
         const initialStep = Number(form.dataset.registerInitialStep) === 2 ? 2 : 1;
+        const termsCheckbox = form.querySelector('#terms_accepted');
+        const termsFeedback = form.querySelector('[data-terms-feedback]');
 
         const showStep = (step, focusFirstField = false) => {
             form.classList.add('is-enhanced');
@@ -177,6 +179,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
+            if (termsCheckbox && !termsCheckbox.checked) {
+                termsFeedback.hidden = false;
+                termsFeedback.textContent = termsCheckbox.disabled
+                    ? 'To continue, open the Terms and Conditions, scroll to the end, and select the acceptance checkbox.'
+                    : 'To continue, select the checkbox to accept the Terms and Conditions.';
+                termsFeedback.focus();
+                return;
+            }
+
             showStep(2, true);
         });
 
@@ -185,6 +196,17 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         form.addEventListener('submit', (event) => {
+            if (termsCheckbox && !termsCheckbox.checked) {
+                event.preventDefault();
+                showStep(1);
+                termsFeedback.hidden = false;
+                termsFeedback.textContent = termsCheckbox.disabled
+                    ? 'To create your account, open the Terms and Conditions, scroll to the end, and select the acceptance checkbox.'
+                    : 'To create your account, select the checkbox to accept the Terms and Conditions.';
+                termsFeedback.focus();
+                return;
+            }
+
             const invalidStage = stages.find((stage) => findInvalidField(stage));
 
             if (!invalidStage) {

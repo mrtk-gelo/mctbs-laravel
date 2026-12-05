@@ -42,7 +42,7 @@
             </div>
             <div class="arrival-review-detail">
                 <span>Arrival date</span>
-                <strong>{{ $booking->check_in->format('M j, Y') }}</strong>
+                <strong>{{ $booking->nextStay?->check_in->format('M j, Y') ?? $booking->check_in->format('M j, Y') }}</strong>
             </div>
             <div class="arrival-review-detail">
                 <span>Headcount</span>
@@ -139,7 +139,7 @@
                 </label>
                 <div class="arrival-review-actions">
                     <button type="button" class="btn btn-outline" data-close-arrival-review>Cancel</button>
-                    <button type="submit" class="btn btn-primary">{{ $booking->isCheckInDateReached() ? 'Confirm and check in' : 'Confirm early check-in' }}</button>
+                    <button type="submit" class="btn btn-success">{{ $booking->isCheckInDateReached() ? 'Confirm and check in' : 'Confirm early check-in' }}</button>
                 </div>
             </form>
         @else

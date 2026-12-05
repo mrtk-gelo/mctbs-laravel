@@ -1,11 +1,15 @@
-<x-shell title="Welcome | MCTBS" :footer="true">
+@php
+    $heroImage = asset('img/hero-bg.webp').'?v='.filemtime(public_path('img/hero-bg.webp'));
+@endphp
+
+<x-shell title="Welcome | MCTBS" :footer="true" :preload-image="$heroImage">
     <x-slot:nav>@include('partials.nav', ['activePage' => 'home'])</x-slot:nav>
 
     <section
         class="hero hero-home"
         id="home"
         data-scroll-section="home"
-        style="--hero-background-image: url('{{ asset('img/hero-bg.png') }}?v={{ filemtime(public_path('img/hero-bg.png')) }}')"
+        style="--hero-background-image: url('{{ $heroImage }}')"
     >
         <h1>Your Home in the <br>City of Pines</h1>
         <p>Escape to the cool breeze of Baguio City with a cozy, comfortable stay made for peaceful and memorable moments.</p>

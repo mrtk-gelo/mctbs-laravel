@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Booking;
 use App\Models\BookingDiscount;
 use App\Models\BookingGuest;
+use App\Models\BookingStay;
 use App\Models\TransientHouse;
 use App\Models\Unit;
 use App\Models\User;
@@ -16,7 +17,10 @@ use Illuminate\Validation\ValidationException;
 
 class BookingService
 {
-    public function __construct(private BookingWorkflowService $workflow) {}
+    public function __construct(
+        private BookingWorkflowService $workflow,
+        private OwnerAvailabilityService $ownerAvailability
+    ) {}
 
     /**
      * Dates that cannot be booked for this unit: anything from today
@@ -167,8 +171,9 @@ class BookingService
      */
     public function createWalkInBooking(User $actor, Unit $unit, array $data): Booking
     {
+        $stayRanges = $this->normalizeStayRanges($data);
         if (($data['check_in_now'] ?? false)
-            && Carbon::parse($data['check_in'])->toDateString() !== Carbon::today('Asia/Manila')->toDateString()) {
+            && $stayRanges[0]['check_in'] !== Carbon::today('Asia/Manila')->toDateString()) {
             throw ValidationException::withMessages([
                 'check_in_now' => 'Check-in now is only available when the stay starts today.',
             ]);
@@ -205,6 +210,10 @@ class BookingService
                 ->whereKey($unit->unit_id)
                 ->firstOrFail()
                 ->house_id;
+            $house = TransientHouse::query()->whereKey($houseId)->firstOrFail();
+            $lockedOwner = $this->ownerAvailability->lockOwnerForBooking($house->owner_id);
+            $this->ownerAvailability->ensureAcceptingBookings($lockedOwner);
+
             $lockedHouse = TransientHouse::query()
                 ->whereKey($houseId)
                 ->lockForUpdate()
@@ -213,33 +222,39 @@ class BookingService
                 ->where('unit_id', $unit->unit_id)
                 ->lockForUpdate()
                 ->firstOrFail();
-            $ownerIsActive = DB::table('users')
-                ->where('user_id', $lockedHouse->owner_id)
-                ->where('is_active', true)
-                ->exists();
-
             if ($lockedUnit->house_id !== $lockedHouse->house_id
+                || $lockedHouse->owner_id !== $lockedOwner->user_id
                 || $lockedHouse->archived_at !== null
                 || $lockedUnit->archived_at !== null
-                || $lockedUnit->status !== 'Available'
-                || ! $ownerIsActive) {
+                || $lockedUnit->status !== 'Available') {
                 throw ValidationException::withMessages([
                     'check_in' => 'This unit is no longer available for booking.',
                 ]);
             }
 
-            $dateRangeConflict = $this->dateRangeConflict($lockedUnit, $data['check_in'], $data['check_out']);
+            $stayRanges = $this->normalizeStayRanges($data);
+            foreach ($stayRanges as $index => $stayRange) {
+                $dateRangeConflict = $this->dateRangeConflict(
+                    $lockedUnit,
+                    $stayRange['check_in'],
+                    $stayRange['check_out']
+                );
 
-            if ($dateRangeConflict === 'blocked') {
-                throw ValidationException::withMessages([
-                    'check_in' => 'One or more selected dates are unavailable. Please choose different dates.',
-                ]);
-            }
+                if ($dateRangeConflict === 'blocked') {
+                    throw ValidationException::withMessages([
+                        "stay_periods.{$index}.check_in" => 'Stay period '.($index + 1)
+                            .' (check-in '.$stayRange['check_in'].', check-out '.$stayRange['check_out']
+                            .') includes an unavailable date. Choose different dates.',
+                    ]);
+                }
 
-            if ($dateRangeConflict === 'booking') {
-                throw ValidationException::withMessages([
-                    'check_in' => 'These dates are already confirmed. Please choose different dates.',
-                ]);
+                if ($dateRangeConflict === 'booking') {
+                    throw ValidationException::withMessages([
+                        "stay_periods.{$index}.check_in" => 'Stay period '.($index + 1)
+                            .' (check-in '.$stayRange['check_in'].', check-out '.$stayRange['check_out']
+                            .') overlaps an active reservation. Choose different dates.',
+                    ]);
+                }
             }
 
             $guestRows = $this->bookingGuestRows($lockedUnit, $data);
@@ -256,20 +271,15 @@ class BookingService
             if (! $guest && isset($data['walk_in_name'])) {
                 $guestRows[0]['full_name'] = trim((string) $data['walk_in_name']);
             }
-            $pricing = $this->calculate(
-                $lockedUnit,
-                $data['check_in'],
-                $data['check_out'],
-                $payingGuestCount
-            );
+            $pricing = $this->calculateStayRanges($lockedUnit, $stayRanges, $payingGuestCount);
 
             $booking = Booking::create([
                 'unit_id' => $lockedUnit->unit_id,
                 'user_id' => $guest?->user_id,
                 'walk_in_phone' => $guest ? null : ($data['walk_in_phone'] ?? null),
                 'walk_in_email' => $guest ? null : ($data['walk_in_email'] ?? null),
-                'check_in' => $data['check_in'],
-                'check_out' => $data['check_out'],
+                'check_in' => $stayRanges[0]['check_in'],
+                'check_out' => $stayRanges[0]['check_out'],
                 'adult_count' => $data['adult_count'],
                 'child_count' => $data['child_count'],
                 'total_price' => $pricing['total'],
@@ -283,6 +293,15 @@ class BookingService
                 'extra_guest_total' => $pricing['extra_guest_total'],
                 'status' => $status,
             ]);
+
+            foreach ($stayRanges as $position => $stayRange) {
+                BookingStay::create([
+                    'booking_id' => $booking->booking_id,
+                    'position' => $position + 1,
+                    'check_in' => $stayRange['check_in'],
+                    'check_out' => $stayRange['check_out'],
+                ]);
+            }
 
             $payingGuestShares = $this->allocateGuestShares($pricing, $payingGuestCount);
             $payingGuestIndex = 0;
@@ -501,13 +520,134 @@ class BookingService
 
     private function hasActiveBooking(Unit $unit, string $checkIn, string $checkOut): bool
     {
-        $checkInDate = Carbon::parse($checkIn);
-        $checkOutDate = Carbon::parse($checkOut);
-
         return $unit->bookings()
             ->whereIn('status', [BookingStatus::ACCEPTED, BookingStatus::CONFIRMED, BookingStatus::CHECKED_IN])
-            ->whereDate('check_in', '<', $checkOutDate->toDateString())
-            ->whereDate('check_out', '>', $checkInDate->toDateString())
+            ->overlappingStayRanges([['check_in' => $checkIn, 'check_out' => $checkOut]])
             ->exists();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<int, array{check_in: string, check_out: string}>
+     */
+    private function normalizeStayRanges(array $data): array
+    {
+        $stayRanges = $data['stay_periods'] ?? [[
+            'check_in' => $data['check_in'] ?? null,
+            'check_out' => $data['check_out'] ?? null,
+        ]];
+
+        if (! is_array($stayRanges) || $stayRanges === [] || count($stayRanges) > 10) {
+            throw ValidationException::withMessages([
+                'stay_periods' => 'Add between one and ten stay periods.',
+            ]);
+        }
+
+        $normalizedRanges = [];
+        foreach (array_values($stayRanges) as $index => $stayRange) {
+            if (! is_array($stayRange)) {
+                throw ValidationException::withMessages([
+                    'stay_periods' => 'Stay period '.($index + 1).' must include check-in and check-out dates.',
+                ]);
+            }
+
+            $checkIn = $stayRange['check_in'] ?? null;
+            $checkOut = $stayRange['check_out'] ?? null;
+            if (! is_string($checkIn) || ! is_string($checkOut)
+                || ! $this->isDateOnly($checkIn)
+                || ! $this->isDateOnly($checkOut)
+                || Carbon::parse($checkOut)->lte(Carbon::parse($checkIn))) {
+                throw ValidationException::withMessages([
+                    'stay_periods' => 'Stay period '.($index + 1).' must have a valid check-out date after check-in.',
+                ]);
+            }
+
+            if ($index > 0
+                && Carbon::parse($checkIn)->lt(Carbon::parse($normalizedRanges[$index - 1]['check_out']))) {
+                $previousStayRange = $normalizedRanges[$index - 1];
+
+                throw ValidationException::withMessages([
+                    "stay_periods.{$index}.check_in" => 'Stay period '.($index + 1)
+                        .' (check-in '.$checkIn.', check-out '.$checkOut.') must follow stay period '.$index
+                        .' (check-in '.$previousStayRange['check_in'].', check-out '
+                        .$previousStayRange['check_out'].') to avoid overlapping dates.',
+                ]);
+            }
+
+            $normalizedRanges[] = [
+                'check_in' => Carbon::parse($checkIn)->toDateString(),
+                'check_out' => Carbon::parse($checkOut)->toDateString(),
+            ];
+        }
+
+        return $normalizedRanges;
+    }
+
+    private function isDateOnly(string $value): bool
+    {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $value) !== 1) {
+            return false;
+        }
+
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        $errors = \DateTimeImmutable::getLastErrors();
+
+        return $date !== false
+            && $date->format('Y-m-d') === $value
+            && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0));
+    }
+
+    /**
+     * @param  array<int, array{check_in: string, check_out: string}>  $stayRanges
+     * @return array{
+     *     nights: int,
+     *     pricing_mode: string,
+     *     pricing_tiers: array<int, array<string, mixed>>|null,
+     *     pricing_tier_type: string|null,
+     *     nightly_rate: float,
+     *     room_subtotal: float,
+     *     extra_guest_count: int,
+     *     extra_guest_fee: float,
+     *     extra_guest_total: float,
+     *     total: float
+     * }
+     */
+    private function calculateStayRanges(Unit $unit, array $stayRanges, int $payingGuestCount): array
+    {
+        $pricing = [
+            'nights' => 0,
+            'pricing_mode' => $unit->pricing_mode ?? 'Per Unit',
+            'pricing_tiers' => $unit->pricing_tiers,
+            'pricing_tier_type' => null,
+            'nightly_rate' => (float) $unit->price,
+            'room_subtotal' => 0.0,
+            'extra_guest_count' => 0,
+            'extra_guest_fee' => (float) ($unit->extra_guest_fee ?? 0),
+            'extra_guest_total' => 0.0,
+            'total' => 0.0,
+        ];
+
+        foreach ($stayRanges as $stayRange) {
+            $stayPricing = $this->calculate(
+                $unit,
+                $stayRange['check_in'],
+                $stayRange['check_out'],
+                $payingGuestCount
+            );
+            $pricing['nights'] += $stayPricing['nights'];
+            $pricing['pricing_tiers'] = $stayPricing['pricing_tiers'];
+            $pricing['pricing_tier_type'] = $stayPricing['pricing_tier_type'];
+            $pricing['nightly_rate'] = $stayPricing['nightly_rate'];
+            $pricing['room_subtotal'] += $stayPricing['room_subtotal'];
+            $pricing['extra_guest_count'] = $stayPricing['extra_guest_count'];
+            $pricing['extra_guest_total'] += $stayPricing['extra_guest_total'];
+            $pricing['total'] += $stayPricing['total'];
+        }
+
+        foreach (['room_subtotal', 'extra_guest_total', 'total'] as $amountKey) {
+            $pricing[$amountKey] = round((float) $pricing[$amountKey], 2);
+        }
+
+        return $pricing;
     }
 }

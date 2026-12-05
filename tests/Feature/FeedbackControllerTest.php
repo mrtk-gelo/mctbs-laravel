@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Booking;
+use App\Models\Feedback;
 use App\Models\Review;
 use App\Models\Role;
 use App\Models\TransientHouse;
@@ -44,7 +45,7 @@ function makeFeedbackScenario(bool $walkIn = false): array
         'role_id' => Role::query()->where('name', 'Guest')->firstOrFail()->role_id,
         'first_name' => 'Feedback',
         'last_name' => 'Guest',
-        'email' => 'feedback-guest@example.com',
+        'email' => 'feedback-guest-'.$scenarioNumber.'@example.com',
         'password' => 'GuestPass123!',
         'is_active' => true,
     ]);
@@ -220,4 +221,99 @@ it('rejects category ratings outside the supported range when saving directly', 
     }
 
     expect(Review::query()->where('booking_id', $booking->booking_id)->exists())->toBeFalse();
+});
+
+it('allows the owner to remove ratings and feedback and revokes the feedback link', function () {
+    ['owner' => $owner, 'guest' => $guest, 'unit' => $unit, 'booking' => $booking, 'token' => $token] = makeFeedbackScenario();
+
+    Review::create([
+        'booking_id' => $booking->booking_id,
+        'unit_id' => $unit->unit_id,
+        'user_id' => $guest->user_id,
+        'rating' => 1,
+        'service_rating' => 1,
+        'accommodation_rating' => 1,
+        'environment_rating' => 1,
+        'comment' => 'Malicious current feedback.',
+    ]);
+    Feedback::create([
+        'booking_id' => $booking->booking_id,
+        'unit_id' => $unit->unit_id,
+        'user_id' => $guest->user_id,
+        'rating' => 1,
+        'review' => 'Malicious legacy feedback.',
+        'status' => 'Submitted',
+    ]);
+
+    $this->actingAs($owner)
+        ->get(route('owner.bookings.show', $booking->booking_id))
+        ->assertSee('Remove Feedback')
+        ->assertSee('Malicious current feedback.')
+        ->assertSee('Malicious legacy feedback.');
+
+    $this->delete(route('owner.bookings.feedback.destroy', $booking->booking_id))
+        ->assertRedirect()
+        ->assertSessionHas('success', 'The guest feedback and ratings were removed.');
+
+    expect(Review::query()->where('booking_id', $booking->booking_id)->exists())->toBeFalse()
+        ->and(Feedback::query()->where('booking_id', $booking->booking_id)->exists())->toBeFalse();
+
+    $booking->refresh();
+    expect($booking->feedback_token)->toBeNull()
+        ->and($booking->feedback_token_expires_at)->toBeNull();
+
+    $this->actingAs($owner)
+        ->get(route('owner.bookings.show', $booking->booking_id))
+        ->assertDontSee('Malicious current feedback.')
+        ->assertDontSee('Malicious legacy feedback.')
+        ->assertDontSee('Remove Feedback');
+
+    $this->get(route('public.unit', $unit))
+        ->assertDontSee('Malicious current feedback.')
+        ->assertDontSee('Malicious legacy feedback.');
+
+    $this->actingAs($guest)
+        ->get(route('guest.feedback.show', ['booking' => $booking->booking_id, 'token' => $token]))
+        ->assertSee('This feedback link is invalid or has expired.');
+});
+
+it('prevents owners from removing feedback on another owner property', function () {
+    ['booking' => $booking] = makeFeedbackScenario();
+    ['owner' => $otherOwner] = makeFeedbackScenario();
+
+    $this->actingAs($otherOwner)
+        ->delete(route('owner.bookings.feedback.destroy', $booking->booking_id))
+        ->assertNotFound();
+
+    expect(Review::query()->where('booking_id', $booking->booking_id)->exists())->toBeFalse();
+});
+
+it('prevents staff and guests from using the owner feedback removal route', function () {
+    ['guest' => $guest, 'booking' => $booking, 'unit' => $unit] = makeFeedbackScenario();
+    Review::create([
+        'booking_id' => $booking->booking_id,
+        'unit_id' => $unit->unit_id,
+        'user_id' => $guest->user_id,
+        'rating' => 2,
+        'comment' => 'Keep this feedback.',
+    ]);
+
+    $staff = User::create([
+        'role_id' => Role::query()->where('name', 'Staff')->firstOrFail()->role_id,
+        'first_name' => 'Property',
+        'last_name' => 'Staff',
+        'email' => 'feedback-staff@example.com',
+        'password' => 'StaffPass123!',
+        'is_active' => true,
+    ]);
+
+    $this->actingAs($staff)
+        ->delete(route('owner.bookings.feedback.destroy', $booking->booking_id))
+        ->assertForbidden();
+
+    $this->actingAs($guest)
+        ->delete(route('owner.bookings.feedback.destroy', $booking->booking_id))
+        ->assertForbidden();
+
+    expect(Review::query()->where('booking_id', $booking->booking_id)->exists())->toBeTrue();
 });

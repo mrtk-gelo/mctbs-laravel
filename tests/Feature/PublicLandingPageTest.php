@@ -126,6 +126,7 @@ test('the public home shows three transient houses and links to the complete lis
             'address' => '10 Test Road',
             'city' => 'Baguio',
             'contact_number' => '5551234',
+            'cover_photo' => "houses/listing-{$number}.jpg",
             'is_active' => true,
         ]);
     }
@@ -148,7 +149,8 @@ test('the public home shows three transient houses and links to the complete lis
 
     $homeResponse
         ->assertSee('View More Transient')
-        ->assertSee('href="'.route('public.transients').'"', false);
+        ->assertSee('href="'.route('public.transients').'"', false)
+        ->assertSee('loading="lazy" decoding="async"', false);
 
     $ajaxResponse = $this->withHeader('X-Requested-With', 'XMLHttpRequest')
         ->get(route('home'))

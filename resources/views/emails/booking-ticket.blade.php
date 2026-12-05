@@ -10,7 +10,10 @@
             <span style="color:#79513a;font-size:11px;font-weight:bold;letter-spacing:1px;text-transform:uppercase;">Booking reference</span><br>
             <strong style="color:#9a4f20;font-size:20px;">{{ $booking->booking_reference }}</strong><br>
             {{ $booking->unit->house->name }} · {{ $booking->unit->unit_type }}<br>
-            {{ $booking->check_in->format('M j, Y') }} – {{ $booking->check_out->format('M j, Y') }}
+            @foreach ($booking->stayRanges() as $stayIndex => $stayRange)
+                Stay {{ $stayIndex + 1 }}: {{ \Carbon\Carbon::parse($stayRange['check_in'])->format('M j, Y') }}
+                – {{ \Carbon\Carbon::parse($stayRange['check_out'])->format('M j, Y') }}<br>
+            @endforeach
         </td></tr>
     </table>
 

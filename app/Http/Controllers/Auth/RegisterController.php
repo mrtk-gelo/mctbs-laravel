@@ -64,7 +64,7 @@ class RegisterController extends Controller
             'password' => ['required', 'confirmed', Password::min(8)->max(15)->mixedCase()->numbers()->symbols()],
             'token' => ['nullable', 'string'],
         ], [
-            'terms_accepted.accepted' => 'You must accept the Terms and Conditions to create an account.',
+            'terms_accepted.accepted' => 'Please accept the Terms and Conditions before creating an account.',
         ]);
 
         $user = DB::transaction(function () use ($data): User {

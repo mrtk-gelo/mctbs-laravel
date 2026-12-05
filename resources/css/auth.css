@@ -491,8 +491,15 @@ button, input {
     color: var(--amber-600);
 }
 
+.terms-consent-help {
+    margin: -12px 0 16px 23px;
+    color: var(--gray-500);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
 .terms-error {
-    margin: -12px 0 16px;
+    margin: -10px 0 16px 23px;
 }
 
 .terms-dialog {
@@ -547,6 +554,12 @@ button, input {
     max-height: calc(80vh - 142px);
     padding: 22px 24px;
     overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.terms-dialog-content:focus-visible {
+    outline: 2px solid var(--amber-500);
+    outline-offset: -3px;
 }
 
 .terms-dialog-content section + section {
@@ -565,8 +578,8 @@ button, input {
     line-height: 1.65;
 }
 
-.terms-dialog-content .terms-draft-notice {
-    margin-bottom: 20px;
+.terms-dialog-content .terms-scroll-hint {
+    margin-top: 24px;
     padding: 11px 13px;
     border: 1px solid var(--amber-100);
     border-radius: 9px;
@@ -916,12 +929,36 @@ button, input {
     }
 }
 
+@keyframes mctbs-auth-enter {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+.auth-card {
+    animation: mctbs-auth-enter 220ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .left-subheader.is-typing::after,
     .register-progress-track span,
     .register-progress-steps li,
-    .register-progress-number {
+    .register-progress-number,
+    .auth-card {
         animation: none;
         transition: none;
+    }
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        scroll-behavior: auto !important;
+        transition-duration: .01ms !important;
     }
 }

@@ -65,8 +65,9 @@
             <td>
                 <h2>Stay details</h2>
                 <p>Booking ID: <strong>#{{ $booking->booking_id }}</strong></p>
-                <p>Check-in: <strong>{{ $booking->check_in->format('M j, Y') }}</strong></p>
-                <p>Check-out: <strong>{{ $booking->check_out->format('M j, Y') }}</strong></p>
+                @foreach ($booking->stayRanges() as $stayIndex => $stayRange)
+                    <p>Stay {{ $stayIndex + 1 }}: <strong>{{ \Carbon\Carbon::parse($stayRange['check_in'])->format('M j, Y') }} – {{ \Carbon\Carbon::parse($stayRange['check_out'])->format('M j, Y') }}</strong></p>
+                @endforeach
                 <p>Nights: <strong>{{ $nights }}</strong></p>
                 <p>Adult paying guests: <strong>{{ $booking->adult_count }}</strong></p>
                 <p>Free children: <strong>{{ $booking->child_count }}</strong></p>
@@ -119,29 +120,37 @@
                     <tr><td>Amenity/add-on · {{ $addon->name }} × {{ $addon->quantity }} (included by financial contract)</td><td class="amount blue">₱{{ number_format((float) $addon->price * $addon->quantity, 2) }}</td></tr>
                 @endif
             @endforeach
-            @foreach ($booking->damages as $damage)
-                @if ((float) $damage->price * (int) $damage->quantity > 0)
-                    <tr><td>Historical damage/missing item · {{ $damage->name }} · Qty {{ $damage->quantity }} · ₱{{ number_format((float) $damage->price, 2) }} / item (not included; no approval status)</td><td class="amount red">₱{{ number_format((float) $damage->price * $damage->quantity, 2) }}</td></tr>
-                @endif
-            @endforeach
             @foreach ($booking->additionalCharges as $charge)
                 @if ((float) $charge->total_amount > 0)
-                    <tr><td>Additional charge · {{ $charge->description }} × {{ $charge->quantity }} (included by financial contract)</td><td class="amount red">₱{{ number_format((float) $charge->total_amount, 2) }}</td></tr>
+                    <tr><td>Previously recorded checkout charge · {{ $charge->description }} × {{ $charge->quantity }}</td><td class="amount red">₱{{ number_format((float) $charge->total_amount, 2) }}</td></tr>
                 @endif
             @endforeach
             @foreach ($booking->damageReports as $damage)
                 @if ((float) $damage->amount > 0)
                     <tr>
                         <td>
-                            Damage/missing items · {{ $damage->description }} · Qty {{ $damage->quantity }}
-                            @if ($damage->unit_price !== null)
-                                · ₱{{ number_format((float) $damage->unit_price, 2) }} / item
+                            Damage assessment · {{ $damage->item_name ?: $damage->description }} · {{ $damage->severity ?: 'Severity not recorded' }}
+                            @if ($damage->proposed_amount === null)
+                                · Historical record only; no evidence-based proposal or charge was recorded.
                             @else
-                                · Unit price unavailable
+                                · Proposed ₱{{ number_format((float) $damage->proposed_amount, 2) }} · {{ $damage->displaySettlementStatus($financialSummary['outstandingBalance']) }}
                             @endif
-                            ({{ $damage->isIncludedInFinalAmount() ? 'included in amount due' : 'not included in amount due' }})
+                            @if ($damage->condition_before)
+                                · Condition before: {{ $damage->condition_before }}
+                            @endif
+                            @if ($damage->condition_after)
+                                · Condition after: {{ $damage->condition_after }}
+                            @endif
+                            @if ($damage->proposed_amount !== null && $damage->settlement_status === \App\Models\DamageReport::SETTLEMENT_AGREED)
+                                · Final agreed ₱{{ number_format((float) $damage->agreed_amount, 2) }}
+                                · Payment: {{ $damage->paymentStatusLabel($financialSummary['outstandingBalance']) }} through booking payments
+                            @elseif ($damage->proposed_amount !== null && $damage->settlement_status === \App\Models\DamageReport::SETTLEMENT_WAIVED)
+                                · Waived
+                            @elseif ($damage->proposed_amount !== null)
+                                · Not included unless agreed
+                            @endif
                         </td>
-                        <td class="amount red">₱{{ number_format($damage->calculatedChargeTotal(), 2) }}</td>
+                            <td class="amount red">@if ($damage->isIncludedInFinalAmount())₱{{ number_format((float) $damage->agreed_amount, 2) }}@endif</td>
                     </tr>
                 @endif
             @endforeach

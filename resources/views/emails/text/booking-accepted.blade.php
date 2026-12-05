@@ -5,8 +5,9 @@ Your booking request was accepted, and the dates are reserved while you submit t
 Booking: #{{ $booking->booking_id }}
 Property: {{ $booking->unit->house->name }}
 Unit: {{ $booking->unit->unit_type }}
-Check-in: {{ $booking->check_in->format('M j, Y') }} at {{ \App\Support\UnitTimeFormatter::format((string) $booking->unit->check_in_time) }}
-Check-out: {{ $booking->check_out->format('M j, Y') }} at {{ \App\Support\UnitTimeFormatter::format((string) $booking->unit->check_out_time) }}
+@foreach ($booking->stayRanges() as $stayIndex => $stayRange)
+Stay {{ $stayIndex + 1 }}: {{ \Illuminate\Support\Carbon::parse($stayRange['check_in'])->format('M j, Y') }} at {{ \App\Support\UnitTimeFormatter::format((string) $booking->unit->check_in_time) }} – {{ \Illuminate\Support\Carbon::parse($stayRange['check_out'])->format('M j, Y') }} at {{ \App\Support\UnitTimeFormatter::format((string) $booking->unit->check_out_time) }}
+@endforeach
 
 Submit the downpayment of ₱{{ number_format($downpaymentAmount, 2) }} to confirm your reservation. Your downpayment will be credited to your final bill; any remaining balance, including booking changes and checkout charges, is due at checkout.
 

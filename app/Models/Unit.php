@@ -19,6 +19,7 @@ class Unit extends Model
         'unit_type',
         'capacity',
         'maximum_capacity',
+        'bed_arrangement',
         'check_in_time',
         'check_out_time',
         'pricing_mode',
