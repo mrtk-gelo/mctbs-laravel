@@ -1,6 +1,3 @@
-<div>
-    <!-- It always seems impossible until it is done. - Nelson Mandela -->
-</div>
 <div
     class="transient-results-loading"
     id="transient-results-loading"

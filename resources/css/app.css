@@ -56,16 +56,6 @@ html.has-page-loader .page-loader {
     animation: page-loader-arrive 600ms cubic-bezier(.2, .75, .3, 1) both;
 }
 
-.page-loader-emblem::before {
-    position: absolute;
-    inset: 0;
-    border: 2px solid rgb(180 83 9 / 16%);
-    border-top-color: var(--primary);
-    border-radius: 50%;
-    animation: page-loader-spin 1.1s linear infinite;
-    content: '';
-}
-
 .page-loader-emblem img {
     width: 62px;
     height: 62px;
@@ -95,6 +85,25 @@ html.has-page-loader .page-loader {
     font-size: 14px;
     opacity: 0;
     animation: page-loader-text-arrive 400ms ease-out 360ms forwards;
+}
+
+.page-loader-progress {
+    position: relative;
+    overflow: hidden;
+    width: min(220px, 70vw);
+    height: 5px;
+    margin-top: 12px;
+    border-radius: 999px;
+    background: rgb(180 83 9 / 16%);
+}
+
+.page-loader-progress-bar {
+    display: block;
+    width: 38%;
+    height: 100%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, var(--primary-lt), var(--accent), var(--primary));
+    animation: page-loader-progress 1.15s ease-in-out infinite;
 }
 
 .transient-results-container {
@@ -135,13 +144,23 @@ html.has-page-loader .page-loader {
 }
 
 .transient-results-loading-indicator {
-    width: 18px;
-    height: 18px;
-    flex: 0 0 18px;
-    border: 2px solid rgb(180 83 9 / 22%);
-    border-top-color: var(--primary);
-    border-radius: 50%;
-    animation: page-loader-spin 800ms linear infinite;
+    position: relative;
+    overflow: hidden;
+    width: 36px;
+    height: 5px;
+    flex: 0 0 36px;
+    border-radius: 999px;
+    background: rgb(180 83 9 / 16%);
+}
+
+.transient-results-loading-indicator::after {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 40%;
+    border-radius: inherit;
+    background: var(--primary);
+    animation: page-loader-progress 800ms ease-in-out infinite;
+    content: '';
 }
 
 .transient-skeleton-card {
@@ -231,9 +250,13 @@ html.has-page-loader .page-loader {
     }
 }
 
-@keyframes page-loader-spin {
+@keyframes page-loader-progress {
+    from {
+        transform: translateX(-150%);
+    }
+
     to {
-        transform: rotate(1turn);
+        transform: translateX(350%);
     }
 }
 
@@ -266,15 +289,18 @@ html.has-page-loader .page-loader {
         transition: none;
     }
 
-    .page-loader-emblem::before,
     .page-loader-emblem img,
     .page-loader-content,
     .page-loader-emblem,
     .page-loader-welcome,
-    .page-loader-message,
-    .transient-results-loading-indicator {
+    .page-loader-message {
         animation: none;
         opacity: 1;
+    }
+
+    .page-loader-progress-bar,
+    .transient-results-loading-indicator::after {
+        animation: none;
     }
 
     .transient-skeleton-block::after {

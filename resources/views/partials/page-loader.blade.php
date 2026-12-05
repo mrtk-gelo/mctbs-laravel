@@ -34,5 +34,8 @@
         <span class="page-loader-welcome">{{ $loaderCopy['welcome'] }}</span>
         <strong class="page-loader-brand">MCTBS</strong>
         <span class="page-loader-message">{{ $loaderCopy['message'] }}</span>
+        <span class="page-loader-progress" aria-hidden="true">
+            <span class="page-loader-progress-bar"></span>
+        </span>
     </div>
 </div>
