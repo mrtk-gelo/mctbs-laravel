@@ -152,6 +152,26 @@ test('check-out follows a newly selected check-in date', function () {
         ->assertSet('checkOut', '2028-12-06');
 });
 
+test('mixed-rate booking form renders the selected pricing tier after choosing dates', function () {
+    ['unit' => $unit] = makeGuestBookingScenario(2);
+    $unit->update([
+        'maximum_capacity' => 5,
+        'pricing_mode' => 'Mixed',
+        'pricing_tiers' => [
+            ['min_guest_count' => 1, 'pricing_type' => 'fixed', 'price' => '2000.00'],
+            ['min_guest_count' => 3, 'pricing_type' => 'per_head', 'price' => '400.00'],
+        ],
+    ]);
+
+    Livewire::test(BookingForm::class, ['unit' => $unit])
+        ->set('paxCount', 3)
+        ->set('checkIn', '2028-12-01')
+        ->assertSet('checkOut', '2028-12-02')
+        ->assertSee('3 paying guests × 1 nights')
+        ->assertSee('₱400.00 / guest / night')
+        ->assertSee('₱1,200.00');
+});
+
 test('online booking accepts only a later date-only checkout', function (
     string $checkIn,
     string $checkOut,
