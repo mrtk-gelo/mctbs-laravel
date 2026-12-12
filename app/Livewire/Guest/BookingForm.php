@@ -206,6 +206,7 @@ class BookingForm extends Component
             'nights' => 0,
             'pricing_mode' => $this->unit->pricing_mode ?? 'Per Unit',
             'nightly_rate' => (float) $this->unit->price,
+            'pricing_tier_type' => null,
             'room_subtotal' => 0.0,
             'extra_guest_count' => 0,
             'extra_guest_fee' => (float) ($this->unit->extra_guest_fee ?? 0),
@@ -222,6 +223,8 @@ class BookingForm extends Component
             foreach (['nights', 'room_subtotal', 'extra_guest_total', 'total'] as $amountKey) {
                 $summary[$amountKey] += $staySummary[$amountKey];
             }
+            $summary['nightly_rate'] = $staySummary['nightly_rate'];
+            $summary['pricing_tier_type'] = $staySummary['pricing_tier_type'];
             $summary['extra_guest_count'] = $staySummary['extra_guest_count'];
         }
 
