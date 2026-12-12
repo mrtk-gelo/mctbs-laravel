@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Accadmin;
 
 use App\Http\Controllers\Controller;
 use App\Services\DatabaseBackupService;
-use App\Services\StorageVolumeArchiveService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 use RuntimeException;
@@ -39,25 +38,5 @@ class BackupController extends Controller
         $path = $backups->pathForDownload($filename);
 
         return response()->download($path, $filename);
-    }
-
-    public function downloadStorage(StorageVolumeArchiveService $storageArchive): BinaryFileResponse|RedirectResponse
-    {
-        try {
-            $archivePath = $storageArchive->create(storage_path('app'));
-        } catch (RuntimeException $exception) {
-            return redirect()
-                ->route('accadmin.backups.index')
-                ->with('error', $exception->getMessage());
-        }
-
-        $response = response()->download($archivePath, 'mctbs-storage-backup.tar', [
-            'Cache-Control' => 'private, no-store',
-            'Content-Type' => 'application/x-tar',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
-        $response->deleteFileAfterSend(true);
-
-        return $response;
     }
 }

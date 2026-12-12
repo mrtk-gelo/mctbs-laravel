@@ -4,7 +4,6 @@ use App\Models\Invitation;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\DatabaseBackupService;
-use App\Services\StorageVolumeArchiveService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -127,7 +126,6 @@ it('shows registered owners on the dashboard and recent backups on the backups p
     $this->get(route('accadmin.backups.index'))
         ->assertSee('Database backups')
         ->assertSee('Recent backups')
-        ->assertSee(route('accadmin.backups.storage-download'), false)
         ->assertSee('Oct 25, 2026')
         ->assertSee('8 B')
         ->assertSee(route('accadmin.backups.download', $filename));
@@ -211,64 +209,6 @@ it('downloads a private backup only for account admins', function (): void {
     $this->actingAs($owner)
         ->get(route('accadmin.backups.download', $filename))
         ->assertForbidden();
-});
-
-it('downloads the full storage archive only for account admins', function (): void {
-    $archivePath = tempnam(sys_get_temp_dir(), 'mctbs-storage-test-');
-    if ($archivePath === false) {
-        throw new RuntimeException('Unable to create the storage archive test file.');
-    }
-
-    file_put_contents($archivePath, 'archive');
-
-    $storageArchive = Mockery::mock(StorageVolumeArchiveService::class);
-    $storageArchive->shouldReceive('create')
-        ->once()
-        ->with(storage_path('app'))
-        ->andReturn($archivePath);
-    $this->app->instance(StorageVolumeArchiveService::class, $storageArchive);
-
-    try {
-        $this->actingAs($this->accountAdmin)
-            ->post(route('accadmin.backups.storage-download'))
-            ->assertDownload('mctbs-storage-backup.tar');
-    } finally {
-        if (is_file($archivePath)) {
-            unlink($archivePath);
-        }
-    }
-
-    $owner = User::create([
-        'role_id' => Role::query()->where('name', 'Owner')->value('role_id'),
-        'first_name' => 'Owner',
-        'last_name' => 'Account',
-        'email' => 'storage-archive-owner@example.com',
-        'password' => 'OwnerPass123!',
-        'is_active' => true,
-    ]);
-
-    $this->actingAs($owner)
-        ->post(route('accadmin.backups.storage-download'))
-        ->assertForbidden();
-});
-
-it('requires an account admin login to download the full storage archive', function (): void {
-    $this->post(route('accadmin.backups.storage-download'))
-        ->assertRedirect(route('login'));
-});
-
-it('shows an error when the full storage archive cannot be created', function (): void {
-    $storageArchive = Mockery::mock(StorageVolumeArchiveService::class);
-    $storageArchive->shouldReceive('create')
-        ->once()
-        ->with(storage_path('app'))
-        ->andThrow(new RuntimeException('The application storage directory is unavailable.'));
-    $this->app->instance(StorageVolumeArchiveService::class, $storageArchive);
-
-    $this->actingAs($this->accountAdmin)
-        ->post(route('accadmin.backups.storage-download'))
-        ->assertRedirect(route('accadmin.backups.index'))
-        ->assertSessionHas('error', 'The application storage directory is unavailable.');
 });
 
 it('rejects unsafe backup filenames', function (): void {
