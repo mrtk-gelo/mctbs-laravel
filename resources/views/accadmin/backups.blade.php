@@ -45,5 +45,14 @@
                 </table>
             </div>
         </section>
+
+        <section class="card personnel-table-card">
+            <div class="card-header"><span>Full storage archive</span></div>
+            <p>This includes public uploads and private files such as payment proofs, conversation attachments, and stored database backups. Keep the downloaded archive private.</p>
+            <form method="POST" action="{{ route('accadmin.backups.storage-download') }}">
+                @csrf
+                <button type="submit" class="btn btn-outline">Download full storage archive</button>
+            </form>
+        </section>
     </main>
 </x-accadmin-shell>

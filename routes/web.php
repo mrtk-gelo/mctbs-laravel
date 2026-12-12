@@ -201,6 +201,7 @@ Route::middleware(['auth', 'role:accadmin'])->prefix('accadmin')->name('accadmin
     Route::get('/dashboard', [AccadminDashboardController::class, 'index'])->name('dashboard');
     Route::get('/backups', [AccadminBackupController::class, 'index'])->name('backups.index');
     Route::post('/backups', [AccadminBackupController::class, 'store'])->name('backups.store');
+    Route::post('/backups/storage/archive', [AccadminBackupController::class, 'downloadStorage'])->name('backups.storage-download');
     Route::get('/backups/{filename}', [AccadminBackupController::class, 'download'])->name('backups.download');
     Route::get('/owners', [AccadminOwnerController::class, 'index'])->name('owners.index');
     Route::get('/owners/deactivated', [AccadminOwnerController::class, 'deactivated'])->name('owners.deactivated');
